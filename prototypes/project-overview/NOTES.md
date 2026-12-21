@@ -2,7 +2,7 @@
 
 **Question (issue #7):** What should the Project overview page show and look like? It is v1's lead view: progress, timeline, milestones and critical path for one project, readable at a glance and ready for a team meeting.
 
-**Status:** waiting for Matheus to pick a layout (or mix parts of them). This folder is a prototype: it must not land on `main`. Once the answer is recorded on #7, the PR closes unmerged and its branch stays as the primary source.
+**Status:** answered 2026-12-21: layout A. The answer is on #7. This folder is a prototype and never lands on `main`; the PR closed unmerged and this branch stays as the primary source.
 
 ## Run it
 
@@ -37,4 +37,4 @@ The scheduler inside `index.html` follows the #2 rules closely enough for believ
 
 ## Verdict
 
-_To fill in once Matheus picks: which layout, what to take from the others, and why._
+**A, Status board.** Matheus picked it on a decision card on 2026-12-21, without asking for parts of B or C. The overview is the meeting page ("are we on track, and what needs us"); the full Gantt with critical path and baseline bars becomes its own view. The choices listed above came with A. Full answer: the resolution comment on #7.
