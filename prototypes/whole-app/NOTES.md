@@ -2,7 +2,7 @@
 
 **Question:** does Dandori v1 hang together as one app, and is it calm enough to use every day? One clickable prototype of every v1 view on four made-up projects, with people and agents working side by side.
 
-**Status:** second pass on the look, waiting for Matheus's reactions. This folder is a prototype: it must not land on `main`. The PR stays a draft and closes unmerged; its branch stays as the primary source. It follows the domain model on #2, the agent decisions on #6 and the overview pick on #7 (map: #1).
+**Status:** Matheus likes the second pass (2026-12-22). This folder is a prototype: it must not land on `main`. The PR stays a draft and closes unmerged; its branch stays as the primary source. It follows the domain model on #2, the agent decisions on #6 and the overview pick on #7 (map: #1).
 
 ## Run it
 
@@ -91,4 +91,4 @@ The scheduler is a simplified copy of #2's rules, not the real engine.
 
 ## Verdict
 
-Overview layout: A, Status board (recorded on #7). The rest: _to fill in once Matheus has clicked through the second pass._
+Overview layout: A, Status board (recorded on #7). The look: "Really good!" (2026-12-22), so this style is the reference for the v1 screens. The view of all projects: List and Roadmap are both in v1 (recorded on #8). The other choices above were shown to him but not decided one by one; they go to #8.
