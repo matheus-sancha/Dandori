@@ -5,6 +5,7 @@
   Second pass on the look (2026-12-21): Matheus found the first one crowded and asked for something closer
   to Microsoft Teams. Colours, type sizes, corners and shadows are the values Microsoft publishes for Teams
   in Fluent 2 (@fluentui/tokens); icons are Fluent UI System Icons. Both are MIT licensed.
+  Several projects at once (2026-12-21): a Projects page with a list and a roadmap, after Planner's portfolios.
   Rules come from Dandori #2 (domain model), #6 (agents) and #7 (overview, layout A).
   Run: open this file in a browser, or `python3 -m http.server -d prototypes/whole-app 8000`.
 -->
@@ -13,7 +14,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dandori whole-app prototype</title>
-<meta name="claude:search" content="A clickable prototype of Dandori, a project and task manager for people and AI agents working toward one goal. It looks like a calm desktop work app: a slim icon rail on the left, tabs across the top of the project, and a task panel that slides in from the right. One made-up software project fills an overview, a personal brief, an activity feed, a board, a grid, swimlanes and a Gantt chart.">
+<meta name="claude:search" content="A clickable prototype of Dandori, a project and task manager for people and AI agents working toward one goal. It looks like a calm desktop work app: a slim icon rail on the left, tabs across the top of the project, and a task panel that slides in from the right. Four made-up projects sit in a portfolio with a list and a roadmap, and each one opens into an overview, a board, a grid, swimlanes and a Gantt chart. A personal brief and an activity feed span all of them.">
 <style>
 /* Selawik is Microsoft's open-source stand-in for Segoe UI, for devices that don't have it. */
 @font-face{font-family:Selawik;font-weight:400;font-display:swap;src:url(https://cdn.jsdelivr.net/npm/@fontsource/selawik@5.2.1/files/selawik-latin-400-normal.woff2) format("woff2")}
@@ -115,7 +116,17 @@ b,strong{font-weight:600}
 /* content frame */
 #view{background:var(--bg3);border-top-left-radius:8px;box-shadow:var(--sh2);overflow:hidden;display:flex;flex-direction:column}
 .ph{background:var(--bg1);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 24px;min-height:60px;flex:none}
-.ph .tile{width:32px;height:32px;border-radius:6px;background:var(--brandbg);color:#fff;display:grid;place-items:center;flex:none}
+.tile{width:32px;height:32px;border-radius:6px;color:#fff;display:grid;place-items:center;flex:none}
+.tile.sm{width:14px;height:14px;border-radius:4px;border:2px solid var(--bg1);box-sizing:content-box}
+.tile.sm .i{width:10px;height:10px}
+.bdg{position:relative;flex:none;height:32px}
+.bdg .tile{position:absolute;right:-6px;bottom:-5px}
+.lst .fold{padding:16px 12px 4px;font-size:12px;line-height:16px;color:var(--fg3)}
+.sw{display:flex;align-items:center;gap:6px;position:relative;padding:4px 6px;margin-left:-6px;border-radius:4px}
+.sw:hover{background:var(--bg1h)}
+.sw:focus-within{outline:2px solid var(--fg1)}
+.sw select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.sw option{background:var(--bg1);color:var(--fg1)}
 .ph h1{white-space:nowrap}
 .tabs{display:flex;align-self:stretch;margin-left:12px;overflow-x:auto;scrollbar-width:none}
 .tabs a{display:grid;align-items:center;padding:0 12px;text-decoration:none;color:var(--fg2);position:relative;white-space:nowrap}
@@ -201,6 +212,17 @@ tbody tr:last-child td{border-bottom:0}
 .pg{display:flex;gap:8px;align-items:center}
 .pg .bar{width:64px}
 .off{color:var(--fg3)}
+
+/* all projects */
+.pf td{height:68px}
+.pf .nm{gap:12px}
+.pf td .cap{display:block}
+.hs{display:flex;gap:8px;align-items:flex-start}
+.rp{text-align:left}
+.rp:hover{background:var(--bg1h)}
+.rp .cap,.rp .cut{display:block}
+.rb{position:absolute;top:14px;height:8px;border-radius:4px;overflow:hidden;background:color-mix(in srgb,var(--pc) 28%,var(--bg1))}
+.rb i{display:block;height:100%;background:var(--pc);border-radius:4px}
 
 /* swimlanes and gantt */
 .time{padding:0;overflow:auto;border-radius:8px;position:relative;--nw:208px}
@@ -329,6 +351,8 @@ dd .bar{width:120px}
   #view{border-radius:0;box-shadow:none}
   .ph{flex-wrap:wrap;padding:10px 0 0 16px;gap:8px 12px}
   .ph .tile{width:28px;height:28px}
+  .rp .tile{display:none}
+  .rp b.cut{white-space:normal;font-size:12px;line-height:15px}
   .tabs{flex:1 0 100%;margin:0 0 0 -12px;height:44px}
   .tools{padding:8px 12px 0 8px;gap:4px}
   .scr{padding:12px 12px 24px}
@@ -371,6 +395,8 @@ dd .bar{width:120px}
 <symbol id="attach-16" viewBox="0 0 16 16"><path d="M2.28 7.98a.5.5 0 0 0 .86.35l4.6-4.6A2.5 2.5 0 0 1 12 5.5a2.5 2.5 0 0 1-.73 1.77l-5.3 5.3a1 1 0 0 1-1.71-.7 1 1 0 0 1 .3-.71l5.3-5.3a.5.5 0 0 0-.7-.7l-5.32 5.29a2 2 0 1 0 2.83 2.83l5.3-5.3A3.49 3.49 0 0 0 9.5 2c-.9 0-1.8.34-2.48 1.02l-4.6 4.6a.5.5 0 0 0-.14.35"/></symbol>
 <symbol id="book_search-20" viewBox="0 0 20 20"><path d="M4 4v12c0 1.1.9 2 2 2h9.5a.5.5 0 0 0 0-1H6a1 1 0 0 1-1-1h10a1 1 0 0 0 1-1V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2m10-1a1 1 0 0 1 1 1v11H5V4a1 1 0 0 1 1-1zm-2.41 6.88q.4-.6.41-1.38a2.5 2.5 0 1 0-1.12 2.09l1.27 1.26a.5.5 0 0 0 .7-.7zM8 8.5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0"/></symbol>
 <symbol id="branch_fork-16" viewBox="0 0 16 16"><path d="M5 5.95a2.5 2.5 0 1 0-1 0v4.1a2.5 2.5 0 1 0 1 0V9h4.5A2.5 2.5 0 0 0 12 6.5v-.55a2.5 2.5 0 1 0-1 0v.55c0 .83-.67 1.5-1.5 1.5H5zM4.5 5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3m7 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3M6 12.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0"/></symbol>
+<symbol id="briefcase-24" viewBox="0 0 24 24"><path d="M13.75 2C14.99 2 16 3 16 4.25V6h2.75C20.55 6 22 7.46 22 9.25v8.5c0 1.8-1.46 3.25-3.25 3.25H5.25A3.25 3.25 0 0 1 2 17.75v-8.5C2 7.45 3.46 6 5.25 6H8V4.25C8 3.01 9 2 10.25 2zm6.75 11.49q-.76.5-1.75.51H14a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1H5.25q-.97-.02-1.75-.51v4.26c0 .97.78 1.75 1.75 1.75h13.5c.97 0 1.75-.78 1.75-1.75zM5.25 7.5c-.97 0-1.75.78-1.75 1.75v1.5c0 .97.78 1.75 1.75 1.75H10V12a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v.5h4.75c.97 0 1.75-.78 1.75-1.75v-1.5c0-.97-.78-1.75-1.75-1.75zm5-4a.75.75 0 0 0-.75.75V6h5V4.25a.75.75 0 0 0-.75-.75z"/></symbol>
+<symbol id="briefcase-24f" viewBox="0 0 24 24"><path d="M22 17.75c0 1.8-1.46 3.25-3.25 3.25H5.25A3.25 3.25 0 0 1 2 17.75v-5.04c.85.8 2 1.29 3.25 1.29H10a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1h4.75c1.26 0 2.4-.5 3.25-1.29zM13.75 2C14.99 2 16 3 16 4.25V6h2.92a3.25 3.25 0 0 1-.17 6.5H14V12a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v.5H5.25a3.25 3.25 0 0 1 0-6.5H8V4.25C8 3.01 9 2 10.25 2zm-3.5 1.5a.75.75 0 0 0-.75.75V6h5V4.25a.75.75 0 0 0-.75-.75z"/></symbol>
 <symbol id="calendar_ltr-16" viewBox="0 0 16 16"><path d="M5.25 9a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5M6 10.75a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0M8 9a.75.75 0 1 0 0-1.5A.75.75 0 0 0 8 9m.75 1.75a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0m2-1.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5M14 4.5A2.5 2.5 0 0 0 11.5 2h-7A2.5 2.5 0 0 0 2 4.5v7A2.5 2.5 0 0 0 4.5 14h7a2.5 2.5 0 0 0 2.5-2.5zM3 6h10v5.5c0 .83-.67 1.5-1.5 1.5h-7A1.5 1.5 0 0 1 3 11.5zm1.5-3h7c.83 0 1.5.67 1.5 1.5V5H3v-.5C3 3.67 3.67 3 4.5 3"/></symbol>
 <symbol id="checkmark_circle-16f" viewBox="0 0 16 16"><path d="M1 8a7 7 0 1 1 14 0A7 7 0 0 1 1 8m9.85-1.15a.5.5 0 0 0-.7-.7l-2.9 2.9-1.4-1.4a.5.5 0 1 0-.7.7L6.9 10.1c.2.2.5.2.7 0z"/></symbol>
 <symbol id="checkmark_circle-20f" viewBox="0 0 20 20"><path d="M10 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16m3.36 5.65a.5.5 0 0 0-.64-.06l-.07.06L9 11.3 7.35 9.65l-.07-.06a.5.5 0 0 0-.7.7l.07.07 2 2 .07.06c.17.11.4.11.56 0l.07-.06 4-4 .07-.08a.5.5 0 0 0-.06-.63"/></symbol>
@@ -389,20 +415,27 @@ dd .bar{width:120px}
 <symbol id="dismiss-20" viewBox="0 0 20 20"><path d="m4.09 4.22.06-.07a.5.5 0 0 1 .63-.06l.07.06L10 9.29l5.15-5.14a.5.5 0 0 1 .63-.06l.07.06c.18.17.2.44.06.63l-.06.07L10.71 10l5.14 5.15c.18.17.2.44.06.63l-.06.07a.5.5 0 0 1-.63.06l-.07-.06L10 10.71l-5.15 5.14a.5.5 0 0 1-.63.06l-.07-.06a.5.5 0 0 1-.06-.63l.06-.07L9.29 10 4.15 4.85a.5.5 0 0 1-.06-.63l.06-.07z"/></symbol>
 <symbol id="dismiss_circle-16" viewBox="0 0 16 16"><path d="M2 8a6 6 0 1 1 12 0A6 6 0 0 1 2 8m6-7a7 7 0 1 0 0 14A7 7 0 0 0 8 1M6.35 5.65a.5.5 0 1 0-.7.7L7.29 8 5.65 9.65a.5.5 0 0 0 .7.7L8 8.71l1.65 1.64a.5.5 0 0 0 .7-.7L8.71 8l1.64-1.65a.5.5 0 0 0-.7-.7L8 7.29z"/></symbol>
 <symbol id="dismiss_circle-20" viewBox="0 0 20 20"><path d="M10 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 1a7 7 0 1 0 0 14 7 7 0 0 0 0-14M7.8 7.11l.08.06L10 9.3l2.12-2.12a.5.5 0 0 1 .64-.06l.07.06c.17.18.2.44.06.64l-.06.07L10.7 10l2.12 2.12c.17.17.2.44.06.64l-.06.07a.5.5 0 0 1-.64.06l-.07-.06L10 10.7l-2.12 2.12a.5.5 0 0 1-.64.06l-.07-.06a.5.5 0 0 1-.06-.64l.06-.07L9.3 10 7.17 7.88a.5.5 0 0 1-.06-.64l.06-.07a.5.5 0 0 1 .64-.06"/></symbol>
+<symbol id="error_circle-20f" viewBox="0 0 20 20"><path d="M10 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 10.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5M10 6a.5.5 0 0 0-.5.41v4.68a.5.5 0 0 0 1 0V6.41A.5.5 0 0 0 10 6"/></symbol>
 <symbol id="eye-16" viewBox="0 0 16 16"><path d="M2.98 8.62a.5.5 0 0 1-.6.36c-.44-.11-.36-.6-.36-.6l.01-.07.05-.14q.06-.2.2-.5c.18-.4.47-.95.92-1.49C4.1 5.08 5.6 4 8 4s3.9 1.09 4.8 2.18a7 7 0 0 1 1.18 2.17v.02a.5.5 0 0 1-.96.26L13 8.6a3 3 0 0 0-.2-.52 6 6 0 0 0-.78-1.26A5 5 0 0 0 8 5c-2.04 0-3.29.91-4.03 1.82A6 6 0 0 0 3 8.6zM8 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M6.5 9.5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0"/></symbol>
 <symbol id="eye_circle-20" viewBox="0 0 20 20"><path d="M10 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 1a7 7 0 1 0 0 14 7 7 0 0 0 0-14m0 3c1.48 0 2.72.86 3.57 1.71a8 8 0 0 1 1.3 1.8c.06.13.13.31.13.49q-.02.28-.13.5a7.6 7.6 0 0 1-1.3 1.8 5.2 5.2 0 0 1-3.57 1.7 5.2 5.2 0 0 1-3.57-1.71 8 8 0 0 1-1.3-1.8A1 1 0 0 1 5 10c0-.18.07-.36.13-.5q.1-.23.29-.52A8 8 0 0 1 6.43 7.7 5.2 5.2 0 0 1 10 6m0 1c-1.1 0-2.1.64-2.86 1.41a7 7 0 0 0-1.1 1.5l-.03.09.03.1.22.4q.3.48.88 1.09C7.9 12.36 8.91 13 10 13c1.1 0 2.1-.64 2.86-1.41a7 7 0 0 0 1.1-1.5l.03-.09-.03-.1-.22-.4a7 7 0 0 0-.88-1.09C12.1 7.64 11.09 7 10 7m0 1.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3"/></symbol>
+<symbol id="globe-16" viewBox="0 0 16 16"><path d="M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12M8 3c.37 0 .88.36 1.31 1.32q.14.3.26.68H6.43q.12-.37.26-.68C7.12 3.36 7.63 3 8 3m-2.22.9q-.23.5-.4 1.1H4a5 5 0 0 1 2.04-1.6q-.14.24-.26.5M5.16 6a12 12 0 0 0 0 4H3.42a5 5 0 0 1 0-4zm.22 5a8 8 0 0 0 .66 1.6A5 5 0 0 1 4 11zm1.05 0h3.14a6 6 0 0 1-.26.68C8.88 12.64 8.37 13 8 13s-.88-.36-1.31-1.32a6 6 0 0 1-.26-.68m3.4-1H6.17a11 11 0 0 1 0-4h3.64a11 11 0 0 1 0 4m.79 1H12a5 5 0 0 1-2.04 1.6q.15-.24.26-.5.23-.5.4-1.1m1.96-1h-1.74a12 12 0 0 0 0-4h1.74a5 5 0 0 1 0 4M9.96 3.4c.81.35 1.52.9 2.04 1.6h-1.38a8 8 0 0 0-.66-1.6"/></symbol>
+<symbol id="globe-20" viewBox="0 0 20 20"><path d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16m0-15c.66 0 1.4.59 2.02 1.9q.33.71.56 1.6H7.42q.23-.89.56-1.6C8.59 3.6 9.34 3 10 3M7.07 4.49q-.4.9-.68 2.01H3.94A7 7 0 0 1 7.7 3.38q-.36.5-.64 1.1M6.2 7.5a16 16 0 0 0 0 5H3.46a7 7 0 0 1 0-5zm.2 6q.26 1.12.68 2.01.28.61.64 1.1a7 7 0 0 1-3.77-3.11zm1.03 0h5.16a9 9 0 0 1-.56 1.6C11.41 16.4 10.66 17 10 17s-1.4-.59-2.02-1.9q-.33-.71-.56-1.6m5.37-1H7.21a15 15 0 0 1 0-5h5.58a15 15 0 0 1 0 5m.82 1h2.45a7 7 0 0 1-3.77 3.12q.36-.5.64-1.1.4-.9.68-2.02m2.93-1h-2.73a16 16 0 0 0 0-5h2.73a7 7 0 0 1 0 5m-4.25-9.12a7 7 0 0 1 3.77 3.12h-2.45a11 11 0 0 0-.68-2.01q-.28-.61-.64-1.1"/></symbol>
+<symbol id="home-16" viewBox="0 0 16 16"><path d="M7.31 1.26a1 1 0 0 1 1.38 0l4.84 4.58c.3.28.47.68.47 1.1v5.56c0 .83-.67 1.5-1.5 1.5h-2A1.5 1.5 0 0 1 9 12.5V10a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v2.5c0 .83-.67 1.5-1.5 1.5h-2A1.5 1.5 0 0 1 2 12.5V6.93q.01-.63.47-1.09zM8 2 3.16 6.57a.5.5 0 0 0-.16.36v5.57c0 .28.22.5.5.5h2a.5.5 0 0 0 .5-.5V10c0-.83.67-1.5 1.5-1.5h1c.83 0 1.5.67 1.5 1.5v2.5c0 .28.22.5.5.5h2a.5.5 0 0 0 .5-.5V6.93a.5.5 0 0 0-.16-.36z"/></symbol>
+<symbol id="home-20" viewBox="0 0 20 20"><path d="M9 2.39a1.5 1.5 0 0 1 2 0l5.5 4.94c.32.28.5.69.5 1.12v7.05c0 .83-.67 1.5-1.5 1.5H13a1.5 1.5 0 0 1-1.5-1.5V12a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v3.5c0 .83-.67 1.5-1.5 1.5H4.5A1.5 1.5 0 0 1 3 15.5V8.45c0-.43.18-.84.5-1.12zm1.33.74a.5.5 0 0 0-.66 0l-5.5 4.94a.5.5 0 0 0-.17.38v7.05c0 .28.22.5.5.5H7a.5.5 0 0 0 .5-.5V12c0-.83.67-1.5 1.5-1.5h2c.83 0 1.5.67 1.5 1.5v3.5c0 .28.22.5.5.5h2.5a.5.5 0 0 0 .5-.5V8.45a.5.5 0 0 0-.17-.38z"/></symbol>
 <symbol id="pause_circle-16" viewBox="0 0 16 16"><path d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 1a6 6 0 1 0 0 12A6 6 0 0 0 8 2M6.5 5c.28 0 .5.22.5.5v5a.5.5 0 0 1-1 0v-5c0-.28.22-.5.5-.5m3 0c.28 0 .5.22.5.5v5a.5.5 0 0 1-1 0v-5c0-.28.22-.5.5-.5"/></symbol>
 <symbol id="pause_circle-20" viewBox="0 0 20 20"><path d="M10 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 1a7 7 0 1 0 0 14 7 7 0 0 0 0-14M8.5 6.5c.28 0 .5.22.5.5v6a.5.5 0 0 1-1 0V7c0-.28.22-.5.5-.5m3 0c.28 0 .5.22.5.5v6a.5.5 0 0 1-1 0V7c0-.28.22-.5.5-.5"/></symbol>
 <symbol id="person-16" viewBox="0 0 16 16"><path d="M11.5 8c.83 0 1.5.67 1.5 1.5v.5c0 1.97-1.86 4-5 4s-5-2.03-5-4v-.5C3 8.67 3.67 8 4.5 8zm0 1h-7a.5.5 0 0 0-.5.5v.5c0 1.44 1.43 3 4 3s4-1.56 4-3v-.5a.5.5 0 0 0-.5-.5M8 1.5A2.75 2.75 0 1 1 8 7a2.75 2.75 0 0 1 0-5.5m0 1A1.75 1.75 0 1 0 8 6a1.75 1.75 0 0 0 0-3.5"/></symbol>
 <symbol id="prohibited-16" viewBox="0 0 16 16"><path d="M11.87 3.42a6 6 0 0 0-8.45 8.45zm.71.7-8.45 8.46a6 6 0 0 0 8.45-8.45M3.05 3.06a7 7 0 1 1 9.9 9.9 7 7 0 0 1-9.9-9.9"/></symbol>
 <symbol id="prohibited-20" viewBox="0 0 20 20"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0m-1 0c0-1.75-.64-3.36-1.7-4.58l-9.88 9.87A7 7 0 0 0 17 10M4.7 14.58l9.88-9.87a7 7 0 0 0-9.87 9.87"/></symbol>
+<symbol id="run-16" viewBox="0 0 16 16"><path d="M6 1.42a.5.5 0 0 0-.59-.41.5.5 0 0 0-.41.5c-1.21.3-1.98.9-2.44 1.63A4 4 0 0 0 2 5.37v.32l-.71.99a1.5 1.5 0 0 0 .36 2.11l5.93 4.07A6.5 6.5 0 0 0 11.26 14h1.5C14 14 15 13 15 11.77c0-1.28-1.07-2.16-2.02-2.57q-.49-.22-.77-.6l-2.1-3.61c.26-.06.43-.3.38-.57a.5.5 0 0 0-.58-.41c-1.87.3-3.6-.9-3.91-2.59m2.98 3.61 2.38 4.08.01.03c.32.48.77.78 1.2.97.5.22.92.53 1.17.89h-2.5c-.7 0-1.4-.22-1.98-.62l-1.6-1.1.8-.4a1 1 0 0 0 .4-1.4L8.3 6.5a1 1 0 0 0-1.32-.4L4.72 7.27l-.96-.66 1.16-.53a1 1 0 0 0 .45-1.4L4.3 2.82q.39-.23.97-.36a4.4 4.4 0 0 0 3.7 2.56M6.72 8.64l-1.06-.73L7.43 7l.57.99zm-3.3-4.97.12-.18.96 1.67-1.5.69v-.48c0-.57.1-1.18.41-1.7M2.1 7.27l.28-.4 6.3 4.34c.76.51 1.65.79 2.56.79h2.74c-.11.57-.61 1-1.22 1h-1.5a5.5 5.5 0 0 1-3.11-.96L2.22 7.97a.5.5 0 0 1-.12-.7"/></symbol>
+<symbol id="run-20" viewBox="0 0 20 20"><path d="M7 2.41a.5.5 0 0 0-.59-.4.5.5 0 0 0-.4.57v.05A5.6 5.6 0 0 0 2.7 5.15C2.13 6.15 2.01 7.2 2 8l-.67.84a1.5 1.5 0 0 0 .33 2.18l8.66 5.86A6.5 6.5 0 0 0 13.96 18h2.79c1.24 0 2.25-1 2.25-2.25 0-1.26-1.02-2.18-2.07-2.51a2.8 2.8 0 0 1-1.51-1l-3.02-5.2.19-.02a.5.5 0 0 0 .4-.58.5.5 0 0 0-.58-.4A4.65 4.65 0 0 1 7 2.4m4.27 4.68 3.29 5.66.01.03a3.8 3.8 0 0 0 2.06 1.41c.48.16.89.45 1.13.81h-3.77q-1.07 0-1.96-.6l-1.69-1.14 1.03-.6c.6-.34.8-1.1.46-1.7l-.77-1.33c-.34-.6-1.1-.8-1.7-.46l-2.74 1.58-.95-.64.7-.41c.6-.35.81-1.11.46-1.71l-2.1-3.63a6 6 0 0 1 1.57-.77 5.7 5.7 0 0 0 4.97 3.5m-1.99 6.66.05.09.05-.02 2.1 1.41c.74.5 1.61.77 2.51.77h3.99c-.12.57-.63 1-1.23 1h-2.79a5.5 5.5 0 0 1-3.08-.95L2.22 10.2a.5.5 0 0 1-.1-.72l.28-.36 4.15 2.8.01.02h.02zm.14-1.11-1.88-1.27 2.31-1.34a.25.25 0 0 1 .35.1l.76 1.33c.07.11.03.27-.09.34zm-5.86-7q.17-.3.42-.6L5.97 8.5c.07.12.03.27-.1.34l-1.13.65L3 8.31v-.13c0-.77.08-1.7.56-2.54"/></symbol>
 <symbol id="search-16" viewBox="0 0 16 16"><path d="M11.02 11.73a5.5 5.5 0 1 1 .7-.7l3.13 3.12a.5.5 0 0 1-.7.7zM12 7.5a4.5 4.5 0 1 0-9 0 4.5 4.5 0 0 0 9 0"/></symbol>
 <symbol id="send-16" viewBox="0 0 16 16"><path d="M1.18 1.12a.5.5 0 0 1 .54-.07l13 6.5a.5.5 0 0 1 0 .9l-13 6.5a.5.5 0 0 1-.7-.6L2.98 8 1.02 1.65a.5.5 0 0 1 .16-.53M3.87 8.5l-1.55 5.03L13.38 8 2.32 2.47 3.87 7.5H9.5a.5.5 0 0 1 0 1z"/></symbol>
+<symbol id="target-16" viewBox="0 0 16 16"><path d="M8 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2M4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M2 8a6 6 0 1 1 12 0A6 6 0 0 1 2 8m6-5a5 5 0 1 0 0 10A5 5 0 0 0 8 3"/></symbol>
 <symbol id="target-20" viewBox="0 0 20 20"><path d="M10 11.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M5 10a5 5 0 1 1 10 0 5 5 0 0 1-10 0m5-4a4 4 0 1 0 0 8 4 4 0 0 0 0-8m-8 4a8 8 0 1 1 16 0 8 8 0 0 1-16 0m8-7a7 7 0 1 0 0 14 7 7 0 0 0 0-14"/></symbol>
-<symbol id="target-24" viewBox="0 0 24 24"><path d="M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4m-6-2a6 6 0 1 1 12 0 6 6 0 0 1-12 0m6-4.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M2 12a10 10 0 1 1 20 0 10 10 0 0 1-20 0m10-8.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17"/></symbol>
-<symbol id="target-24f" viewBox="0 0 24 24"><path d="M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4m-6-2a6 6 0 1 1 12 0 6 6 0 0 1-12 0m6-4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M2 12a10 10 0 1 1 20 0 10 10 0 0 1-20 0m10-8a8 8 0 1 0 0 16 8 8 0 0 0 0-16"/></symbol>
 <symbol id="task_list_square_ltr-24" viewBox="0 0 24 24"><path d="M12.5 9.25c0-.41.34-.75.75-.75h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1-.75-.75m.75 4.75a.75.75 0 1 0 0 1.5h3.5a.75.75 0 1 0 0-1.5zm-2.47-5.22a.75.75 0 1 0-1.06-1.06L8.25 9.19l-.47-.47a.75.75 0 0 0-1.06 1.06l1 1c.3.3.77.3 1.06 0zm0 4.44c.3.3.3.77 0 1.06l-2 2c-.3.3-.77.3-1.06 0l-1-1a.75.75 0 1 1 1.06-1.06l.47.47 1.47-1.47c.3-.3.77-.3 1.06 0M6.25 3A3.25 3.25 0 0 0 3 6.25v11.5C3 19.55 4.46 21 6.25 21h11.5c1.8 0 3.25-1.46 3.25-3.25V6.25C21 4.45 19.54 3 17.75 3zM4.5 6.25c0-.97.78-1.75 1.75-1.75h11.5c.97 0 1.75.78 1.75 1.75v11.5c0 .97-.78 1.75-1.75 1.75H6.25c-.97 0-1.75-.78-1.75-1.75z"/></symbol>
 <symbol id="task_list_square_ltr-24f" viewBox="0 0 24 24"><path d="M3 6.25C3 4.45 4.46 3 6.25 3h11.5C19.55 3 21 4.46 21 6.25v11.5c0 1.8-1.46 3.25-3.25 3.25H6.25A3.25 3.25 0 0 1 3 17.75zm9.5 3c0 .41.34.75.75.75h3.5a.75.75 0 0 0 0-1.5h-3.5a.75.75 0 0 0-.75.75m.75 4.75a.75.75 0 1 0 0 1.5h3.5a.75.75 0 1 0 0-1.5zm-2.47-5.22a.75.75 0 1 0-1.06-1.06L8.25 9.19l-.47-.47a.75.75 0 0 0-1.06 1.06l1 1c.3.3.77.3 1.06 0zm0 4.44a.75.75 0 0 0-1.06 0l-1.47 1.47-.47-.47a.75.75 0 0 0-1.06 1.06l1 1c.3.3.77.3 1.06 0l2-2c.3-.3.3-.77 0-1.06"/></symbol>
+<symbol id="warning-20f" viewBox="0 0 20 20"><path d="M7.37 3.56a3 3 0 0 1 5.26 0l5.5 10A3 3 0 0 1 15.5 18h-11a3 3 0 0 1-2.63-4.44zM10 12.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5m0-6.25a.5.5 0 0 0-.5.5v4a.5.5 0 0 0 1 0V7a.5.5 0 0 0-.5-.5"/></symbol>
 </svg>
 <header class="title">
   <span class="name">Dandori</span>
@@ -418,7 +451,7 @@ dd .bar{width:120px}
 /* ---------- dates ---------- */
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-const D0=Date.UTC(2026,10,16); // project start: Mon Nov 16, 2026
+const D0=Date.UTC(2026,10,16); // day 0: Mon Nov 16, 2026
 const day=s=>Math.round((Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))-D0)/864e5);
 const dt=d=>new Date(D0+d*864e5);
 const fmt=d=>MONTHS[dt(d).getUTCMonth()]+' '+dt(d).getUTCDate();
@@ -427,23 +460,25 @@ const QUIET=3;
 
 /* ---------- sample data (made up) ---------- */
 const MEM={
-  matheus:{n:'Matheus',k:'person',role:'Lead'},
-  lia:{n:'Lia',k:'person',role:'Member'},
-  bea:{n:'Bea',k:'person',role:'Sponsor'},
-  eng:{n:'Engineer',i:'En',k:'agent',owner:'Matheus',role:'Member'},
-  res:{n:'Researcher',i:'Rs',k:'agent',owner:'Matheus',role:'Member'},
-  rvw:{n:'Reviewer',i:'Rv',k:'agent',owner:'Matheus',role:'Member'}
+  matheus:{n:'Matheus',k:'person'},
+  lia:{n:'Lia',k:'person'},
+  bea:{n:'Bea',k:'person'},
+  eng:{n:'Engineer',i:'En',k:'agent',owner:'Matheus'},
+  res:{n:'Researcher',i:'Rs',k:'agent',owner:'Matheus'},
+  rvw:{n:'Reviewer',i:'Rv',k:'agent',owner:'Matheus'}
 };
-const GOALS={M1:'Agree what v1 is, on one page',M2:'Matheus and his agents run a real project in Dandori',M3:'Dandori is live on free tiers'};
+const GOALS={M1:'Agree what v1 is, on one page',M2:'Matheus and his agents run a real project in Dandori',M3:'Dandori is live on free tiers',
+  KM1:'Everyone agrees on the layout',KM2:'The room is ready for the new cabinets',KM3:'We cook in the new kitchen',
+  SM1:'The new pages can be shared for feedback',SM2:'The new site replaces the old one',
+  RM1:'The city says yes',RM2:'200 people run and have fun'};
 const SPR={S1:['Sprint 1','2026-11-16','2026-11-29'],S2:['Sprint 2','2026-11-30','2026-12-13'],S3:['Sprint 3','2026-12-14','2026-12-27'],S4:['Sprint 4','2026-12-28','2027-01-10']};
 for(const k in SPR){const [n,s,e]=SPR[k];SPR[k]={n,s:day(s),e:day(e)}}
-const BUCKETS=['Planning','Backend','Frontend','Launch'];
 const STN={NS:'Not Started',OG:'On Going',IR:'In Review',C:'Completed',P:'Paused',X:'Cancelled'};
 const STATUSES=Object.values(STN);
 const subs=(list,who)=>list.map(([t,s,p,due])=>({t,st:STN[s],pct:p||0,who:who?[who]:[],due:due?day(due):null}));
 
 // deps: [predecessor, 'FS'|'SS', delay days]. Listed in an order where predecessors come first.
-const T=[
+const DANDORI=[
  {id:'t1',t:'Settle the domain model',dur:7,deps:[],st:'Completed',who:['matheus'],as:'2026-11-16',af:'2026-11-24',b:'Planning',spr:'S1',tags:['spec'],gh:['Issue',2,'Closed'],att:[['domain-model.pdf','220 KB']],
   notes:'Entities, rules and one name per concept, settled one question at a time.',
   sub:subs([['Words list','C'],['Entities and rules','C'],['Scheduling rules','C']],'matheus')},
@@ -483,12 +518,61 @@ const T=[
   sub:subs([['Read the GitHub docs','OG',50],['Write the vault note','NS']],'res')},
  {id:'u3',t:'Fix time zone on dates',dur:1,deps:[],st:'Not Started',who:[],created:'2026-12-18',by:'eng',b:'Frontend',tags:['frontend']}
 ];
-for(const t of T){for(const k of ['as','af','rv','created','dl','cx','pausedAt'])if(typeof t[k]==='string')t[k]=day(t[k]);t.who=t.who||[];t.tags=t.tags||[]}
-const BASELINES=[{n:'Kickoff baseline',d:day('2026-11-16')},{n:'Spec signed off baseline',d:day('2026-11-25')}];
+// a home project with no code, led by someone else
+const KITCHEN=[
+ {id:'k1',t:'Measure the room',dur:1,deps:[],st:'Completed',who:['matheus'],as:'2026-11-30',af:'2026-11-30',b:'Design'},
+ {id:'k2',t:'Compare three quotes',dur:4,deps:[['k1','FS',0]],st:'Completed',who:['res'],rev:'lia',as:'2026-12-01',af:'2026-12-04',b:'Design',att:[['quotes.xlsx','38 KB']]},
+ {id:'k3',t:'Pick the layout',dur:5,deps:[['k1','FS',2]],st:'Completed',who:['lia'],as:'2026-12-03',af:'2026-12-07',b:'Design',sub:subs([['Try two layouts','C'],['Choose one','C']],'lia')},
+ {id:'KM1',t:'Layout agreed',dur:0,deps:[['k2','FS',0],['k3','FS',0]]},
+ {id:'k4',t:'Order the cabinets',dur:2,deps:[['KM1','FS',0]],st:'Completed',who:['lia'],as:'2026-12-08',af:'2026-12-09',b:'Buying'},
+ {id:'k5',t:'Choose the tiles',dur:5,deps:[['KM1','FS',11]],st:'On Going',who:['matheus'],as:'2026-12-19',b:'Buying',sub:subs([['Get samples','C'],['Pick floor and wall','NS',0,'2026-12-23']],'matheus')},
+ {id:'k6',t:'Remove the old kitchen',dur:3,deps:[['k4','FS',28]],st:'Not Started',who:['matheus'],b:'Building'},
+ {id:'k7',t:'Plumbing and wiring',dur:5,deps:[['k6','FS',0]],st:'Not Started',who:['lia'],b:'Building'},
+ {id:'KM2',t:'Room ready',dur:0,deps:[['k7','FS',0]]},
+ {id:'k8',t:'Tile the walls',dur:4,deps:[['KM2','FS',0],['k5','FS',0]],st:'Not Started',who:['matheus'],b:'Building'},
+ {id:'k9',t:'Fit the cabinets',dur:4,deps:[['k8','FS',1]],st:'Not Started',who:['lia'],b:'Building'},
+ {id:'KM3',t:'Kitchen in use',dur:0,dl:'2027-02-07',deps:[['k9','FS',0]]}
+];
+const SITE=[
+ {id:'s1',t:'Pick the pages',dur:2,deps:[],st:'Completed',who:['matheus'],as:'2026-12-14',af:'2026-12-15',b:'Content'},
+ {id:'s2',t:'Write the texts',dur:3,deps:[['s1','FS',0]],st:'On Going',who:['matheus'],as:'2026-12-16',b:'Content',sub:subs([['Home','C'],['About','OG',50],['Contact','NS']],'matheus')},
+ {id:'s3',t:'Build the template',dur:5,deps:[['s1','FS',0]],st:'On Going',who:['eng'],rev:'rvw',as:'2026-12-16',b:'Build',gh:['PR',4,'Draft'],sub:subs([['Header and footer','C'],['Page layout','C'],['Dark mode','OG',40]],'eng')},
+ {id:'s4',t:'Add the blog',dur:3,deps:[['s3','FS',0]],st:'Not Started',who:['eng'],rev:'rvw',b:'Build'},
+ {id:'SM1',t:'First draft online',dur:0,deps:[['s2','FS',0],['s4','FS',0]]},
+ {id:'s5',t:'Check it on phones',dur:2,deps:[['SM1','FS',0]],st:'Not Started',who:['rvw'],rev:'matheus',b:'Build'},
+ {id:'s6',t:'Point the domain to it',dur:1,deps:[['s5','FS',0]],st:'Not Started',who:['matheus'],b:'Launch'},
+ {id:'SM2',t:'New site live',dur:0,dl:'2027-01-10',deps:[['s6','FS',0]]}
+];
+// not started yet
+const RUN5=[
+ {id:'r1',t:'Choose the route',dur:5,deps:[],st:'Not Started',who:['lia'],b:'Planning'},
+ {id:'r2',t:'Get the city permit',dur:14,deps:[['r1','FS',0]],st:'Not Started',who:['bea'],b:'Planning'},
+ {id:'RM1',t:'Permit granted',dur:0,deps:[['r2','FS',0]]},
+ {id:'r3',t:'Open sign-ups',dur:2,deps:[['RM1','FS',0]],st:'Not Started',who:['matheus'],b:'People'},
+ {id:'r4',t:'Find volunteers',dur:20,deps:[['RM1','FS',0]],st:'Not Started',who:['lia'],b:'People'},
+ {id:'r5',t:'Order the shirts',dur:10,deps:[['r3','FS',14]],st:'Not Started',who:['bea'],b:'Supplies'},
+ {id:'r6',t:'Set up the course',dur:1,deps:[['r4','FS',0],['r5','FS',2]],st:'Not Started',who:['lia','bea'],b:'Supplies'},
+ {id:'RM2',t:'Race day',dur:0,dl:'2027-03-28',deps:[['r6','FS',0]]}
+];
+
+// each project owns its tasks, milestones, buckets, members, roles and baselines (#2)
+const PROJ=[
+ {id:'dandori',n:'Launch Dandori v1',end:'v1 goes live',last:'v1',start:'2026-11-16',lead:'matheus',sponsor:'bea',mem:['matheus','lia','bea','eng','res','rvw'],T:DANDORI,buckets:['Planning','Backend','Frontend','Launch'],base:[['Kickoff baseline','2026-11-16'],['Spec signed off baseline','2026-11-25']]},
+ {id:'kitchen',n:'Renovate the kitchen',end:'The kitchen is ready',last:'the kitchen',start:'2026-11-30',lead:'lia',mem:['lia','matheus','res'],T:KITCHEN,buckets:['Design','Buying','Building'],base:[['Kickoff baseline','2026-11-30']]},
+ {id:'site',n:'Refresh the personal site',end:'The new site goes live',last:'the new site',start:'2026-12-14',lead:'matheus',sponsor:'lia',mem:['matheus','lia','eng','rvw'],T:SITE,buckets:['Content','Build','Launch'],base:[['Kickoff baseline','2026-12-14']]},
+ {id:'run',n:'Spring fun run',end:'Race day is',last:'race day',start:'2027-01-11',lead:'bea',mem:['bea','matheus','lia'],T:RUN5,buckets:['Planning','People','Supplies'],base:[['Kickoff baseline','2026-12-18']]}
+];
+const ALL=PROJ.flatMap(p=>p.T.map(t=>(t.p=p,t)));
+for(const p of PROJ){p.start=day(p.start);p.base=p.base.map(([n,d])=>({n,d:day(d)}))}
+for(const t of ALL){for(const k of ['as','af','rv','created','dl','cx','pausedAt'])if(typeof t[k]==='string')t[k]=day(t[k]);t.who=t.who||[];t.tags=t.tags||[]}
 let FEED=[
  ['2026-12-21','res','u2','Webhooks look fine for one repo. Checking the rate limits next.',{note:1}],
+ ['2026-12-21','matheus','k5','Samples are here. Leaning towards the plain white ones.',{note:1}],
  ['2026-12-21','res','u2','claimed it and moved it to On Going'],
  ['2026-12-20','res','u2','added the task'],
+ ['2026-12-20','eng','s3','Page layout is done. Dark mode next.',{note:1}],
+ ['2026-12-20','matheus','s2','Home is written, About is half way.',{note:1}],
+ ['2026-12-19','matheus','k5','moved it to On Going'],
  ['2026-12-19','eng','t7',"Copilot's cloud agent can't use OAuth here. Waiting on how agent tokens are issued.",{note:1,blocked:1}],
  ['2026-12-19','matheus','t5','Reviewed the critical path part; the rest tomorrow.',{note:1,app:'Claude'}],
  ['2026-12-19','eng','u1','added the task'],
@@ -496,12 +580,17 @@ let FEED=[
  ['2026-12-17','eng','t7','OAuth for chat apps works with Claude. Copilot next.',{note:1}],
  ['2026-12-16','eng','t6','Callback works locally. Next: Supabase redirect URLs.',{note:1}],
  ['2026-12-16','eng','t6','completed the subtask “Callback route”'],
+ ['2026-12-16','eng','s3','moved it to On Going'],
+ ['2026-12-16','matheus','s2','moved it to On Going'],
  ['2026-12-15','lia','t14','Waiting for the overview layout before picking the icon.',{note:1}],
  ['2026-12-15','lia','t14','moved it to Paused'],
  ['2026-12-14','lia','t14','moved it to On Going'],
  ['2026-12-14','eng','t6','moved it to On Going'],
  ['2026-12-10','eng','t5','All five rules pass the sample cases. Ready for review.',{note:1}],
  ['2026-12-10','eng','t5','moved it to In Review'],
+ ['2026-12-09','lia','k4','Ordered. Delivery takes four weeks.',{note:1}],
+ ['2026-12-07','lia','k3','moved it to Completed'],
+ ['2026-12-04','lia','k2','approved it: Completed'],
  ['2026-12-03','eng','t7','moved it to On Going'],
  ['2026-12-02','matheus','t13','moved it to Cancelled'],
  ['2026-12-01','eng','t5','moved it to On Going'],
@@ -516,22 +605,22 @@ let FEED=[
 ].map(([d,who,task,x,o])=>({d:day(d),who,task,x,...(o||{})}));
 
 /* ---------- scheduler (simplified #2 rules) ---------- */
-const byId=Object.fromEntries(T.map(t=>[t.id,t]));
-const succs={};T.forEach(t=>t.deps.forEach(([p])=>(succs[p]=succs[p]||[]).push(t.id)));
+const byId=Object.fromEntries(ALL.map(t=>[t.id,t]));
+const succs={};ALL.forEach(t=>t.deps.forEach(([p])=>(succs[p]=succs[p]||[]).push(t.id)));
 const isMs=t=>t.dur===0;
 const RUN=['On Going','In Review','Paused'];
 
-// schedule as it looked on day `at` (used for baselines too)
-function schedule(at){
+// one project's schedule as it looked on day `at` (used for baselines too)
+function schedule(at,p=P){
   const S={};
-  for(const t of T){
+  for(const t of p.T){
     if(t.created!=null&&t.created>at)continue;
     const as=t.as!=null&&t.as<=at?t.as:null, af=t.af!=null&&t.af<=at?t.af:null;
     let st=at===TODAY?t.st:(af!=null?'Completed':as!=null?'On Going':'Not Started');
     if(t.cx!=null&&t.cx<=at)st='Cancelled';
     if(st==='Cancelled'){S[t.id]={t,st,cancel:true};continue}
-    let es=0,preds=[];
-    for(const [p,type,lag] of t.deps){const P=S[p];if(!P||P.cancel)continue;preds.push(P);es=Math.max(es,(type==='FS'?P.end:P.start)+lag)}
+    let es=p.start,preds=[];
+    for(const [i,type,lag] of t.deps){const q=S[i];if(!q||q.cancel)continue;preds.push(q);es=Math.max(es,(type==='FS'?q.end:q.start)+lag)}
     if(isMs(t)){
       const done=preds.length&&preds.every(P=>P.st==='Completed');
       const f=done?es-1:Math.max(es-1,at);
@@ -559,7 +648,8 @@ function schedule(at){
   }
   return S;
 }
-let NOW=schedule(TODAY), LAST={};
+const scheduleAll=()=>Object.assign({},...PROJ.map(p=>schedule(TODAY,p)));
+let NOW=scheduleAll(), LAST={};
 
 /* ---------- derived values ---------- */
 const openSub=s=>s.st!=='Completed'&&s.st!=='Cancelled';
@@ -574,18 +664,22 @@ const effDeadline=t=>{const c=[];if(t.dl!=null)c.push({d:t.dl,l:fmt(t.dl)});if(t
 const plural=(n,w)=>n+' '+w+(Math.abs(n)===1?'':'s');
 // nearest downstream milestone of each task
 const feeds={};
-for(const t of T){if(isMs(t))continue;const seen=new Set,q=[...(succs[t.id]||[])];while(q.length){const s=q.shift();if(seen.has(s))continue;seen.add(s);if(isMs(byId[s])){feeds[t.id]=s;break}q.push(...(succs[s]||[]))}}
-const MS=T.filter(isMs);
-const last=MS[MS.length-1];
+for(const t of ALL){if(isMs(t))continue;const seen=new Set,q=[...(succs[t.id]||[])];while(q.length){const s=q.shift();if(seen.has(s))continue;seen.add(s);if(isMs(byId[s])){feeds[t.id]=s;break}q.push(...(succs[s]||[]))}}
+for(const p of PROJ)p.MS=p.T.filter(isMs);
+// the project on screen
+let P=PROJ[0],T=P.T,MS=P.MS,last=MS.at(-1);
+const use=p=>{P=p;T=p.T;MS=p.MS;last=MS.at(-1)};
+const roleIn=(id,p)=>p.lead===id?'Lead':p.sponsor===id?'Sponsor':p.mem.includes(id)?'Member':null;
+const inP=p=>p.mem.includes(S.me);
 
 /* ---------- screen state ---------- */
-const S={route:'overview',filter:'all',baseIx:0,gbase:-1,me:'matheus',board:'bucket',lane:'member',sz:'week',gz:'week',crit:true,links:false,sort:['start',1],cols:false,open:null,pick:null,tab:'details',more:false,shown:{}};
+const S={route:'projects',bp:'all',ap:'all',rz:'month',filter:'all',baseIx:0,gbase:-1,me:'matheus',board:'bucket',lane:'member',sz:'week',gz:'week',crit:true,links:false,sort:['start',1],cols:false,open:null,pick:null,tab:'details',more:false,shown:{}};
 const phone=matchMedia('(max-width:700px)');
 const visible=t=>S.filter==='all'||kindOf(t)===S.filter;
 const alive=t=>NOW[t.id]&&!NOW[t.id].cancel;
 const work=()=>T.filter(t=>!isMs(t)&&alive(t)&&visible(t));
 const rollup=ts=>{const d=ts.reduce((a,t)=>a+t.dur,0);return d?Math.round(ts.reduce((a,t)=>a+t.dur*pct(t),0)/d):0};
-const projEnd=()=>Math.max(...Object.values(NOW).filter(x=>!x.cancel).map(x=>x.finish));
+const projEnd=()=>Math.max(...T.filter(alive).map(t=>NOW[t.id].finish));
 const byStart=(a,b)=>(NOW[a.id]?NOW[a.id].start:1e9)-(NOW[b.id]?NOW[b.id].start:1e9);
 const isDone=t=>t.st==='Completed'||(isMs(t)&&NOW[t.id].st==='Completed');
 const names=ids=>ids.map(i=>MEM[i].n).join(', ');
@@ -600,18 +694,22 @@ const ago=d=>d===TODAY?'Today':d===TODAY-1?'Yesterday':fmt(d);
 const ic=(n,s=20,f=0)=>`<svg class="i" width="${s}" height="${s}" aria-hidden="true"><use href="#${n}-${s}${f?'f':''}"/></svg>`;
 const ROLE={eng:ic('code',20),res:ic('book_search',20),rvw:ic('clipboard_checkmark',20)};
 const HUE={matheus:['#c8d1fa','#2c3c85'],lia:['#9bd9db','#02494c'],bea:['#efc4ad','#712d09'],eng:['#d2ccf8','#3f3682'],res:['#bdd99b','#294903'],rvw:['#edbbe7','#6d2064']};
-const who=id=>{const m=MEM[id];return m.n+(m.k==='agent'?', agent owned by '+m.owner:', '+m.role)};
+const who=id=>{const m=MEM[id];return m.n+(m.k==='agent'?', agent owned by '+m.owner:'')};
 const av=(id,big='')=>{const m=MEM[id],c=`style="--ab:${HUE[id][0]};--af:${HUE[id][1]}" title="${esc(who(id))}" role="img" aria-label="${esc(who(id))}"`;
   return m.k==='agent'?`<span class="av agent ${big}" ${c}><svg class="hx" viewBox="0 0 24 24"><path d="M12 2.6 20.2 7.3v9.4L12 21.4 3.8 16.7V7.3z"/></svg>${ROLE[id]}</span>`:`<span class="av ${big}" ${c}>${m.n[0]}</span>`};
 const nobody=(big='')=>`<span class="av none ${big}" title="Nobody assigned">${ic('person',16)}</span>`;
+// a project's mark: a coloured tile with an icon
+const PI={dandori:[ic('target',20),ic('target',16),'#5b5fc7'],kitchen:[ic('home',20),ic('home',16),'#038387'],site:[ic('globe',20),ic('globe',16),'#0f6cbd'],run:[ic('run',20),ic('run',16),'#af33a1']};
+const tile=(p,sm)=>`<span class="tile ${sm?'sm':''}" style="background:${PI[p.id][2]}" ${sm?`title="${esc(p.n)}" role="img" aria-label="${esc(p.n)}"`:'title="'+esc(p.n)+'"'}>${PI[p.id][sm?1:0]}</span>`;
 const avs=(ids,big='')=>ids.length?`<span class="pile">${ids.map(i=>av(i,big)).join('')}</span>`:nobody(big);
 const STI={'Not Started':[ic('circle',20),'dim'],'On Going':[ic('circle_half_fill',20),'brand'],'In Review':[ic('eye_circle',20),'brand'],'Completed':[ic('checkmark_circle',20,1),'green'],'Paused':[ic('pause_circle',20),'dim'],'Cancelled':[ic('dismiss_circle',20),'dim']};
 const STS={'Not Started':ic('circle',16),'On Going':ic('circle_half_fill',16),'Completed':ic('checkmark_circle',16,1),'Paused':ic('pause_circle',16),'Cancelled':ic('dismiss_circle',16)};
 const sti=t=>isMs(t)?`<span class="${late(t)?'red':'dim'}" title="Milestone">${isDone(t)?ic('diamond',20,1):ic('diamond',20)}</span>`:`<span class="${STI[t.st][1]}" title="${t.st}">${STI[t.st][0]}</span>`;
 const bar=p=>`<div class="bar"><i style="width:${p}%"></i></div>`;
 const dd=(label,ctl,val,opts,id=ctl)=>`<label class="dd">${label?`<span>${label}</span>`:''}<select id="s-${id}" data-ctl="${ctl}" aria-label="${label||'Show'}">${opts.map(([v,l])=>`<option value="${v}" ${String(v)===String(val)?'selected':''}>${esc(l)}</option>`).join('')}</select>${ic('chevron_down',16)}</label>`;
+const projDd=(ctl)=>dd('Project',ctl,S[ctl],[['all','All'],...PROJ.filter(inP).map(p=>[p.id,p.n])]);
 const showDd=()=>dd('Show','filter',S.filter,[['all','Everyone'],['person','People'],['agent','Agents']]);
-const seg=(act,val)=>`<div class="seg" role="group" aria-label="Time scale">${['day','week','month'].map(z=>`<button data-act="${act}" data-z="${z}" aria-pressed="${z===val}">${z[0].toUpperCase()+z.slice(1)}</button>`).join('')}</div>`;
+const seg=(act,val,zs=['day','week','month'])=>`<div class="seg" role="group" aria-label="Time scale">${zs.map(z=>`<button data-act="${act}" data-z="${z}" aria-pressed="${z===val}">${z[0].toUpperCase()+z.slice(1)}</button>`).join('')}</div>`;
 
 /* ---------- what a task needs, in words ---------- */
 const late=t=>{const x=NOW[t.id],d=effDeadline(t);return x&&!x.cancel&&!isDone(t)&&d&&x.finish>d.d?d:null};
@@ -640,28 +738,28 @@ function card(t){
 
 /* ---------- project header and tabs ---------- */
 const PTABS=[['overview','Overview'],['board','Board'],['grid','Grid'],['swimlanes','Swimlanes'],['gantt','Gantt']];
-const project=(tools,body,cls='')=>`<header class="ph"><span class="tile">${ic('target',20)}</span><h1>Launch Dandori v1</h1>
-  <nav class="tabs" aria-label="Project views">${PTABS.map(([r,l])=>`<a href="#${r}" ${r===S.route?'aria-current="page"':''}>${l}</a>`).join('')}</nav><span class="g"></span>${`<span class="pile">${Object.keys(MEM).map(k=>av(k)).join('')}</span>`}</header>
+const project=(tools,body,cls='')=>`<header class="ph">${tile(P)}<label class="sw" title="Switch project"><h1>${esc(P.n)}</h1>${ic('chevron_down',16)}<select id="s-proj" data-ctl="proj" aria-label="Switch project">${PROJ.filter(inP).map(p=>`<option value="${p.id}" ${p===P?'selected':''}>${esc(p.n)}</option>`).join('')}</select></label>
+  <nav class="tabs" aria-label="Project views">${PTABS.map(([r,l])=>`<a href="#${P.id}/${r}" ${r===S.route?'aria-current="page"':''}>${l}</a>`).join('')}</nav><span class="g"></span>${`<span class="pile">${P.mem.map(k=>av(k)).join('')}</span>`}</header>
   ${tools?`<div class="tools">${tools}</div>`:''}<div class="scr ${cls}" data-keep="${S.route}">${body}</div>`;
 
 /* ---------- overview: layout A, the status board ---------- */
 function Overview(){
-  const bl=BASELINES[S.baseIx],B=schedule(bl.d),end=NOW[last.id].finish,bEnd=B[last.id].finish;
+  const bl=P.base[S.baseIx],B=schedule(bl.d),end=NOW[last.id].finish,bEnd=B[last.id].finish;
   const ws=work(),done=ws.filter(isDone).length,att=ws.filter(t=>needs(t).length).sort((a,b)=>'Blocked'===needs(b)[0].s?1:'Blocked'===needs(a)[0].s?-1:0);
   const unp=ws.filter(unplaced);
-  const lo=0,hi=Math.max(end,bEnd),X=d=>((d-lo)/(hi-lo)*100).toFixed(2)+'%',W=n=>(n/(hi-lo)*100).toFixed(2)+'%';
+  const lo=P.start,hi=Math.max(end,bEnd),X=d=>((d-lo)/(hi-lo)*100).toFixed(2)+'%',W=n=>(n/(hi-lo)*100).toFixed(2)+'%';
   const li=(t,sub,right='')=>`<li><button data-task="${t.id}">${sti(t)}<span class="tx"><b>${esc(t.t)}</b>${sub?`<span class="dim">${sub}</span>`:''}</span>${right}${avs(t.who)}</button></li>`;
-  const kind=(k,l)=>{const ts=T.filter(t=>!isMs(t)&&alive(t)&&kindOf(t)===k),p=rollup(ts);return `<div class="kind"><span>${l}</span>${bar(p)}<span class="dim">${p}%</span></div>`};
-  const feed=FEED.filter(e=>e.d>=TODAY-7&&(S.filter==='all'||MEM[e.who].k===S.filter)&&e.note).slice(0,4);
+  const kind=(k,l)=>{const ts=T.filter(t=>!isMs(t)&&alive(t)&&kindOf(t)===k),p=rollup(ts);return !ts.length?'':`<div class="kind"><span>${l}</span>${bar(p)}<span class="dim">${p}%</span></div>`};
+  const feed=FEED.filter(e=>byId[e.task].p===P&&e.d>=TODAY-7&&(S.filter==='all'||MEM[e.who].k===S.filter)&&e.note).slice(0,4);
   return project('',`<div class="ov">
-  <section class="lead"><h2>v1 goes live ${fmt(end)}, ${end===bEnd?'as planned':gap(end,bEnd)+' than planned'}</h2>
-    ${dd('Compared with','base',S.baseIx,BASELINES.map((b,i)=>[i,b.n]))}${showDd()}</section>
+  <section class="lead"><h2>${P.end} ${fmt(end)}, ${end===bEnd?'as planned':gap(end,bEnd)+' than planned'}</h2>
+    ${dd('Compared with','base',S.baseIx,P.base.map((b,i)=>[i,b.n]))}${showDd()}</section>
   <div>
     <section class="card"><h2>Goals</h2>
-      <div class="strip" aria-hidden="true"><div class="ln"></div><div class="ln past" style="width:calc(${X(TODAY)} + 12px)"></div>
+      <div class="strip" aria-hidden="true"><div class="ln"></div>${TODAY>=lo?`<div class="ln past" style="width:calc(${X(TODAY)} + 12px)"></div>`:''}
         ${MS.map(m=>{const a=B[m.id].finish,b=NOW[m.id].finish,lt=late(m);return `${b>a&&!isDone(m)?`<div class="slip" style="left:${X(a)};width:${W(b-a)}"></div>`:''}${a!==b?`<div class="m was" style="left:${X(a)}"></div>`:''}`}).join('')}
-        <div class="now" style="left:${X(TODAY)}"></div>
-        ${MS.map((m,i)=>{const b=NOW[m.id].finish,p=b/hi;return `<div class="m ${late(m)?'late':''}" style="left:${X(b)}"></div><div class="lb ${i%2?'up':''} ${p>.85?'end':p<.15?'start':''}" style="left:${X(b)}">${esc(m.t)}<br><span class="dim">${fmt(b)}</span></div>`}).join('')}
+        ${TODAY>=lo?`<div class="now" style="left:${X(TODAY)}"></div>`:''}
+        ${MS.map((m,i)=>{const b=NOW[m.id].finish,p=(b-lo)/(hi-lo);return `<div class="m ${late(m)?'late':''}" style="left:${X(b)}"></div><div class="lb ${i%2?'up':''} ${p>.85?'end':p<.15?'start':''}" style="left:${X(b)}">${esc(m.t)}<br><span class="dim">${fmt(b)}</span></div>`}).join('')}
       </div>
       <ul class="rows">${MS.map(m=>{const x=NOW[m.id],ts=T.filter(t=>feeds[t.id]===m.id&&alive(t)&&visible(t)),p=rollup(ts),d=late(m);
         return `<li><button class="goal" data-task="${m.id}">${isDone(m)?`<span class="green">${ic('checkmark_circle',20,1)}</span>`:sti(m)}<span class="tx"><b>${esc(GOALS[m.id])}</b><span class="dim">${esc(m.t)}${d?`, <span class="red">misses its ${fmt(d.d)} deadline</span>`:''}</span></span>${bar(p)}<span class="d"><b>${isDone(m)?'Reached '+fmt(x.finish):fmt(x.finish)}</b><span class="dim">${gap(x.finish,B[m.id].finish)}</span></span></button></li>`}).join('')}</ul></section>
@@ -674,19 +772,19 @@ function Overview(){
     <section class="card"><h2>Progress</h2><div class="stat"><span class="big">${rollup(ws)}%</span>${bar(rollup(ws))}<span class="dim">${done} of ${ws.length} tasks completed</span></div>
       ${kind('person','People')}${kind('agent','Agents')}</section>
     <section class="card"><h2>This week</h2>
-      <ul class="rows">${feed.map(e=>`<li><button data-task="${e.task}" data-tab="activity" style="align-items:flex-start">${av(e.who,'l')}<span class="tx"><b>${esc(MEM[e.who].n)}</b><span class="dim">${esc(e.x)}</span><span class="cap" style="display:block;margin-top:2px">${esc(byId[e.task].t)}, ${when(e.d)}</span></span></button></li>`).join('')||'<p class="dim">No notes this week.</p>'}</ul>
-      <a class="row more" href="#activity" style="text-decoration:none">See all activity</a></section>
+      <ul class="rows">${feed.map(e=>`<li><button data-task="${e.task}" data-tab="activity" style="align-items:flex-start">${av(e.who,'l')}<span class="tx"><b>${esc(MEM[e.who].n)}</b><span class="dim">${esc(e.x)}</span><span class="cap" style="display:block;margin-top:2px">${esc(byId[e.task].t)}, ${when(e.d)}</span></span></button></li>`).join('')||'<p class="dim" style="padding:4px 20px 8px">No notes this week.</p>'}</ul>
+      <button class="row more" data-act="allact">See all activity</button></section>
   </div></div>`);
 }
 
 /* ---------- board ---------- */
 function Board(){
   const g=S.board,ts=T.filter(t=>!isMs(t)&&NOW[t.id]&&visible(t)&&(g==='status'||alive(t))).sort(byStart);
-  const mem=Object.keys(MEM).filter(k=>MEM[k].role!=='Sponsor'&&(S.filter==='all'||MEM[k].k===S.filter));
+  const mem=P.mem.filter(k=>k!==P.sponsor&&(S.filter==='all'||MEM[k].k===S.filter));
   const cols=({
-    bucket:()=>[...BUCKETS.map(b=>[b,esc(b),t=>t.b===b]),['-','No bucket',t=>!t.b]],
+    bucket:()=>[...P.buckets.map(b=>[b,esc(b),t=>t.b===b]),['-','No bucket',t=>!t.b]],
     status:()=>STATUSES.map(s=>[s,s,t=>t.st===s]),
-    sprint:()=>[...Object.keys(SPR).map(k=>[k,`${SPR[k].n} <span class="cap" style="font-weight:400">${fmt(SPR[k].s)} to ${fmt(SPR[k].e)}</span>`,t=>t.spr===k]),['-','No sprint',t=>!t.spr]],
+    sprint:()=>[...Object.keys(SPR).filter(k=>T.some(t=>t.spr===k)).map(k=>[k,`${SPR[k].n} <span class="cap" style="font-weight:400">${fmt(SPR[k].s)} to ${fmt(SPR[k].e)}</span>`,t=>t.spr===k]),['-','No sprint',t=>!t.spr]],
     member:()=>[...mem.map(k=>[k,`<span class="nm who">${av(k)}<span>${esc(MEM[k].n)}</span></span>`,t=>t.who.includes(k)]),['-','Nobody yet',t=>!t.who.length]]
   })[g]().map(([k,h,f])=>[k,h,ts.filter(f)]).filter(c=>c[2].length||(g==='member'&&c[0]!=='-'));
   return project(dd('Group by','board',g,[['bucket','Bucket'],['status','Status'],['sprint','Sprint'],['member','Member']])+showDd(),
@@ -729,15 +827,16 @@ function scale(z,px,lo,hi){
   return {head:out.map(([d,l,on])=>`<span class="${on?'on':''}" style="left:${(d-lo)*px+8}px">${l}</span>`).join(''),
     lines:out.map(([d])=>`<i class="vl" style="left:calc(var(--nw) + ${(d-lo)*px}px)"></i>`).join('')};
 }
+const nowLine=x=>x>0?`<div class="td" data-now style="left:calc(var(--nw) + ${x}px)"></div>`:'';
 const pack=items=>{const ends=[];for(const it of items){let r=ends.findIndex(e=>e<=it.x);if(r<0)r=ends.push(0)-1;ends[r]=it.x+it.w+4;it.r=r}return ends.length};
 
 /* ---------- swimlanes ---------- */
 function Swimlanes(){
-  const z=S.sz,px={day:88,week:26,month:11}[z],lo=0,hi=projEnd()+(z==='day'?3:z==='week'?10:21),W=(hi-lo)*px;
-  const ts=work().sort(byStart),mem=Object.keys(MEM).filter(k=>MEM[k].role!=='Sponsor'&&(S.filter==='all'||MEM[k].k===S.filter));
+  const z=S.sz,px={day:88,week:26,month:11}[z],lo=P.start,hi=projEnd()+(z==='day'?3:z==='week'?10:21),W=(hi-lo)*px;
+  const ts=work().sort(byStart),mem=P.mem.filter(k=>k!==P.sponsor&&(S.filter==='all'||MEM[k].k===S.filter));
   const lanes=({
     member:()=>[...mem.map(k=>[`${av(k,phone.matches?'':'l')}<b class="cut">${esc(MEM[k].n)}</b>`,ts.filter(t=>t.who.includes(k))]),[`${nobody(phone.matches?'':'l')}<span class="cut">Nobody yet</span>`,ts.filter(t=>!t.who.length)]],
-    bucket:()=>[...BUCKETS.map(b=>[`<b>${b}</b>`,ts.filter(t=>t.b===b)]),['No bucket',ts.filter(t=>!t.b)]],
+    bucket:()=>[...P.buckets.map(b=>[`<b>${b}</b>`,ts.filter(t=>t.b===b)]),['No bucket',ts.filter(t=>!t.b)]],
     status:()=>STATUSES.map(s=>[`<span class="${STI[s][1]}">${STI[s][0]}</span><b>${s}</b>`,ts.filter(t=>t.st===s)])
   })[S.lane]().filter(l=>l[1].length);
   const sc=scale(z,px,lo,hi);
@@ -750,12 +849,47 @@ function Swimlanes(){
     <div class="tr hdr"><div class="tn"></div><div class="tt" style="width:${W}px">${sc.head}</div></div>${sc.lines}
     <div class="tr" style="height:${mr*26+14}px"><div class="tn dim">Milestones</div><div class="tt" style="width:${W}px">${ms.map(({m,x,r})=>`<button class="dm ${late(m)?'late':''}" data-task="${m.id}" style="left:${x}px;top:${r*26+7}px"><i></i>${esc(m.t)}</button>`).join('')}</div></div>
     ${lanes.map(lane).join('')}
-    <div class="td" data-now style="left:calc(var(--nw) + ${(TODAY+.5-lo)*px}px)"></div></div></div>`);
+    ${nowLine((TODAY+.5-lo)*px)}</div></div>`);
+}
+
+/* ---------- projects: every project you are in, as a list or a roadmap ---------- */
+// Worked out from the plan, never set by hand. Planner asks people to pick this.
+function health(p){
+  const end=NOW[p.MS.at(-1).id].finish,d=end-schedule(p.base[0].d,p)[p.MS.at(-1).id].finish,miss=p.MS.find(late);
+  if(isDone(p.MS.at(-1)))return {o:4,c:'green',i:ic('checkmark_circle',20,1),l:'Completed',s:'Finished '+fmt(end)};
+  if(!p.T.some(t=>t.as!=null))return {o:3,c:'dim',i:ic('circle',20),l:'Not started',s:`Starts ${fmt(p.start)}`};
+  if(miss)return {o:0,c:'red',i:ic('error_circle',20,1),l:'Off track',s:`${miss.t} misses ${fmt(late(miss).d)}`};
+  if(d>0)return {o:1,c:'amber',i:ic('warning',20,1),l:'At risk',s:plural(d,'day')+' later than planned'};
+  return {o:2,c:'green',i:ic('checkmark_circle',20,1),l:'On track',s:d<0?plural(-d,'day')+' earlier than planned':'As planned'};
+}
+const myProj=()=>PROJ.filter(inP).map(p=>({p,h:health(p),pc:rollup(p.T.filter(t=>!isMs(t)&&alive(t))),end:NOW[p.MS.at(-1).id].finish})).sort((a,b)=>a.h.o-b.h.o||a.end-b.end);
+const PV=[['projects','List'],['roadmap','Roadmap']];
+const portfolio=(tools,body,cls='')=>`<header class="ph"><h1>Projects</h1><nav class="tabs" aria-label="Views of all projects">${PV.map(([r,l])=>`<a href="#${r}" ${r===S.route?'aria-current="page"':''}>${l}</a>`).join('')}</nav></header>
+  ${tools?`<div class="tools">${tools}</div>`:''}<div class="scr ${cls}" data-keep="${S.route}">${body}</div>`;
+function Projects(){
+  if(phone.matches)return portfolio('',`<ul class="rows card">${myProj().map(({p,h})=>`<li><button data-href="${p.id}/overview">${tile(p)}<span class="tx"><b>${esc(p.n)}</b><span class="dim">${esc(h.s)}</span></span><span class="${h.c}" title="${h.l}" role="img" aria-label="${h.l}">${h.i}</span></button></li>`).join('')}</ul>`);
+  return portfolio('',`<div class="card tw pf"><table><thead><tr><th>Project</th><th>Status</th><th class="hp">Progress</th><th class="hp">Next milestone</th><th class="hp">Finish</th><th class="hp">Lead</th></tr></thead>
+  <tbody>${myProj().map(({p,h,pc,end})=>{const nx=p.MS.find(m=>!isDone(m));
+    return `<tr data-href="${p.id}/overview" tabindex="0"><td><span class="nm">${tile(p)}<b>${esc(p.n)}</b></span></td>
+      <td><span class="hs"><span class="${h.c}">${h.i}</span><span><span class="hl">${h.l}</span><span class="cap">${esc(h.s)}</span></span></span></td>
+      <td class="hp"><span class="pg">${bar(pc)}<span class="dim">${pc}%</span></span></td>
+      <td class="hp">${nx?`${esc(nx.t)}<span class="cap ${late(nx)?'red':''}">${fmt(NOW[nx.id].finish)}</span>`:''}</td>
+      <td class="hp">${fmt(end)}</td><td class="hp">${person(p.lead)}</td></tr>`}).join('')}</tbody></table></div>`);
+}
+function Roadmap(){
+  const z=S.rz,px={week:18,month:8}[z],ps=myProj().sort((a,b)=>a.p.start-b.p.start),lo=Math.min(...ps.map(x=>x.p.start)),hi=Math.max(...ps.map(x=>x.end))+(z==='week'?14:28),W=(hi-lo)*px,sc=scale(z,px,lo,hi);
+  return portfolio('<span class="g"></span>'+seg('rz',z,['week','month']),`<div class="card time" id="hs" data-keep="rm" style="${phone.matches?'':'--nw:280px'}"><div class="tin">
+    <div class="tr hdr"><div class="tn"></div><div class="tt" style="width:${W}px">${sc.head}</div></div>${sc.lines}
+    ${ps.map(({p,h,pc,end})=>{const ms=p.MS.map(m=>({m,x:(NOW[m.id].finish+.5-lo)*px-6,w:m.t.length*6.6+30})),n=pack(ms);
+      return `<div class="tr" style="height:${n*24+46}px"><button class="tn rp" data-href="${p.id}/gantt">${tile(p)}<span class="g"><b class="cut">${esc(p.n)}</b><span class="cap cut ${h.c}">${h.l}</span></span></button>
+      <div class="tt" style="width:${W}px"><div class="rb" title="${esc(`${p.n}, ${fmt(p.start)} to ${fmt(end)}, ${pc}% done`)}" style="left:${(p.start-lo)*px}px;width:${(end+1-p.start)*px}px;--pc:${PI[p.id][2]}"><i style="width:${pc}%"></i></div>
+      ${ms.map(({m,x,r})=>`<button class="dm ${late(m)?'late':''}" data-task="${m.id}" style="left:${x}px;top:${r*24+32}px" title="${esc(m.t+', '+fmt(NOW[m.id].finish))}"><i></i>${esc(m.t)}</button>`).join('')}</div></div>`}).join('')}
+    ${nowLine((TODAY+.5-lo)*px)}</div></div>`);
 }
 
 /* ---------- gantt ---------- */
 function Gantt(){
-  const B=S.gbase>=0?schedule(BASELINES[S.gbase].d):null,z=S.gz,px={day:36,week:18,month:9}[z],lo=0,hi=projEnd()+(z==='day'?6:z==='week'?14:24),W=(hi-lo)*px,RH=40;
+  const B=S.gbase>=0?schedule(P.base[S.gbase].d):null,z=S.gz,px={day:36,week:18,month:9}[z],lo=P.start,hi=projEnd()+(z==='day'?6:z==='week'?14:24),W=(hi-lo)*px,RH=40;
   const X=d=>(d-lo)*px,rows=[],ix={},sc=scale(z,px,lo,hi);
   for(const m of MS)rows.push(m,...work().filter(t=>feeds[t.id]===m.id).sort(byStart));
   const unp=work().filter(unplaced);if(unp.length)rows.push({hdr:'Not linked yet'},...unp);
@@ -775,55 +909,55 @@ function Gantt(){
     ps.push(`<path d="${d}" class="${c?'cr':''}" marker-end="url(#${c?'a2':'a1'})"/>`)}
   const mk=(id,c)=>`<marker id="${id}" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L6 3L0 6z" style="fill:var(${c});stroke:none;opacity:1"/></marker>`;
   const tg=(c,l)=>`<label class="tog ${c}"><input type="checkbox" id="s-${c}" data-ctl="${c}" ${S[c]?'checked':''}>${l}</label>`;
-  return project(dd('Baseline','gbase',S.gbase,[[-1,'None'],...BASELINES.map((b,i)=>[i,b.n.replace(' baseline','')])])+showDd()+tg('crit','Critical path')+tg('links','All links')+'<span class="g"></span>'+seg('gz',z),
+  return project(dd('Baseline','gbase',S.gbase,[[-1,'None'],...P.base.map((b,i)=>[i,b.n.replace(' baseline','')])])+showDd()+tg('crit','Critical path')+tg('links','All links')+'<span class="g"></span>'+seg('gz',z),
   `<div class="card time" id="hs" data-keep="gt" style="${phone.matches?'':'--nw:280px'}"><div class="tin">
     <div class="tr hdr"><div class="tn"></div><div class="tt" style="width:${W}px">${sc.head}</div></div>${sc.lines}${body}
     <svg class="gs" width="${W}" height="${rows.length*RH}" aria-hidden="true"><defs>${mk('a1','--linex')+mk('a2','--crit')}</defs>${ps.join('')}</svg>
-    <div class="td" data-now style="left:calc(var(--nw) + ${X(TODAY+.5)}px)"></div></div></div>
-  <div class="key cap"><span><i style="background:var(--brand)"></i>Done so far</span><span><i style="background:var(--tintline)"></i>Still to do</span><span><i style="background:var(--line1)"></i>Completed</span>${S.crit?'<span><i style="background:var(--crit)"></i>Critical path: a slip here moves v1</span>':''}${B?'<span><i style="background:var(--linex);opacity:.55;height:3px"></i>Baseline</span>':''}</div>`);
+    ${nowLine(X(TODAY+.5))}</div></div>
+  <div class="key cap"><span><i style="background:var(--brand)"></i>Done so far</span><span><i style="background:var(--tintline)"></i>Still to do</span><span><i style="background:var(--line1)"></i>Completed</span>${S.crit?`<span><i style="background:var(--crit)"></i>Critical path: a slip here moves ${P.last}</span>`:''}${B?'<span><i style="background:var(--linex);opacity:.55;height:3px"></i>Baseline</span>':''}</div>`);
 }
 
 /* ---------- my brief: a list on the left, the task on the right ---------- */
 function briefGroups(){
-  const me=S.me,m=MEM[me],lead=m.role==='Lead',live=T.filter(t=>!isMs(t)&&alive(t)&&visible(t)),mine=live.filter(t=>t.who.includes(me)).sort(byStart);
-  if(m.role==='Sponsor')return [];
+  const me=S.me,live=ALL.filter(t=>inP(t.p)&&!isMs(t)&&alive(t)&&(S.bp==='all'||t.p.id===S.bp)),mine=live.filter(t=>t.who.includes(me)).sort(byStart);
   const need=[],put=(t,l)=>{const e=need.find(e=>e[0]===t);if(!e)need.push([t,l])};
   live.filter(t=>t.rev===me&&t.st==='In Review').forEach(t=>put(t,`${MEM[t.who[0]].n} is waiting for your review.`));
   mine.filter(t=>t.blocked).forEach(t=>put(t,'Blocked. '+t.blocked));
   mine.filter(quietDays).forEach(t=>put(t,`No update for ${plural(quietDays(t),'day')}. Post a note.`));
-  if(lead){live.filter(needsRev).forEach(t=>put(t,`Pick a reviewer for ${MEM[t.who[0]].n}'s work.`));live.filter(unplaced).forEach(t=>put(t,'Not linked to the plan yet.'))}
+  {const led=live.filter(t=>t.p.lead===me);led.filter(needsRev).forEach(t=>put(t,`Pick a reviewer for ${MEM[t.who[0]].n}'s work.`));led.filter(unplaced).forEach(t=>put(t,'Not linked to the plan yet.'))}
   const rest=mine.filter(t=>!need.some(e=>e[0]===t));
-  const after=t=>{const p=t.deps.map(([i])=>byId[i]).filter(p=>alive(p)&&!isDone(p));return p.length?'Starts after '+p.map(p=>p.t).join(' and '):'Ready to start'};
+  const after=t=>{const p=t.deps.map(([i])=>byId[i]).filter(p=>alive(p)&&!isDone(p));return p.length?'Starts after '+p.map(p=>p.t).join(' and '):NOW[t.id].start>TODAY?'Starts '+fmt(NOW[t.id].start):'Ready to start'};
   const nextSub=t=>{const s=(t.sub||[]).find(openSub);return s?'Next: '+s.t:'All subtasks done'};
   return [['Needs you',need],
     ['In progress',rest.filter(t=>t.st==='On Going'||t.st==='Paused').map(t=>[t,nextSub(t)])],
-    ['Up next',rest.filter(t=>t.st==='Not Started').map(t=>[t,after(t)])],
+    ['Up next',rest.filter(t=>t.st==='Not Started'&&NOW[t.id].start<=TODAY+14).map(t=>[t,after(t)])],
     ['Waiting on others',rest.filter(t=>t.st==='In Review').map(t=>[t,`${MEM[t.rev].n} is reviewing it.`])],
-    ['Free to pick up',live.filter(t=>!t.who.length&&t.st==='Not Started'&&!need.some(e=>e[0]===t)).map(t=>[t,`${plural(t.dur,'day')}, added by ${MEM[t.by].n}`])],
+    ['Free to pick up',live.filter(t=>t.p.sponsor!==me&&!t.who.length&&t.st==='Not Started'&&!need.some(e=>e[0]===t)).map(t=>[t,`${plural(t.dur,'day')}, added by ${MEM[t.by].n}`])],
+    ['Later',rest.filter(t=>t.st==='Not Started'&&NOW[t.id].start>TODAY+14).map(t=>[t,after(t)])],
     ['Finished lately',rest.filter(t=>t.st==='Completed'&&t.af>=TODAY-14).map(t=>[t,'Finished '+when(t.af)])]].filter(g=>g[1].length);
 }
 function Brief(){
-  const gs=briefGroups(),sp=MEM[S.me].role==='Sponsor';
+  const gs=briefGroups(),sp=PROJ.filter(inP).every(p=>p.sponsor===S.me);
   if(!S.pick&&gs.length)S.pick=gs[0][1][0][0].id;
   const t=phone.matches?null:byId[S.pick]; // on a phone the task opens full screen instead
-  return `<div class="two"><section class="lst" data-keep="lst"><div class="lh"><h1>My brief</h1>${sp?'':showDd()}</div>
-    ${gs.map(([h,l])=>`<h3>${h}</h3><ul class="rows">${l.map(([t,why])=>`<li><button data-task="${t.id}" ${t.id===S.pick&&!phone.matches?'aria-current="true"':''}>${avs(t.who,'l')}<span class="tx"><b class="cut">${esc(t.t)}</b><span class="dim cut" style="display:block">${esc(why)}</span></span><span class="cap" style="padding-top:2px">${fmt(NOW[t.id].finish)}</span></button></li>`).join('')}</ul>`).join('')||`<div class="empty">${ic('checkmark_circle',24)}<b>${sp?'You sponsor this project':'Nothing for you right now'}</b><p class="dim">${sp?'Sponsors follow along, so no tasks land here.':'New tasks and reviews show up here.'}</p><a class="btn" style="text-decoration:none" href="#overview">Open the overview</a></div>`}</section>
+  return `<div class="two"><section class="lst" data-keep="lst"><div class="lh"><h1>My brief</h1>${projDd('bp')}</div>
+    ${gs.map(([h,l])=>`${h==='Later'?`<button class="fold" data-act="fold" data-k="later" aria-expanded="${!!S.shown.later}">${S.shown.later?ic('chevron_down',16):ic('chevron_right',16)}Later <span class="dim">${l.length}</span></button>`:`<h3>${h}</h3>`}${h==='Later'&&!S.shown.later?'':`<ul class="rows">${l.map(([t,why])=>`<li><button data-task="${t.id}" ${t.id===S.pick&&!phone.matches?'aria-current="true"':''}>${t.who.includes(S.me)?tile(t.p):`<span class="bdg">${avs(t.who.slice(0,1),'l')}${tile(t.p,1)}</span>`}<span class="tx"><b class="cut">${esc(t.t)}</b><span class="dim cut" style="display:block">${esc(why)}</span></span><span class="cap" style="padding-top:2px">${fmt(NOW[t.id].finish)}</span></button></li>`).join('')}</ul>`}`).join('')||`<div class="empty">${ic('checkmark_circle',24)}<b>${sp?'You only sponsor projects':'Nothing for you right now'}</b><p class="dim">${sp?'Sponsors follow along, so no tasks land here.':'New tasks and reviews show up here.'}</p><a class="btn" style="text-decoration:none" href="#projects">See your projects</a></div>`}</section>
   <section class="det" ${t?`data-tid="${t.id}"`:''}>${t?Task(t):`<div class="empty">${ic('task_list_square_ltr',24)}<p class="dim">Pick a task to see it here.</p></div>`}</section></div>`;
 }
 
 /* ---------- activity ---------- */
 function Activity(){
-  const fd=FEED.filter(e=>S.filter==='all'||MEM[e.who].k===S.filter),days=[...new Set(fd.map(e=>e.d))].slice(0,8);
-  return `<div class="scr" data-keep="act"><div class="fd"><div class="lh"><h1>Activity</h1>${showDd()}</div>
-  ${days.map(d=>`<h3>${ago(d)}</h3><ul class="rows card">${fd.filter(e=>e.d===d).map(e=>`<li><button data-task="${e.task}" data-tab="activity">${av(e.who,'l')}<span class="tx"><span><b style="display:inline">${esc(MEM[e.who].n)}</b> <span class="dim">on ${esc(byId[e.task].t)}</span></span><span style="display:block" class="${e.note?'':'dim'}">${esc(e.x[0].toUpperCase()+e.x.slice(1))}</span></span>${e.blocked?tag({c:'red',i:ic('prohibited',16),s:'Blocked'}):''}</button></li>`).join('')}</ul>`).join('')}</div></div>`;
+  const fd=FEED.filter(e=>inP(byId[e.task].p)&&(S.ap==='all'||byId[e.task].p.id===S.ap)&&(S.filter==='all'||MEM[e.who].k===S.filter)),days=[...new Set(fd.map(e=>e.d))].slice(0,8);
+  return `<div class="scr" data-keep="act"><div class="fd"><div class="lh"><h1>Activity</h1>${projDd('ap')}${showDd()}</div>
+  ${days.map(d=>`<h3>${ago(d)}</h3><ul class="rows card">${fd.filter(e=>e.d===d).map(e=>`<li><button data-task="${e.task}" data-tab="activity"><span class="bdg">${av(e.who,'l')}${tile(byId[e.task].p,1)}</span><span class="tx"><span><b style="display:inline">${esc(MEM[e.who].n)}</b> <span class="dim">on ${esc(byId[e.task].t)}</span></span><span style="display:block" class="${e.note?'':'dim'}">${esc(e.x[0].toUpperCase()+e.x.slice(1))}</span></span>${e.blocked?tag({c:'red',i:ic('prohibited',16),s:'Blocked'}):''}</button></li>`).join('')}</ul>`).join('')}</div></div>`;
 }
 
 /* ---------- a task, in the side panel or in the brief ---------- */
 const btn=(a,l,p,dis)=>`<button class="btn ${p?'pri':''}" data-act="${a}" ${dis?'disabled':''}>${esc(l)}</button>`;
 function actions(t){
   if(isMs(t))return `<p class="dim">A milestone completes by itself once every task before it is done.</p>`;
-  const me=S.me,m=MEM[me],mine=t.who.includes(me),B=[],why=[],open=(t.sub||[]).filter(openSub).length;
-  if(m.role==='Sponsor')return '';
+  const me=S.me,role=roleIn(me,t.p),mine=t.who.includes(me),B=[],why=[],open=(t.sub||[]).filter(openSub).length;
+  if(role==='Sponsor')return '';
   if(!t.who.length&&!isDone(t)&&t.st!=='Cancelled')B.push(btn('claim','Take this task',1));
   if(mine){
     if(t.st==='Not Started')B.push(btn('start','Start',1));
@@ -839,14 +973,14 @@ function actions(t){
   return B.length?`<div><div class="acts">${B.join('')}</div>${why.length?`<p class="why">${esc(why.join(' '))}</p>`:''}</div>`:'';
 }
 function Task(t,close){
-  const x=NOW[t.id],ms=isMs(t),m=MEM[S.me],lead=m.role==='Lead',fd=FEED.filter(e=>e.task===t.id),notes=fd.filter(e=>e.note).length;
-  const sub=[t.b,t.spr&&SPR[t.spr].n].filter(Boolean).join(', ');
+  const x=NOW[t.id],ms=isMs(t),role=roleIn(S.me,t.p),lead=role==='Lead',fd=FEED.filter(e=>e.task===t.id),notes=fd.filter(e=>e.note).length;
+  const sub=[!PTABS.some(p=>p[0]===S.route)&&t.p.n,t.b,t.spr&&SPR[t.spr].n].filter(Boolean).join(', ');
   const tab=ms?'details':S.tab;
   const head=`<div class="th"><div class="s">${sti(t)}<span>${ms?'Milestone':t.st}</span>${sub?`<span class="dim">in ${esc(sub)}</span>`:''}<span class="g"></span>${close?`<button class="icb" data-act="close" aria-label="Close">${ic('dismiss',20)}</button>`:''}</div><h2>${esc(t.t)}</h2></div>
     ${ms?'':`<div class="tk" role="tablist">${[['details','Details'],['activity','Activity']].map(([k,l])=>`<button role="tab" data-act="tab" data-k="${k}" aria-selected="${tab===k}">${l}${k==='activity'&&notes?` <span class="dim">${notes}</span>`:''}</button>`).join('')}</div>`}`;
-  return head+(tab==='details'?Details(t,x,ms,m,lead):Chat(t,fd,m));
+  return head+(tab==='details'?Details(t,x,ms,role,lead):Chat(t,fd,role));
 }
-function Details(t,x,ms,m,lead){
+function Details(t,x,ms,role,lead){
   const ss=t.sub||[],closed=['Completed','Cancelled'].includes(t.st),d=effDeadline(t),live=ss.filter(s=>s.st!=='Cancelled');
   const canSub=s=>(t.who.includes(S.me)||s.who.includes(S.me))&&['Not Started','On Going','Paused'].includes(t.st);
   const per=id=>`<span class="nm who">${av(id)}<span style="display:inline!important">${esc(MEM[id].n)}${MEM[id].k==='agent'?` <span class="dim">agent, owned by ${esc(MEM[id].owner)}</span>`:''}</span></span>`;
@@ -855,7 +989,7 @@ function Details(t,x,ms,m,lead){
   const pre=t.deps.map(([p,ty,l])=>link(p,lab(ty,l))),suc=(succs[t.id]||[]).map(s=>{const [,ty,l]=byId[s].deps.find(q=>q[0]===t.id);return link(s,lab(ty,l))});
   const wait=`<div><h3>Waits on</h3>${pre.join('')||'<p class="dim">Nothing</p>'}</div>`+`<div><h3>Leads to</h3>${suc.join('')||'<p class="dim">Nothing</p>'}</div>`;
   const row=(k,v)=>`<dt>${k}</dt><dd>${v}</dd>`;
-  const rev=lead&&!closed?dd('','rev',t.rev||'',[['','No reviewer'],...Object.keys(MEM).filter(k=>MEM[k].role!=='Sponsor'&&!t.who.includes(k)).map(k=>[k,MEM[k].n+(MEM[k].k==='agent'?' (agent)':'')])]):t.rev?per(t.rev):'<span class="dim">Nobody</span>';
+  const rev=lead&&!closed?dd('','rev',t.rev||'',[['','No reviewer'],...t.p.mem.filter(k=>k!==t.p.sponsor&&!t.who.includes(k)).map(k=>[k,MEM[k].n+(MEM[k].k==='agent'?' (agent)':'')])]):t.rev?per(t.rev):'<span class="dim">Nobody</span>';
   return `<div class="bd" data-keep="bd">
     ${t.blocked?`<div class="msgb">${ic('prohibited',20)}<div><b>Blocked</b><p>${esc(t.blocked)}</p></div></div>`:''}
     ${actions(t)}
@@ -866,13 +1000,13 @@ function Details(t,x,ms,m,lead){
       ${ms||x.cancel?'':row('Progress',`${bar(pct(t))}<span>${pct(t)}%</span>`)}</dl>
     ${ms?'':`<div><h3>Subtasks${live.length?` <span class="dim" style="font-weight:400">${live.filter(s=>!openSub(s)).length} of ${live.length}</span>`:''}</h3>
       <ul class="sub">${ss.map((s,i)=>`<li><button data-act="sub" data-i="${i}" ${canSub(s)?'':'disabled'} class="${STI[s.st][1]}" aria-label="${esc(s.t+', '+s.st)}" title="${s.st}">${STI[s.st][0]}</button><span class="g ${openSub(s)?'':'done'}">${esc(s.t)}</span>${s.st==='On Going'?`<span class="cap">${s.pct}%</span>`:''}${s.due!=null&&openSub(s)?`<span class="cap ${s.due>x.finish?'red':''}">Due ${fmt(s.due)}</span>`:''}</li>`).join('')}</ul>
-      ${m.role!=='Sponsor'&&!closed&&t.st!=='In Review'?`<form class="addf" data-form="addsub"><input type="text" id="newsub" placeholder="Add a subtask" aria-label="Add a subtask"><button class="btn">Add</button></form>`:!ss.length?'<p class="dim">None</p>':''}</div>`}
+      ${role!=='Sponsor'&&!closed&&t.st!=='In Review'?`<form class="addf" data-form="addsub"><input type="text" id="newsub" placeholder="Add a subtask" aria-label="Add a subtask"><button class="btn">Add</button></form>`:!ss.length?'<p class="dim">None</p>':''}</div>`}
     ${ms?wait:`<div><button class="fold" data-act="more" aria-expanded="${S.more}">${S.more?ic('chevron_down',16):ic('chevron_right',16)}<b>${S.more?'Fewer':'More'} details</b></button></div>
     ${S.more?`<dl>${row('Duration',plural(t.dur,'day'))}${row('Started',t.as!=null?fmt(t.as):'<span class="dim">Not yet</span>')}${t.af!=null?row('Finished',fmt(t.af)):''}${t.st==='Paused'?row('Paused since',fmt(t.pausedAt)):''}${t.tags.length?row('Tags',esc(t.tags.join(', '))):''}${t.gh?row('GitHub',`${ic('branch_fork',16)}${t.gh[0]==='PR'?'Pull request':'Issue'} ${t.gh[1]}, ${low(t.gh[2])}`):''}${t.att?row('Files',t.att.map(([n,s])=>`${ic('attach',16)}${esc(n)} <span class="dim">${s}</span>`).join('')):''}</dl>${wait}`:''}`}
   </div>`;
 }
-function Chat(t,fd,m){
-  const say=m.role!=='Sponsor';let day0=null;
+function Chat(t,fd,role){
+  const say=role!=='Sponsor';let day0=null;
   return `<div class="bd chat" data-keep="chat">${[...fd].reverse().map(e=>{const h=e.d!==day0?`<p class="sys">${ago(e.d)}</p>`:'';day0=e.d;const mine=e.who===S.me;
     return h+(e.note?`<div class="msg ${mine?'me':''} ${e.blocked?'bl':''}"><span class="cap">${mine?'You':esc(MEM[e.who].n)}${e.app?' via '+e.app:''}${e.blocked?', <b class="red">blocked</b>':''}</span>${mine?'':av(e.who,'l')}<p>${esc(e.x)}</p></div>`:`<p class="sys">${mine?'You':esc(MEM[e.who].n)} ${esc(e.x)}</p>`)}).join('')||'<p class="sys">No activity yet</p>'}</div>
   ${say?`<form class="cmp" data-form="note"><textarea id="note" rows="2" placeholder="What's done, what's next, what's in the way?" aria-label="Post a note"></textarea><div><label class="tog"><input type="checkbox" id="noteb">Mark as blocked</label><button class="btn pri">${ic('send',16)}Post</button></div></form>`:''}`;
@@ -907,6 +1041,8 @@ const ACT={
   sort:(t,el)=>{const k=el.dataset.k;S.sort=[k,S.sort[0]===k?-S.sort[1]:1]},
   sz:(t,el)=>{S.sz=el.dataset.z;S.jump=true},
   gz:(t,el)=>{S.gz=el.dataset.z;S.jump=true},
+  rz:(t,el)=>{S.rz=el.dataset.z;S.jump=true},
+  allact:()=>{S.ap=P.id;location.hash='activity'},
   fold:(t,el)=>{S.shown[el.dataset.k]=!S.shown[el.dataset.k]},
   tab:(t,el)=>{S.tab=el.dataset.k;S.end=S.tab==='activity'},
   more:()=>{S.more=!S.more},
@@ -914,12 +1050,19 @@ const ACT={
 };
 
 /* ---------- routing, rendering, events ---------- */
-const VIEWS={overview:Overview,brief:Brief,activity:Activity,board:Board,grid:Grid,swimlanes:Swimlanes,gantt:Gantt};
+const VIEWS={projects:Projects,roadmap:Roadmap,overview:Overview,brief:Brief,activity:Activity,board:Board,grid:Grid,swimlanes:Swimlanes,gantt:Gantt};
 const $=i=>document.getElementById(i);
-function parse(){const h=location.hash.slice(1).toLowerCase();S.route=VIEWS[h]?h:'overview';S.open=null;S.jump=true;if(PTABS.some(p=>p[0]===S.route))S.proj=S.route}
+// #projects, #roadmap, #brief, #activity, or <project>/<tab> such as #kitchen/board
+function parse(){
+  const [a,b]=location.hash.slice(1).toLowerCase().split('/'),p=PROJ.find(p=>p.id===a),r=p?b||'overview':a;
+  if(p)pickProj(p);
+  S.route=VIEWS[r]?r:'projects';S.open=null;S.jump=true;
+}
+function pickProj(p){if(p===P)return;use(p);S.baseIx=0;S.gbase=-1}
 function openTask(id,tab){S.tab=tab||'details';S.end=S.tab==='activity';if(S.route==='brief'&&!phone.matches)S.pick=id;else{S.fresh=!S.open;S.open=id}S.top=true}
 function render(){
-  NOW=schedule(TODAY);LAST={};for(const e of FEED)if(LAST[e.task]==null||e.d>LAST[e.task])LAST[e.task]=e.d;
+  if(!inP(P)){pickProj(PROJ.find(inP));if(PTABS.some(p=>p[0]===S.route))history.replaceState(null,'','#'+P.id+'/'+S.route)}
+  NOW=scheduleAll();LAST={};for(const e of FEED)if(LAST[e.task]==null||e.d>LAST[e.task])LAST[e.task]=e.d;
   const keep={};document.querySelectorAll('[data-keep]').forEach(e=>keep[e.dataset.keep]=[e.scrollLeft,e.scrollTop]);
   const a=document.activeElement,fid=a&&a.id;
   $('view').innerHTML=VIEWS[S.route]();
@@ -928,27 +1071,30 @@ function render(){
   S.fresh=false;
   document.querySelectorAll('[data-keep]').forEach(e=>{const k=keep[e.dataset.keep];if(k&&!(S.top&&/bd|chat/.test(e.dataset.keep))){e.scrollLeft=k[0];e.scrollTop=k[1]}});S.top=false;
   if(S.end){S.end=false;document.querySelectorAll('.chat').forEach(e=>e.scrollTop=e.scrollHeight)}
-  if(S.jump){S.jump=false;const bd=document.querySelector('.board');if(bd&&phone.matches){const c=bd.querySelector('.tc:not(.fin)')?.closest('.col');if(c)c.parentElement.parentElement.scrollLeft=c.offsetLeft-bd.offsetLeft}const hs=$('hs');if(hs){const n=hs.querySelector('[data-now]'),w=hs.querySelector('.tn').offsetWidth;hs.scrollLeft=Math.max(0,n.offsetLeft-w-(hs.clientWidth-w)*.4)}document.querySelector('.tabs [aria-current]')?.scrollIntoView({block:'nearest',inline:'center'})}
+  if(S.jump){S.jump=false;const bd=document.querySelector('.board');if(bd&&phone.matches){const c=bd.querySelector('.tc:not(.fin)')?.closest('.col');if(c)c.parentElement.parentElement.scrollLeft=c.offsetLeft-bd.offsetLeft}const hs=$('hs');if(hs&&hs.querySelector('[data-now]')){const n=hs.querySelector('[data-now]'),w=hs.querySelector('.tn').offsetWidth;hs.scrollLeft=Math.max(0,n.offsetLeft-w-(hs.clientWidth-w)*.4)}document.querySelector('.tabs [aria-current]')?.scrollIntoView({block:'nearest',inline:'center'})}
   if(fid&&$(fid)&&$(fid)!==document.activeElement)$(fid).focus();
-  const n=(briefGroups().find(g=>g[0]==='Needs you')||[0,[]])[1].length,pj=PTABS.some(p=>p[0]===S.route);
-  $('rail').innerHTML=[['activity','Activity',ic('alert',24),ic('alert',24,1)],['brief','My brief',ic('task_list_square_ltr',24),ic('task_list_square_ltr',24,1),n],[S.proj||'overview','Project',ic('target',24),ic('target',24,1)]]
-    .map(([r,l,i,f,n])=>{const on=l==='Project'?pj:S.route===r;return `<a href="#${r}" ${on?'aria-current="page"':''}>${on?f:i}<span>${l}</span>${n?`<span class="n">${n}</span>`:''}</a>`}).join('');
+  const bp=S.bp;S.bp='all';const n=(briefGroups().find(g=>g[0]==='Needs you')||[0,[]])[1].length;S.bp=bp;const pj=[...PTABS,...PV].some(p=>p[0]===S.route);
+  $('rail').innerHTML=[['activity','Activity',ic('alert',24),ic('alert',24,1)],['brief','My brief',ic('task_list_square_ltr',24),ic('task_list_square_ltr',24,1),n],['projects','Projects',ic('briefcase',24),ic('briefcase',24,1)]]
+    .map(([r,l,i,f,n])=>{const on=l==='Projects'?pj:S.route===r;return `<a href="#${r}" ${on?'aria-current="page"':''}>${on?f:i}<span>${l}</span>${n?`<span class="n">${n}</span>`:''}</a>`}).join('');
   $('acct-n').textContent=MEM[S.me].n;$('acct-a').innerHTML=av(S.me,'l');
 }
 $('me').innerHTML=Object.keys(MEM).map(k=>`<option value="${k}">${esc(who(k))}</option>`).join('');
-$('me').addEventListener('change',e=>{S.me=e.target.value;S.pick=null;render();toast('You now see Dandori as '+MEM[S.me].n+'.')});
+$('me').addEventListener('change',e=>{S.me=e.target.value;S.pick=null;S.bp=S.ap='all';render();toast('You now see Dandori as '+MEM[S.me].n+'.')});
 const hits=$('hits'),find=$('find');
-find.addEventListener('input',()=>{const q=find.value.trim().toLowerCase(),r=q?T.filter(t=>NOW[t.id]&&(t.t+' '+t.tags.join(' ')+' '+names(t.who)+' '+(t.b||'')).toLowerCase().includes(q)).slice(0,8):[];
-  hits.hidden=!q;hits.innerHTML=r.map(t=>`<button data-task="${t.id}">${sti(t)}<span class="g">${esc(t.t)}</span>${isMs(t)?'':avs(t.who)}</button>`).join('')||'<p class="dim">No task matches that.</p>'});
+find.addEventListener('input',()=>{const q=find.value.trim().toLowerCase(),r=q?ALL.filter(t=>inP(t.p)&&NOW[t.id]&&(t.t+' '+t.tags.join(' ')+' '+names(t.who)+' '+(t.b||'')).toLowerCase().includes(q)).slice(0,8):[];
+  hits.hidden=!q;hits.innerHTML=r.map(t=>`<button data-task="${t.id}">${sti(t)}<span class="g">${esc(t.t)}<span class="cap" style="display:block">${esc(t.p.n)}</span></span>${isMs(t)?'':avs(t.who)}</button>`).join('')||'<p class="dim">No task matches that.</p>'});
 const shut=()=>{hits.hidden=true;find.value=''};
 document.addEventListener('click',e=>{
   const a=e.target.closest('[data-act]');
   if(!e.target.closest('.find'))shut();
   if(a){if(a.disabled)return;const id=a.closest('[data-tid]')?.dataset.tid;ACT[a.dataset.act](byId[id],a);render();return}
+  const go=e.target.closest('[data-href]');if(go){location.hash=go.dataset.href;return}
   const t=e.target.closest('[data-task]');if(t){openTask(t.dataset.task,t.dataset.tab);shut();render();document.querySelector('.panel .icb')?.focus({focusVisible:false})}
 });
 document.addEventListener('change',e=>{const c=e.target.dataset.ctl,v=e.target.value;if(!c)return;
-  if(c==='filter'||c==='board'||c==='lane')S[c]=v;
+  if(c==='proj'){location.hash=v+'/'+S.route;return}
+  if(c==='filter'||c==='board'||c==='lane'||c==='bp'||c==='ap')S[c]=v;
+  if(c==='bp')S.pick=null;
   if(c==='base')S.baseIx=+v;
   if(c==='gbase')S.gbase=+v;
   if(c==='crit'||c==='links'||c==='cols')S[c]=e.target.checked;
@@ -960,11 +1106,12 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target.datas
   render()});
 addEventListener('keydown',e=>{
   if(e.key==='Escape'){if(!hits.hidden)shut();else if(S.open){S.open=null;render()}}
+  if(e.key==='Enter'&&e.target.matches('tr[data-href]'))location.hash=e.target.dataset.href;
   if(e.key==='Enter'&&e.target.matches('tr[data-task],.gr[data-task]')){openTask(e.target.dataset.task);render()}
 });
 addEventListener('hashchange',()=>{parse();render()});
 phone.addEventListener('change',()=>{S.jump=true;render()});
-addEventListener('claude:export',e=>e.detail&&e.detail.setRows&&e.detail.setRows('#view',T.filter(t=>NOW[t.id]).map(t=>({Task:t.t,Status:isMs(t)?'Milestone':t.st,'Assigned to':names(t.who),Reviewer:t.rev?MEM[t.rev].n:'',Start:NOW[t.id].cancel?'':fmt(NOW[t.id].start),Finish:NOW[t.id].cancel?'':fmt(NOW[t.id].finish),Progress:pct(t)+'%',Needs:say(t)}))));
+addEventListener('claude:export',e=>e.detail&&e.detail.setRows&&e.detail.setRows('#view',ALL.filter(t=>inP(t.p)&&NOW[t.id]).map(t=>({Project:t.p.n,Task:t.t,Status:isMs(t)?'Milestone':t.st,'Assigned to':names(t.who),Reviewer:t.rev?MEM[t.rev].n:'',Start:NOW[t.id].cancel?'':fmt(NOW[t.id].start),Finish:NOW[t.id].cancel?'':fmt(NOW[t.id].finish),Progress:pct(t)+'%',Needs:say(t)}))));
 parse();render();
 }
 </script>
