@@ -1,50 +1,52 @@
-import { createClient, type AuthError, type SupabaseClient, type User } from "@supabase/supabase-js";
+import { createClient, type AuthError, type SupabaseClient } from "@supabase/supabase-js";
 import { supabasePublishableKey, supabaseUrl } from "./config";
 import { createCookieClient } from "./supabase";
 
-/** The signed-in person behind a request. */
-export type Session = {
-  userId: string;
-  githubLogin: string;
+/** What Supabase Auth says about who is signed in. Whether they may use Dandori is in `people.ts`. */
+export type GithubAccount = {
+  login: string;
+  name: string;
 };
 
 /** Sign-in couldn't be checked, which says nothing about whether it is valid. */
 export class SignInUnavailableError extends Error {}
 
-/** The person signed in in this browser, or null. */
-export async function getSession(): Promise<Session | null> {
-  const supabase = await createCookieClient();
-  return readSession(supabase);
+/** The user id of whoever is signed in in this browser, or null. */
+export async function getUserId(): Promise<string | null> {
+  return readUserId(await createCookieClient());
 }
 
-/** The person an OAuth access token was issued to, or null when the token isn't valid. */
-export async function getSessionFromAccessToken(token: string): Promise<Session | null> {
+/** The user id an OAuth access token was issued to, or null when the token isn't valid. */
+export async function getUserIdFromAccessToken(token: string): Promise<string | null> {
   const supabase = createClient(supabaseUrl(), supabasePublishableKey(), {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
-  return readSession(supabase, token);
+  return readUserId(supabase, token);
 }
 
-async function readSession(supabase: SupabaseClient, token?: string): Promise<Session | null> {
-  // Supabase plans to stop answering this for tokens issued to apps such as Claude. Once people are
-  // stored in Dandori's own database, look them up there by the token's user id instead.
-  const { data, error } = await supabase.auth.getUser(token);
-  if (error) {
-    if (isOutage(error)) throw new SignInUnavailableError(error.message, { cause: error });
-    return null;
+async function readUserId(supabase: SupabaseClient, token?: string): Promise<string | null> {
+  const { data, error } = await supabase.auth.getClaims(token);
+  throwIfUnavailable(error);
+  return data?.claims.sub ?? null;
+}
+
+/** The GitHub account of whoever is signed in in this browser, or null when there is none. */
+export async function getGithubAccount(): Promise<GithubAccount | null> {
+  const supabase = await createCookieClient();
+  const { data, error } = await supabase.auth.getUser();
+  throwIfUnavailable(error);
+
+  // `user_metadata` also holds the login, but people can edit it themselves.
+  const github = data.user?.identities?.find((identity) => identity.provider === "github")?.identity_data;
+  if (!github?.user_name) return null;
+  return { login: github.user_name, name: github.full_name || github.user_name };
+}
+
+function throwIfUnavailable(error: AuthError | null) {
+  if (!error) return;
+  const { status } = error;
+  // Supabase's client reports a failed connection as status 0, and an answer it can't read without a status.
+  if (status === undefined || status === 0 || status === 429 || status >= 500) {
+    throw new SignInUnavailableError(error.message, { cause: error });
   }
-  const githubLogin = readGithubLogin(data.user);
-  return githubLogin ? { userId: data.user.id, githubLogin } : null;
-}
-
-function isOutage({ status }: AuthError): boolean {
-  // Supabase's client reports a failed connection as status 0.
-  return status === undefined || status === 0 || status === 429 || status >= 500;
-}
-
-// `user_metadata` also holds the login, but people can edit it themselves.
-function readGithubLogin(user: User): string | null {
-  const github = user.identities?.find((identity) => identity.provider === "github");
-  const login: unknown = github?.identity_data?.user_name;
-  return typeof login === "string" && login !== "" ? login : null;
 }

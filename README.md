@@ -6,22 +6,22 @@ What it will do is written down in [the v1 spec](https://github.com/matheus-sanc
 
 ## Run it on your computer
 
-You need Node.js 22.18 or later, a Supabase project set up as described below, and Postgres for the tests.
-
-```sh
-npm install
-cp .env.example .env.local   # then fill it in
-npm run dev
-```
-
-The tests need a Postgres server where they can create databases:
+You need Node.js 22.18 or later, Chrome, a Postgres server, and a Supabase project set up as described below.
 
 ```sh
 docker run -d --name dandori-postgres -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:17-alpine
-npm run check
+docker exec dandori-postgres createdb -U postgres dandori
+
+npm install
+cp .env.example .env.local   # then fill it in
+npm run db:migrate
+npm run dev
 ```
 
-They use `postgres://postgres:postgres@localhost:5432/postgres` unless `TEST_DATABASE_URL` names another one.
+`npm run check` runs the linter, the type check and the tests. The tests make their own databases on that Postgres server, and need no settings or Supabase project. Two settings change what they use:
+
+- `TEST_DATABASE_URL`: another Postgres server where they can create databases.
+- `CHROMIUM_PATH`: another Chromium than the Chrome installed on your computer.
 
 ## Settings
 
@@ -29,17 +29,22 @@ They use `postgres://postgres:postgres@localhost:5432/postgres` unless `TEST_DAT
 |---|---|---|
 | `SUPABASE_URL` | The Supabase project's URL | Vercel and `.env.local` |
 | `SUPABASE_PUBLISHABLE_KEY` | The project's publishable key (`sb_publishable_…`), which isn't a secret | Vercel and `.env.local` |
+| `ALLOWED_GITHUB_ACCOUNTS` | The GitHub usernames that may use Dandori, separated by commas. Nobody else gets in. | Vercel and `.env.local` |
+| `DATABASE_URL` | The Postgres database. **Secret.** | Vercel, for Production only, and `.env.local` for a database on your computer |
 | `APP_URL` | The app's address. Set it only when the app has its own domain or runs outside Vercel at an address other than `http://localhost:3000`. | Vercel or `.env.local` |
-| `DATABASE_URL` | The Postgres database for `npm run db:migrate`. **Secret.** | The shell that runs the command |
+
+Vercel applies a changed setting from the next deployment on. To let someone in or keep someone out, change `ALLOWED_GITHUB_ACCOUNTS` and redeploy.
 
 ## Set up the hosting
 
 Dandori runs on the free plans of Vercel and Supabase. Below, APP is the app's address, such as `https://dandori.example.com`.
 
-1. **Vercel:** import this repository and add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Every push to `main` is then deployed.
-2. **GitHub:** create an [OAuth app](https://github.com/settings/applications/new) with the callback URL that Supabase shows under Authentication → Sign In / Providers → GitHub.
-3. **Supabase, GitHub provider:** turn it on with that app's client ID and secret.
-4. **Supabase, URL Configuration:** set the site URL to APP and add `APP/auth/callback` to the redirect URLs.
-5. **Supabase, OAuth Server:** turn it on, set the authorization path to `/oauth/consent`, and allow dynamic client registration.
+1. **GitHub:** create an [OAuth app](https://github.com/settings/applications/new). Its redirect URI is the callback URL that Supabase shows under Authentication → Sign In / Providers → GitHub.
+2. **Supabase, GitHub provider:** turn it on with that app's client ID and secret, and save.
+3. **Supabase, URL Configuration:** set the site URL to APP and add `APP/auth/callback` to the redirect URLs.
+4. **Supabase, OAuth Server:** turn it on, set the authorization path to `/oauth/consent`, and turn on **Allow Dynamic OAuth Apps**.
+5. **Vercel:** import this repository and add the settings above. `DATABASE_URL` is the **transaction pooler** address that Supabase shows under **Connect**, with the database password filled in.
+
+Every push to `main` is then deployed. The deployment first applies new database migrations, and stops if one fails, so the version that is online stays online.
 
 To use Dandori from the Claude app, add a custom connector with the address `APP/api/mcp`.

@@ -1,18 +1,19 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getSession } from "@/server/session";
+import { requirePerson } from "@/server/people";
 import { createCookieClient } from "@/server/supabase";
+import { Button } from "@/ui/button";
+import { DialogPage } from "@/ui/dialog-page";
 import { approve, deny } from "./actions";
+
+export const metadata: Metadata = { title: "Connect an app" };
 
 /** Supabase sends people here when an app, such as Claude, asks to act for them. */
 export default async function Consent({ searchParams }: PageProps<"/oauth/consent">) {
   const { authorization_id: id } = await searchParams;
   if (typeof id !== "string") return <Expired />;
 
-  const session = await getSession();
-  if (!session) {
-    const returnPath = `/oauth/consent?authorization_id=${encodeURIComponent(id)}`;
-    redirect(`/login?next=${encodeURIComponent(returnPath)}`);
-  }
+  const person = await requirePerson(`/oauth/consent?authorization_id=${encodeURIComponent(id)}`);
 
   const supabase = await createCookieClient();
   const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(id);
@@ -21,11 +22,10 @@ export default async function Consent({ searchParams }: PageProps<"/oauth/consen
   if (!("authorization_id" in data)) redirect(data.redirect_url);
 
   return (
-    <>
-      <h1>Let {data.client.name} use Dandori as you?</h1>
+    <DialogPage title={`Let ${data.client.name} use Dandori as you?`}>
       <p>
-        You’re signed in as <strong>{session.githubLogin}</strong>. {data.client.name} will be able to do in Dandori
-        what you can do.
+        You’re signed in as <strong>{person.githubLogin}</strong>. {data.client.name} will be able to do in Dandori what
+        you can do.
       </p>
       <p>
         You’ll be sent to <strong>{new URL(data.redirect_uri).host}</strong>. Only allow this if you started it
@@ -33,18 +33,19 @@ export default async function Consent({ searchParams }: PageProps<"/oauth/consen
       </p>
       <form>
         <input type="hidden" name="authorization_id" value={data.authorization_id} />
-        <button formAction={approve}>Allow</button>
-        <button formAction={deny}>Don’t allow</button>
+        <Button primary formAction={approve}>
+          Allow
+        </Button>
+        <Button formAction={deny}>Don’t allow</Button>
       </form>
-    </>
+    </DialogPage>
   );
 }
 
 function Expired() {
   return (
-    <>
-      <h1>This request has expired</h1>
+    <DialogPage title="This request has expired">
       <p>Go back to the app you came from and connect to Dandori again.</p>
-    </>
+    </DialogPage>
   );
 }

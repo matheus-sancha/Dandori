@@ -1,0 +1,18 @@
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 320px;
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+}
+
+.empty > svg,
+.empty > p {
+  color: var(--text-soft);
+}
+
+.action {
+  margin-top: 8px;
+}

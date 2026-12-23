@@ -20,4 +20,5 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/", "/login", "/oauth/consent"] };
+// Everything except the MCP endpoint, its metadata, the sign-in callback and static files.
+export const config = { matcher: ["/((?!api/|auth/|_next/|\\.well-known/|.*\\.[a-z0-9]+$).*)"] };

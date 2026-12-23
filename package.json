@@ -14,12 +14,14 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "check": "npm run lint && npm run typecheck && npm test",
-    "db:migrate": "node scripts/migrate.ts"
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.ts"
   },
   "dependencies": {
+    "@fontsource/selawik": "^5.2.1",
     "@modelcontextprotocol/server": "^2.6.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.121.0",
+    "@vercel/functions": "^4.0.8",
     "mcp-handler": "^2.6.0",
     "next": "^16.5.3",
     "pg": "^8.23.1",
@@ -35,6 +37,7 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
+    "playwright-core": "^1.66.1",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }

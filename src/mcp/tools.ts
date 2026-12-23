@@ -1,9 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Session } from "../server/session";
+import type { Person } from "../server/people";
 
 /** Every tool the MCP endpoint offers. `caller` is the person the request acts as. */
-export function registerTools(server: McpServer, caller: Session): void {
+export function registerTools(server: McpServer, caller: Person): void {
   server.registerTool(
     "whoami",
     {
