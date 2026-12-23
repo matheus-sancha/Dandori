@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { isAllowed } from "./config";
 import { database } from "./database";
-import { getGithubAccount, getUserId, getUserIdFromAccessToken } from "./session";
+import { getGithubAccount, getUserId, getUserIdFromAccessToken, type GithubAccount } from "./session";
 
 /** Someone who uses Dandori. They are stored the first time they get in. */
 export type Person = {
@@ -24,7 +24,7 @@ export const getVisitor = cache(async (): Promise<Visitor> => {
   const known = await findAllowedPerson(userId);
   if (known) return { status: "allowed", person: known };
 
-  // New here, renamed on GitHub or no longer allowed: GitHub's current login decides.
+  // New here, added to the list later or no longer on it.
   const account = await getGithubAccount();
   if (!account) return { status: "signed-out" };
   if (!isAllowed(account.login)) return { status: "not-allowed", githubLogin: account.login };
@@ -45,6 +45,15 @@ export async function requirePerson(path: string): Promise<Person> {
 export async function getPersonFromAccessToken(token: string): Promise<Person | null> {
   const userId = await getUserIdFromAccessToken(token);
   return userId ? findAllowedPerson(userId) : null;
+}
+
+/** Keeps someone's username and name as they are on GitHub now. Does nothing for someone who was never let in. */
+export async function updatePerson(id: string, account: GithubAccount) {
+  await database().query("update dandori.people set github_login = $2, name = $3 where id = $1", [
+    id,
+    account.login,
+    account.name,
+  ]);
 }
 
 async function findAllowedPerson(id: string): Promise<Person | null> {

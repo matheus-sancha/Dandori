@@ -59,15 +59,20 @@ test("changing the allowed list is enough to let someone in", async () => {
   expect(removed.url).toBe(`${app.url}/not-allowed`);
 });
 
-test("someone who changed their GitHub username still gets in, as the same person", async () => {
-  const settings = { ...inject("appSettings"), ALLOWED_GITHUB_ACCOUNTS: "grace-h" };
+test.each([
+  ["still gets in when the new one is allowed", "old-name, grace-h", "/projects"],
+  ["doesn't get in when only the old one is allowed", "old-name", "/not-allowed"],
+])("someone who changed their GitHub username %s", async (_, allowed, expected) => {
+  const settings = { ...inject("appSettings"), ALLOWED_GITHUB_ACCOUNTS: allowed };
   const app = await startApp(settings);
   onTestFinished(() => void app.stop());
   const { DATABASE_URL } = settings;
   await query(DATABASE_URL, `delete from dandori.people where id = '${grace.id}'`);
   await query(DATABASE_URL, `insert into dandori.people values ('${grace.id}', 'old-name', 'Old Name')`);
 
-  await new Browser(app.url).signIn("grace-h");
+  const renamed = new Browser(app.url);
+  await renamed.signIn("grace-h");
+  expect(renamed.url).toBe(`${app.url}${expected}`);
   expect(await query(DATABASE_URL, `select github_login, name from dandori.people where id = '${grace.id}'`)).toEqual([
     { github_login: "grace-h", name: "Grace Hopper" },
   ]);

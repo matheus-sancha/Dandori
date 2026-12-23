@@ -1,4 +1,4 @@
-import { createClient, type AuthError, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type AuthError, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { supabasePublishableKey, supabaseUrl } from "./config";
 import { createCookieClient } from "./supabase";
 
@@ -35,9 +35,12 @@ export async function getGithubAccount(): Promise<GithubAccount | null> {
   const supabase = await createCookieClient();
   const { data, error } = await supabase.auth.getUser();
   throwIfUnavailable(error);
+  return data.user && readGithubAccount(data.user);
+}
 
+export function readGithubAccount(user: User): GithubAccount | null {
   // `user_metadata` also holds the login, but people can edit it themselves.
-  const github = data.user?.identities?.find((identity) => identity.provider === "github")?.identity_data;
+  const github = user.identities?.find((identity) => identity.provider === "github")?.identity_data;
   if (!github?.user_name) return null;
   return { login: github.user_name, name: github.full_name || github.user_name };
 }

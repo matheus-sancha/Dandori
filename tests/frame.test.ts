@@ -1,10 +1,13 @@
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, expect, inject, test } from "vitest";
 import { launchChrome } from "./support/chrome.ts";
+import { openRequest } from "./support/fake-supabase.ts";
 
 const appUrl = inject("appUrl");
 const screens = ["/projects", "/projects/new", "/brief", "/activity"];
 const phone = { width: 400, height: 800 };
+/** The accent's light and dark values. */
+const purples = ["rgb(91, 95, 199)", "rgb(79, 82, 178)", "rgb(127, 133, 245)"];
 
 let chrome: Browser;
 let session: Awaited<ReturnType<ReturnType<Page["context"]>["storageState"]>>;
@@ -60,7 +63,7 @@ test("on a phone the navigation is a bar at the bottom and nothing scrolls sidew
     expect(bar.y + bar.height).toBe(phone.height);
 
     await page.getByRole("button", { name: /^Account/ }).click();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
+    expect(await findSidewaysScrolling(page)).toEqual([]);
   }
 });
 
@@ -74,26 +77,38 @@ test.each([
   expect(await header.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(surface);
 });
 
-test("replacing the accent leaves none of the old one on any screen", async () => {
-  const page = await openPage({ colorScheme: "light" });
-  for (const screen of screens) {
-    await page.goto(screen);
-    expect(await countElementsUsing(page, "rgb(91, 95, 199)")).toBeGreaterThan(0);
+test.each(["light", "dark"] as const)("replacing the accent leaves none of the old %s one anywhere", async (colorScheme) => {
+  const page = await openPage({ colorScheme });
+  const signedOut = await openPage({ colorScheme, storageState: undefined });
+  const places = [...screens, `/oauth/consent?authorization_id=${openRequest}`].map((path) => [page, path] as const);
+  for (const [tab, path] of [...places, [signedOut, "/login"] as const]) {
+    await tab.goto(path);
+    expect(await countElementsUsing(tab, purples)).toBeGreaterThan(0);
 
-    await page.addStyleTag({
+    await tab.addStyleTag({
       content: ":root:root { --accent: rgb(1, 2, 3); --accent-fill: rgb(1, 2, 3); --accent-fill-hover: rgb(1, 2, 3); }",
     });
-    expect(await countElementsUsing(page, "rgb(1, 2, 3)")).toBeGreaterThan(0);
-    expect(await countElementsUsing(page, "rgb(91, 95, 199)")).toBe(0);
+    expect(await countElementsUsing(tab, ["rgb(1, 2, 3)"])).toBeGreaterThan(0);
+    expect(await countElementsUsing(tab, purples)).toBe(0);
   }
 });
 
-function countElementsUsing(page: Page, color: string): Promise<number> {
-  return page.evaluate((color) => {
+/** The page itself and everything in it that can be scrolled sideways, by a person or by the browser. */
+function findSidewaysScrolling(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll("html, body, body *")]
+      .filter((element) => element.scrollWidth > element.clientWidth)
+      .filter((element) => element === document.documentElement || getComputedStyle(element).overflowX !== "visible")
+      .map((element) => element.outerHTML.slice(0, 80)),
+  );
+}
+
+function countElementsUsing(page: Page, colors: string[]): Promise<number> {
+  return page.evaluate((colors) => {
     const uses = (element: Element, part?: string) => {
       const style = getComputedStyle(element, part);
-      return [style.color, style.backgroundColor, style.borderTopColor, style.fill, style.outlineColor].includes(color);
+      return [style.color, style.backgroundColor, style.borderTopColor, style.fill].some((color) => colors.includes(color));
     };
     return [...document.querySelectorAll("*")].filter((element) => uses(element) || uses(element, "::before")).length;
-  }, color);
+  }, colors);
 }

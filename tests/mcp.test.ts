@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { beforeAll, expect, inject, onTestFinished, test } from "vitest";
 import { startApp, type AppSettings } from "./support/app.ts";
@@ -80,11 +82,26 @@ test("someone taken off the allowed list gets no more answers", async () => {
 });
 
 test("a sign-in that can't be checked isn't called invalid", async () => {
-  // Nothing listens on port 1, so Supabase can't be reached.
-  const app = await startAppWith({ SUPABASE_URL: "http://127.0.0.1:1" });
-  const response = await initialize(app, tokens.ada);
-  expect(response.status).toBe(503);
-  expect(response.headers.has("www-authenticate")).toBe(false);
+  let status = 0;
+  const supabase = createServer((_, response) => {
+    response.writeHead(status, { "Content-Type": "application/json" }).end('{"msg":"Try again later"}');
+  });
+  await new Promise<void>((resolve) => supabase.listen(0, "127.0.0.1", resolve));
+  const { port } = supabase.address() as AddressInfo;
+  const app = await startAppWith({ SUPABASE_URL: `http://127.0.0.1:${port}` });
+
+  const expectOutage = async () => {
+    const response = await initialize(app, tokens.ada);
+    expect(response.status).toBe(503);
+    expect(response.headers.has("www-authenticate")).toBe(false);
+  };
+  for (status of [500, 503, 429]) await expectOutage();
+
+  await new Promise((resolve) => {
+    supabase.close(resolve);
+    supabase.closeAllConnections();
+  });
+  await expectOutage();
 });
 
 test("the metadata names this endpoint and Supabase as the place to sign in", async () => {

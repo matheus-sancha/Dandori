@@ -39,11 +39,12 @@ Vercel applies a changed setting from the next deployment on. To let someone in 
 
 Dandori runs on the free plans of Vercel and Supabase. Below, APP is the app's address, such as `https://dandori.example.com`.
 
-1. **GitHub:** create an [OAuth app](https://github.com/settings/applications/new). Its redirect URI is the callback URL that Supabase shows under Authentication → Sign In / Providers → GitHub.
-2. **Supabase, GitHub provider:** turn it on with that app's client ID and secret, and save.
-3. **Supabase, URL Configuration:** set the site URL to APP and add `APP/auth/callback` to the redirect URLs.
-4. **Supabase, OAuth Server:** turn it on, set the authorization path to `/oauth/consent`, and turn on **Allow Dynamic OAuth Apps**.
-5. **Vercel:** import this repository and add the settings above. `DATABASE_URL` is the **transaction pooler** address that Supabase shows under **Connect**, with the database password filled in.
+1. **Vercel:** import this repository, which gives you APP. The first deployment fails, because its settings are still missing.
+2. **GitHub:** create an [OAuth app](https://github.com/settings/applications/new). Its redirect URI is the callback URL that Supabase shows under Authentication → Sign In / Providers → GitHub.
+3. **Supabase, GitHub provider:** turn it on with that app's client ID and secret, and save.
+4. **Supabase, URL Configuration:** set the site URL to APP and add `APP/auth/callback` to the redirect URLs.
+5. **Supabase, OAuth Server:** turn it on, set the authorization path to `/oauth/consent`, and turn on **Allow Dynamic OAuth Apps**.
+6. **Vercel:** add the settings above, then redeploy. `DATABASE_URL` is the **transaction pooler** address that Supabase shows under **Connect**, with the database password filled in.
 
 Every push to `main` is then deployed. The deployment first applies new database migrations, and stops if one fails, so the version that is online stays online.
 

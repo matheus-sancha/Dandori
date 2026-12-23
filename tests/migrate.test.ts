@@ -2,6 +2,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import pg from "pg";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { connectionConfig } from "../db/connection.ts";
 import { migrate } from "../db/migrate.ts";
@@ -43,7 +44,10 @@ test("two runs at the same time apply each migration once", async () => {
 });
 
 test("a Supabase database has to prove who it is, and one on your computer doesn't", () => {
-  const supabase = connectionConfig("postgres://postgres.abc:pw@aws-0-sa-east-1.pooler.supabase.com:6543/postgres");
-  expect(supabase.ssl).toEqual({ ca: expect.stringContaining("BEGIN CERTIFICATE") });
+  const address = "postgres://postgres.abc:pw@aws-0-sa-east-1.pooler.supabase.com:6543/postgres";
+  for (const url of [address, `${address}?sslmode=no-verify`]) {
+    const client = new pg.Client(connectionConfig(url));
+    expect(client.ssl).toEqual({ ca: expect.stringContaining("BEGIN CERTIFICATE") });
+  }
   expect(connectionConfig("postgres://postgres:pw@localhost:5432/dandori").ssl).toBeUndefined();
 });

@@ -26,7 +26,7 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 ## Rules
 
 - This repository is public. No keys, no tokens, and only made-up people and projects in tests and examples.
-- Start every page with `requirePerson`, because the frame around it doesn't keep anyone out.
+- Start every page in `(app)/` with `requirePerson`, because the frame around it doesn't keep anyone out.
 - Ask `people.ts` who someone is. Never read it from `user_metadata`, which people can edit themselves.
 - Take colours from `theme.css`, and name a new one there with its light and dark value. Only the accent block may hold the accent.
 - Send people only to addresses that pass through `safeReturnPath` or come from Supabase.
