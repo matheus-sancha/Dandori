@@ -44,7 +44,7 @@ Dandori runs on the free plans of Vercel and Supabase. Below, APP is the app's a
 3. **Supabase, GitHub provider:** turn it on with that app's client ID and secret, and save.
 4. **Supabase, URL Configuration:** set the site URL to APP and add `APP/auth/callback` to the redirect URLs.
 5. **Supabase, OAuth Server:** turn it on, set the authorization path to `/oauth/consent`, and turn on **Allow Dynamic OAuth Apps**.
-6. **Vercel:** add the settings above, then redeploy. `DATABASE_URL` is the **transaction pooler** address that Supabase shows under **Connect**, with the database password filled in.
+6. **Vercel:** add the settings above, then redeploy. `DATABASE_URL` is the **transaction pooler** address that Supabase shows under **Connect**, with the database password filled in. Choose a password with only letters and numbers: a `/`, `#` or `?` in it breaks the address.
 
 Every push to `main` is then deployed. The deployment first applies new database migrations, and stops if one fails, so the version that is online stays online.
 

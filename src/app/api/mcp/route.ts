@@ -22,6 +22,10 @@ async function handle(request: Request): Promise<Response> {
   const person = caller;
   return createMcpHandler((server) => registerTools(server, person), {
     serverInfo: { name: "dandori", version: "0.1.0" },
+    // The tools never change while a client is connected. Clients that wait for
+    // changes anyway would each hold a function open until Vercel stops it.
+    capabilities: { tools: { listChanged: false } },
+    maxSubscriptions: 0,
   })(request);
 }
 

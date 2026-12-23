@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { Client, StreamableHTTPClientTransport, type ClientOptions } from "@modelcontextprotocol/client";
 import { beforeAll, expect, inject, onTestFinished, test } from "vitest";
 import { startApp, type AppSettings } from "./support/app.ts";
 import { Browser } from "./support/browser.ts";
@@ -20,6 +20,17 @@ async function startAppWith(changed: Partial<AppSettings>): Promise<string> {
   const app = await startApp({ ...settings, ...changed });
   onTestFinished(() => void app.stop());
   return app.url;
+}
+
+/** A client that acts for Ada. */
+async function connect(options?: ClientOptions): Promise<Client> {
+  const client = new Client({ name: "test", version: "1" }, options);
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(mcpUrl(appUrl)), {
+      requestInit: { headers: { Authorization: `Bearer ${tokens.ada}` } },
+    }),
+  );
+  return client;
 }
 
 function initialize(app: string, token?: string) {
@@ -47,16 +58,17 @@ async function expectToBeSentToSignIn(response: Response, app: string) {
 }
 
 test("a signed-in person's client can initialize and learn who they are", async () => {
-  const client = new Client({ name: "test", version: "1" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(mcpUrl(appUrl)), {
-      requestInit: { headers: { Authorization: `Bearer ${tokens.ada}` } },
-    }),
-  );
-
+  const client = await connect();
   expect(client.getServerVersion()?.name).toBe("dandori");
   const result = await client.callTool({ name: "whoami", arguments: {} });
   expect(result.content).toEqual([{ type: "text", text: "ada-l" }]);
+  await client.close();
+});
+
+test("a client can't keep a connection open to wait for changes", async () => {
+  const client = await connect({ versionNegotiation: { mode: "auto" } });
+  expect(client.getServerCapabilities()?.tools?.listChanged).toBe(false);
+  await expect(client.listen({ toolsListChanged: true })).rejects.toThrow("Subscription limit reached");
   await client.close();
 });
 

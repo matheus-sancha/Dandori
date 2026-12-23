@@ -11,9 +11,9 @@ export const metadata: Metadata = { title: "Connect an app" };
 /** Supabase sends people here when an app, such as Claude, asks to act for them. */
 export default async function Consent({ searchParams }: PageProps<"/oauth/consent">) {
   const { authorization_id: id } = await searchParams;
+  const query = typeof id === "string" ? `?authorization_id=${encodeURIComponent(id)}` : "";
+  const person = await requirePerson(`/oauth/consent${query}`);
   if (typeof id !== "string") return <Expired />;
-
-  const person = await requirePerson(`/oauth/consent?authorization_id=${encodeURIComponent(id)}`);
 
   const supabase = await createCookieClient();
   const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(id);
