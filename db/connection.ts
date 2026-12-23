@@ -5,7 +5,7 @@ import { supabaseCa } from "./supabase-ca.ts";
 export function connectionConfig(databaseUrl: string): ClientConfig {
   const url = new URL(databaseUrl);
   if (!/\.supabase\.(co|com)$/.test(url.hostname)) return { connectionString: databaseUrl };
-  // Left in the URL, it would replace the `ssl` below.
-  url.searchParams.delete("sslmode");
+  // Left in the URL, any of these would replace the `ssl` below.
+  for (const name of [...url.searchParams.keys()]) if (name.startsWith("ssl")) url.searchParams.delete(name);
   return { connectionString: url.href, ssl: { ca: supabaseCa } };
 }

@@ -45,7 +45,7 @@ test("two runs at the same time apply each migration once", async () => {
 
 test("a Supabase database has to prove who it is, and one on your computer doesn't", () => {
   const address = "postgres://postgres.abc:pw@aws-0-sa-east-1.pooler.supabase.com:6543/postgres";
-  for (const url of [address, `${address}?sslmode=no-verify`]) {
+  for (const url of [address, `${address}?sslmode=no-verify`, `${address}?ssl=false`, `${address}?sslrootcert=other.crt`]) {
     const client = new pg.Client(connectionConfig(url));
     expect(client.ssl).toEqual({ ca: expect.stringContaining("BEGIN CERTIFICATE") });
   }

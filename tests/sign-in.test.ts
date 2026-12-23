@@ -36,7 +36,8 @@ test("someone on the allowed list lands on Projects, stays signed in and can sig
 
 test("someone who isn't on the allowed list only gets a page that says so", async () => {
   await browser.signIn("grace-h");
-  for (const path of ["/", "/projects", "/projects/new", "/brief", "/activity", "/login", consentPath(openRequest)]) {
+  const screens = ["/", "/projects", "/projects/new", "/brief", "/activity"];
+  for (const path of [...screens, "/login", "/oauth/consent", consentPath(openRequest)]) {
     await browser.open(path);
     expect(browser.url).toBe(`${appUrl}/not-allowed`);
   }
