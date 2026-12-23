@@ -1,36 +1,24 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createServer, type AddressInfo } from "node:net";
-import type { TestProject } from "vitest/node";
-import { startFakeSupabase } from "./fake-supabase.ts";
-
-declare module "vitest" {
-  interface ProvidedContext {
-    appUrl: string;
-    supabaseUrl: string;
-  }
-}
 
 const next = "node_modules/next/dist/bin/next";
 
-/** Builds the app and runs it for the whole test run, against a stand-in for Supabase. */
-export default async function setup(project: TestProject) {
-  execFileSync(process.execPath, [next, "build"], { stdio: ["ignore", "ignore", "inherit"] });
+export type AppSettings = {
+  SUPABASE_URL: string;
+  DATABASE_URL: string;
+  ALLOWED_GITHUB_ACCOUNTS: string;
+};
 
-  const supabase = await startFakeSupabase();
+/** Runs the app that `npm run build` made, with these settings. */
+export async function startApp(settings: AppSettings) {
   const port = await freePort();
-  const appUrl = `http://localhost:${port}`;
+  const url = `http://localhost:${port}`;
   const app = spawn(process.execPath, [next, "start", "-p", String(port)], {
-    env: { ...process.env, APP_URL: appUrl, SUPABASE_URL: supabase.url, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test" },
+    env: { ...process.env, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", ...settings, APP_URL: url },
     stdio: ["ignore", "ignore", "inherit"],
   });
-  await untilItAnswers(appUrl);
-
-  project.provide("appUrl", appUrl);
-  project.provide("supabaseUrl", supabase.url);
-  return () => {
-    app.kill();
-    supabase.stop();
-  };
+  await untilItAnswers(`${url}/.well-known/oauth-protected-resource/api/mcp`);
+  return { url, stop: () => app.kill() };
 }
 
 async function freePort(): Promise<number> {

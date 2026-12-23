@@ -1,0 +1,89 @@
+/*
+ * Dandori's look. Apart from the accent, every value comes from the Teams light and dark themes that Microsoft
+ * publishes in Fluent 2 (@fluentui/tokens, MIT). Each colour names its light value first, then its dark one.
+ */
+
+/* The accent. Change it here and it changes on every screen. */
+:root {
+  --accent: light-dark(#5b5fc7, #7f85f5);
+  --accent-fill: light-dark(#5b5fc7, #4f52b2);
+  --accent-fill-hover: light-dark(#4f52b2, #5b5fc7);
+  --on-accent: #fff;
+}
+
+:root {
+  color-scheme: light dark;
+
+  --text: light-dark(#242424, #fff);
+  --text-soft: light-dark(#616161, #adadad);
+
+  --surface: light-dark(#fff, #292929);
+  --surface-hover: light-dark(#f5f5f5, #3d3d3d);
+  --page: light-dark(#f5f5f5, #1f1f1f);
+  --frame: light-dark(#ebebeb, #0a0a0a);
+  --frame-hover: light-dark(#f5f5f5, #1f1f1f);
+
+  --line: light-dark(#e0e0e0, #3d3d3d);
+  --line-strong: light-dark(#d1d1d1, #666);
+  --danger: light-dark(#b10e1c, #e37d80);
+  --person: light-dark(#c8d1fa, #2c3c85);
+  --on-person: light-dark(#2c3c85, #c8d1fa);
+
+  --shadow-low: 0 0 2px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 24%)),
+    0 1px 2px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 28%));
+  --shadow-high: 0 0 2px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 24%)),
+    0 8px 16px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 28%));
+
+  --corner: 4px;
+  --corner-large: 8px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  /* Selawik is Microsoft's open-source stand-in for Segoe UI, for devices that don't have it. */
+  font: 14px/20px "Segoe UI", Selawik, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+h2 {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+strong {
+  font-weight: 600;
+}
+
+button {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+  border-radius: var(--corner);
+}
+
+svg {
+  display: block;
+  flex: none;
+}

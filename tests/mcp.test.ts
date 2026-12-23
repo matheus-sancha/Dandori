@@ -1,13 +1,29 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { expect, inject, test } from "vitest";
-import { tokenDuringOutage, tokenWithoutGithub, validToken } from "./support/fake-supabase.ts";
+import { beforeAll, expect, inject, onTestFinished, test } from "vitest";
+import { startApp, type AppSettings } from "./support/app.ts";
+import { Browser } from "./support/browser.ts";
 
 const appUrl = inject("appUrl");
-const mcpUrl = `${appUrl}/api/mcp`;
-const metadataUrl = `${appUrl}/.well-known/oauth-protected-resource/api/mcp`;
+const settings = inject("appSettings");
+const tokens = inject("accessTokens");
 
-function initialize(token?: string) {
-  return fetch(mcpUrl, {
+const mcpUrl = (app: string) => `${app}/api/mcp`;
+const metadataUrl = (app: string) => `${app}/.well-known/oauth-protected-resource/api/mcp`;
+
+beforeAll(async () => {
+  await new Browser(appUrl).signIn("ada-l");
+});
+
+async function startAppWith(changed: Partial<AppSettings>): Promise<string> {
+  const app = await startApp({ ...settings, ...changed });
+  onTestFinished(() => void app.stop());
+  return app.url;
+}
+
+function initialize(app: string, token?: string) {
+  return fetch(mcpUrl(app), {
     method: "POST",
     headers: {
       Accept: "application/json, text/event-stream",
@@ -23,11 +39,18 @@ function initialize(token?: string) {
   });
 }
 
+async function expectToBeSentToSignIn(response: Response, app: string) {
+  expect(response.status).toBe(401);
+  expect(response.headers.get("www-authenticate")).toBe(
+    `Bearer error="invalid_token", resource_metadata="${metadataUrl(app)}"`,
+  );
+}
+
 test("a signed-in person's client can initialize and learn who they are", async () => {
   const client = new Client({ name: "test", version: "1" });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL(mcpUrl), {
-      requestInit: { headers: { Authorization: `Bearer ${validToken}` } },
+    new StreamableHTTPClientTransport(new URL(mcpUrl(appUrl)), {
+      requestInit: { headers: { Authorization: `Bearer ${tokens.ada}` } },
     }),
   );
 
@@ -38,33 +61,54 @@ test("a signed-in person's client can initialize and learn who they are", async 
 });
 
 test("a call without a token is told where to sign in", async () => {
-  const response = await initialize();
+  const response = await initialize(appUrl);
   expect(response.status).toBe(401);
-  expect(response.headers.get("www-authenticate")).toBe(`Bearer resource_metadata="${metadataUrl}"`);
+  expect(response.headers.get("www-authenticate")).toBe(`Bearer resource_metadata="${metadataUrl(appUrl)}"`);
 });
 
 test.each([
-  ["an invalid token", "made-up"],
-  ["the token of someone who didn't sign in with GitHub", tokenWithoutGithub],
-])("%s is refused and told where to sign in", async (_, token) => {
-  const response = await initialize(token);
-  expect(response.status).toBe(401);
-  expect(response.headers.get("www-authenticate")).toBe(
-    `Bearer error="invalid_token", resource_metadata="${metadataUrl}"`,
-  );
+  ["made-up", "made-up"],
+  ["shaped like a token but unreadable", "aaaa.bbbb.cccc"],
+  ["signed by someone else", tokens.ada.replace(/[^.]+$/, tokens.grace.split(".")[2]!)],
+  ["expired", tokens.adaExpired],
+  ["from someone who isn't on the allowed list", tokens.grace],
+])("a token that is %s is refused and told where to sign in", async (_, token) => {
+  await expectToBeSentToSignIn(await initialize(appUrl, token), appUrl);
+});
+
+test("someone taken off the allowed list gets no more answers", async () => {
+  const app = await startAppWith({ ALLOWED_GITHUB_ACCOUNTS: "grace-h" });
+  await expectToBeSentToSignIn(await initialize(app, tokens.ada), app);
 });
 
 test("a sign-in that can't be checked isn't called invalid", async () => {
-  const response = await initialize(tokenDuringOutage);
-  expect(response.status).toBe(503);
-  expect(response.headers.has("www-authenticate")).toBe(false);
+  let status = 0;
+  const supabase = createServer((_, response) => {
+    response.writeHead(status, { "Content-Type": "application/json" }).end('{"msg":"Try again later"}');
+  });
+  await new Promise<void>((resolve) => supabase.listen(0, "127.0.0.1", resolve));
+  const { port } = supabase.address() as AddressInfo;
+  const app = await startAppWith({ SUPABASE_URL: `http://127.0.0.1:${port}` });
+
+  const expectOutage = async () => {
+    const response = await initialize(app, tokens.ada);
+    expect(response.status).toBe(503);
+    expect(response.headers.has("www-authenticate")).toBe(false);
+  };
+  for (status of [500, 503, 429]) await expectOutage();
+
+  await new Promise((resolve) => {
+    supabase.close(resolve);
+    supabase.closeAllConnections();
+  });
+  await expectOutage();
 });
 
 test("the metadata names this endpoint and Supabase as the place to sign in", async () => {
-  const response = await fetch(metadataUrl);
+  const response = await fetch(metadataUrl(appUrl));
   expect(await response.json()).toMatchObject({
-    resource: mcpUrl,
-    authorization_servers: [`${inject("supabaseUrl")}/auth/v1`],
+    resource: mcpUrl(appUrl),
+    authorization_servers: [`${settings.SUPABASE_URL}/auth/v1`],
     scopes_supported: ["email"],
   });
 });

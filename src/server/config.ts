@@ -12,6 +12,16 @@ export function supabasePublishableKey(): string {
   return required("SUPABASE_PUBLISHABLE_KEY");
 }
 
+export function databaseUrl(): string {
+  return required("DATABASE_URL");
+}
+
+/** Whether this GitHub account may use Dandori. GitHub logins ignore case. */
+export function isAllowed(githubLogin: string): boolean {
+  const allowed = required("ALLOWED_GITHUB_ACCOUNTS").toLowerCase().split(",");
+  return allowed.some((login) => login.trim() === githubLogin.toLowerCase());
+}
+
 /** The address people and MCP clients use to reach this deployment, without a trailing slash. */
 export function appUrl(): string {
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, "");

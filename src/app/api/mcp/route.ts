@@ -1,15 +1,16 @@
 import { createMcpHandler } from "mcp-handler";
 import { registerTools } from "@/mcp/tools";
 import { mcpMetadataUrl } from "@/server/config";
-import { getSessionFromAccessToken, SignInUnavailableError, type Session } from "@/server/session";
+import { getPersonFromAccessToken, type Person } from "@/server/people";
+import { SignInUnavailableError } from "@/server/session";
 
 async function handle(request: Request): Promise<Response> {
   const token = request.headers.get("authorization")?.match(/^Bearer +(\S+)$/i)?.[1];
   if (!token) return askToSignIn();
 
-  let caller: Session | null;
+  let caller: Person | null;
   try {
-    caller = await getSessionFromAccessToken(token);
+    caller = await getPersonFromAccessToken(token);
   } catch (error) {
     if (!(error instanceof SignInUnavailableError)) throw error;
     // A 401 here would make the client throw away a sign-in that may be fine.

@@ -1,0 +1,146 @@
+.frame {
+  display: grid;
+  grid-template: 48px minmax(0, 1fr) / 68px minmax(0, 1fr);
+  height: 100dvh;
+  background: var(--frame);
+}
+
+.title {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 12px 0 20px;
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-top-left-radius: var(--corner-large);
+  background: var(--page);
+  box-shadow: var(--shadow-low);
+  overflow: hidden;
+}
+
+.navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+}
+
+.navigation a {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 9px 0 7px;
+  color: var(--text-soft);
+  font-size: 11px;
+  line-height: 14px;
+  text-decoration: none;
+}
+
+.navigation a:hover,
+.navigation a[aria-current] {
+  color: var(--accent);
+}
+
+.navigation a[aria-current] {
+  font-weight: 600;
+}
+
+.navigation a[aria-current]::before {
+  position: absolute;
+  inset: 14px auto 14px -1px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  content: "";
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.account:hover {
+  background: var(--frame-hover);
+}
+
+.accountName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.accountMenu {
+  inset: 48px 12px auto auto;
+  min-width: 220px;
+  max-width: calc(100vw - 24px);
+  padding: 16px;
+  border: 0;
+  border-radius: var(--corner-large);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  box-shadow: var(--shadow-high);
+}
+
+.accountMenu form {
+  margin-top: 12px;
+}
+
+.githubLogin {
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@media (max-width: 700px) {
+  .frame {
+    grid-template: 52px minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+
+  .title {
+    padding: 0 8px 0 16px;
+    font-size: 16px;
+  }
+
+  .screen {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .navigation {
+    grid-row: 3;
+    flex-direction: row;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .navigation a {
+    flex: 1;
+    padding: 6px 0 4px;
+  }
+
+  .navigation a[aria-current]::before {
+    display: none;
+  }
+
+  .accountName,
+  .account > svg {
+    display: none;
+  }
+}

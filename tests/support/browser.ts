@@ -45,6 +45,13 @@ export class Browser {
     throw new Error(`There is no "${label}" button at ${this.url}.`);
   }
 
+  /** Signs in from the page it is on, or from the app's first page. */
+  async signIn(githubLogin: string): Promise<void> {
+    if (!this.url) await this.open("/");
+    await this.press("Sign in with GitHub");
+    await this.press(`Continue as ${githubLogin}`);
+  }
+
   /** The words on the page. */
   get text(): string {
     return this.#html.replace(/<script.*?<\/script>/gs, "").replace(/<[^>]*>/g, "");

@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
+import { connectionConfig } from "./connection.ts";
 
 const migrationsFolder = new URL("./migrations/", import.meta.url);
 // Any fixed number works, as long as nothing else in the database locks on it.
@@ -8,7 +9,7 @@ const migrationLock = 4_201_326;
 /** Applies the migrations the database doesn't have yet, in name order, and returns their names. */
 export async function migrate(databaseUrl: string, folder: URL = migrationsFolder): Promise<string[]> {
   const files = (await readdir(folder)).filter((name) => name.endsWith(".sql")).sort();
-  const client = new pg.Client({ connectionString: databaseUrl });
+  const client = new pg.Client(connectionConfig(databaseUrl));
   await client.connect();
   try {
     await client.query("begin");
