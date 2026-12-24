@@ -35,37 +35,81 @@
   padding: 0 4px;
 }
 
-.count,
-.facts {
+.count {
   color: var(--text-soft);
 }
 
-.card {
-  display: flex;
-  gap: 8px;
-  padding: 12px;
-  border-radius: var(--corner-large);
+.card,
+.addTask,
+.newTask {
+  border-radius: var(--corner);
   background: var(--surface);
-  color: inherit;
-  text-decoration: none;
   box-shadow: var(--shadow-low);
 }
 
-.card:hover {
+.card {
+  padding: 0 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.card:hover,
+.addTask:hover {
   box-shadow: var(--shadow-high);
 }
 
-.card:is([data-status="Completed"], [data-status="Cancelled"]) strong {
+.body {
+  display: flex;
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.title {
+  display: block;
+}
+
+.card:is([data-status="Completed"], [data-status="Cancelled"]) .title {
   color: var(--text-soft);
-  font-weight: 400;
 }
 
 .facts {
   display: flex;
   gap: 12px;
   margin-top: 4px;
+  color: var(--text-soft);
   font-size: 12px;
   line-height: 16px;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.footer svg {
+  color: var(--accent);
+}
+
+.addTask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.newTask {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
 }
 
 .fold {
@@ -97,14 +141,8 @@
 }
 
 .fold .card {
+  display: block;
   margin-top: 8px;
-}
-
-.newTask {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 8px;
 }
 
 @media (max-width: 700px) {
