@@ -11,7 +11,7 @@ A Next.js app with an MCP endpoint, on Vercel and Supabase. What to build is in 
 | `npx vitest run tests/mcp.test.ts` | Runs one test file |
 | `npm run db:migrate` | Applies new migrations to the database in `DATABASE_URL` |
 
-The tests build the app and call it over HTTP or in Chrome, with a stand-in for Supabase's sign-in service and a real Postgres. On a machine without Chrome, set `CHROMIUM_PATH`.
+The tests build the app and call it over HTTP or in Chrome, with a stand-in for Supabase's sign-in service and a real Postgres. The rules in `commands.ts` are tested by calling it directly, on the same kind of database. On a machine without Chrome, set `CHROMIUM_PATH`.
 
 ## Where things go
 
@@ -19,7 +19,8 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 |---|---|
 | `src/app/` | Pages and HTTP routes, kept thin. Screens inside the app frame are in `(app)/` |
 | `src/ui/` | The shared look: `theme.css` holds the colours and sizes, and the components use them |
-| `src/server/` | Code that runs only on the server. `people.ts` says who is asking and whether they may |
+| `src/model.ts` | The shape of projects and tasks, for the server and the screens |
+| `src/server/` | Code that runs only on the server. `people.ts` says who is asking, `commands.ts` makes every change to a project, and `projects.ts` reads them |
 | `src/mcp/tools.ts` | The tools agents can call |
 | `db/migrations/` | Database changes. Read its `README.md` before adding one |
 
@@ -28,6 +29,7 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 - This repository is public. No keys, no tokens, and only made-up people and projects in tests and examples.
 - Start every page in `(app)/` with `requirePerson`, because the frame around it doesn't keep anyone out.
 - Ask `people.ts` who someone is. Never read it from `user_metadata`, which people can edit themselves.
+- Change a project or a task only through a command in `commands.ts`, which checks the rules and writes the activity entry. Every read in `projects.ts` takes the person and leaves out what they aren't a member of.
 - Take colours from `theme.css`, and name a new one there with its light and dark value. Only the accent block may hold the accent.
 - Send people only to addresses that pass through `safeReturnPath` or come from Supabase.
 - When a setting, a command or a set-up step changes, update `README.md` in the same pull request.

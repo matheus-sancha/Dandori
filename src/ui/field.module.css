@@ -1,0 +1,53 @@
+.field {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-soft);
+}
+
+.hiddenLabel {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.field ::placeholder {
+  color: var(--text-soft);
+}
+
+.field :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-strong);
+  border-bottom-color: var(--text-soft);
+  border-radius: var(--corner);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.field textarea {
+  field-sizing: content;
+  min-height: 112px;
+  max-height: 50vh;
+  resize: vertical;
+}
+
+.field :is(input, select, textarea):focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+@media (max-width: 700px) {
+  .field :is(input, select, textarea) {
+    min-height: 40px;
+    /* Anything smaller makes an iPhone zoom in on the field. */
+    font-size: 16px;
+  }
+}

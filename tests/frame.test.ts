@@ -1,25 +1,18 @@
-import type { Browser, Page } from "playwright-core";
+import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, expect, inject, test } from "vitest";
 import { launchChrome } from "./support/chrome.ts";
 import { openRequest } from "./support/fake-supabase.ts";
+import { expectAccentToBeReplaceable, findSidewaysScrolling, phone, signIn } from "./support/screens.ts";
 
 const appUrl = inject("appUrl");
 const screens = ["/projects", "/projects/new", "/brief", "/activity"];
-const phone = { width: 400, height: 800 };
-/** The accent's light and dark values. */
-const purples = ["rgb(91, 95, 199)", "rgb(79, 82, 178)", "rgb(127, 133, 245)"];
 
 let chrome: Browser;
-let session: Awaited<ReturnType<ReturnType<Page["context"]>["storageState"]>>;
+let session: Awaited<ReturnType<typeof signIn>>;
 
 beforeAll(async () => {
   chrome = await launchChrome();
-  const page = await chrome.newPage({ baseURL: appUrl });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with GitHub" }).click();
-  await page.getByRole("button", { name: "Continue as ada-l" }).click();
-  await page.waitForURL("/projects");
-  session = await page.context().storageState();
+  session = await signIn(chrome, appUrl, "ada-l");
 }, 30_000);
 
 afterAll(() => chrome.close());
@@ -83,32 +76,6 @@ test.each(["light", "dark"] as const)("replacing the accent leaves none of the o
   const places = [...screens, `/oauth/consent?authorization_id=${openRequest}`].map((path) => [page, path] as const);
   for (const [tab, path] of [...places, [signedOut, "/login"] as const]) {
     await tab.goto(path);
-    expect(await countElementsUsing(tab, purples)).toBeGreaterThan(0);
-
-    await tab.addStyleTag({
-      content: ":root:root { --accent: rgb(1, 2, 3); --accent-fill: rgb(1, 2, 3); --accent-fill-hover: rgb(1, 2, 3); }",
-    });
-    expect(await countElementsUsing(tab, ["rgb(1, 2, 3)"])).toBeGreaterThan(0);
-    expect(await countElementsUsing(tab, purples)).toBe(0);
+    await expectAccentToBeReplaceable(tab);
   }
 });
-
-/** The page itself and everything in it that can be scrolled sideways, by a person or by the browser. */
-function findSidewaysScrolling(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    [...document.querySelectorAll("html, body, body *")]
-      .filter((element) => element.scrollWidth > element.clientWidth)
-      .filter((element) => element === document.documentElement || getComputedStyle(element).overflowX !== "visible")
-      .map((element) => element.outerHTML.slice(0, 80)),
-  );
-}
-
-function countElementsUsing(page: Page, colors: string[]): Promise<number> {
-  return page.evaluate((colors) => {
-    const uses = (element: Element, part?: string) => {
-      const style = getComputedStyle(element, part);
-      return [style.color, style.backgroundColor, style.borderTopColor, style.fill].some((color) => colors.includes(color));
-    };
-    return [...document.querySelectorAll("*")].filter((element) => uses(element) || uses(element, "::before")).length;
-  }, colors);
-}
