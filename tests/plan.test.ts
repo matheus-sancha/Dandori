@@ -157,7 +157,7 @@ test("the Lead corrects the days a task started and finished", async () => {
 test("a task moved back to Not Started says when it starts, not when it once did", async () => {
   await card(ada, "Book the hall").click();
   await details(ada).getByLabel("Status").first().selectOption("On Going");
-  await details(ada).getByLabel("Started", { exact: true }).waitFor();
+  await expect.poll(() => details(ada).getByLabel("Started", { exact: true }).inputValue()).not.toBe("");
   await details(ada).getByLabel("Status").first().selectOption("Not Started");
   await expect.poll(() => fact(ada, "Starts").textContent()).toBe("01/06/98");
   expect(await fact(ada, "Started").count()).toBe(0);
