@@ -21,8 +21,8 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 | `src/ui/` | The shared look: `theme.css` holds the colours and sizes, and the components use them |
 | `src/model.ts` | The shape of projects and tasks, for the server and the screens |
 | `src/rights.ts` | What each role may do, for the commands that refuse it and the screens that don't offer it |
-| `src/schedule.ts` | Works out the dates of tasks from what is known about them, with no database |
-| `src/flags.ts` | Works out what about a task needs attention: Blocked and Quiet |
+| `src/schedule.ts` | The Scheduler: works out the dates of a project's tasks from their links and what really happened, with no database. Dates are never stored |
+| `src/flags.ts` | Works out what about a task needs attention: Blocked, Quiet and Unplaced, and a subtask that is due outside its task's dates |
 | `src/subtasks.ts` | Which subtasks are open and which count, for the commands and the screens |
 | `src/server/` | Code that runs only on the server. `people.ts` says who is asking, `commands.ts` makes every change to a project, `projects.ts` reads them, `activity.ts` reads what happened to tasks, with `activity-words.ts` to say it in words, and `tags.ts` reads the tags that all projects share |
 | `src/mcp/tools.ts` | The tools agents can call |

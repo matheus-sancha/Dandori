@@ -1,5 +1,6 @@
-import type { Attachment, Bucket, Tag } from "@/model";
+import type { Attachment, Bucket, Dependency, Tag } from "@/model";
 import { formatDay } from "@/ui/day";
+import { describeLink } from "@/ui/link-words";
 
 /** A change as `commands.ts` wrote it down. */
 export type SavedChange = {
@@ -17,6 +18,8 @@ export function describeChange({ action, changes, subtaskTitle }: SavedChange, n
   const phrases = Object.entries(changes).flatMap(([field, { from, to }]) => {
     // Work that is completed is at 100%, and work that no longer is goes back to what it was. Both go without saying.
     if (field === "progress" && [changes.status?.from, changes.status?.to].includes("Completed")) return [];
+    // The days that work started and finished follow from the status, unless someone corrects them.
+    if (changes.status && (field === "actualStart" || field === "actualFinish")) return [];
     return wordings[field]?.(from, to, names) ?? [];
   });
   const text = phrases.length > 0 ? listInWords(phrases) : action;
@@ -33,11 +36,27 @@ const fromTo =
   (what: string, write: (value: unknown) => string = String): Wording =>
   (from, to) => [`changed the ${what} from ${write(from)} to ${write(to)}`];
 
-/** How each field's change reads. The days that work started and finished follow from the status, so they aren't here. */
+const correct =
+  (event: string): Wording =>
+  (from, to) => [`corrected the day it ${event}${from ? ` from ${formatDay(from as string)}` : ""} to ${formatDay(to as string)}`];
+
+/** A link, as it is written down on the task that waits. */
+type WrittenLink = Pick<Dependency, "type" | "delay"> & { title: string };
+
+/** How each field's change reads. */
 const wordings: Record<string, Wording> = {
   title: fromTo("title", (title) => `"${title}"`),
   notes: () => ["changed the notes"],
   duration: fromTo("duration", (days) => (days === 1 ? "1 day" : `${days} days`)),
+  earliestStart: (_, to) => [to ? `set the earliest start to ${formatDay(to as string)}` : "removed the earliest start"],
+  actualStart: correct("started"),
+  actualFinish: correct("finished"),
+  waitsOn: (from, to) => {
+    const [before, after] = [from, to] as (WrittenLink | null)[];
+    if (!after) return [`removed the link to "${before!.title}"`];
+    if (!before) return [`linked it to "${after.title}" (${describeLink(after)})`];
+    return [`changed the link to "${after.title}" from ${describeLink(before)} to ${describeLink(after)}`];
+  },
   status: fromTo("status"),
   progress: fromTo("progress", (progress) => `${progress}%`),
   priority: fromTo("priority"),

@@ -12,3 +12,9 @@
 .flag[data-flag="Quiet"] {
   color: var(--warning);
 }
+
+/* It waits for the Lead to plan it, and nothing is wrong. */
+.flag[data-flag="Unplaced"] {
+  color: var(--text-soft);
+  font-weight: 400;
+}

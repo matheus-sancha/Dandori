@@ -199,7 +199,7 @@ test("tags are typed in the details, shown on the card, and offered in other tas
   await tagOnTask("Outdoors").click();
   await tagOnTask("Outdoors").waitFor({ state: "detached" });
   await details(ada).getByRole("button", { name: "Close" }).click();
-  const card = cardIn(ada, "Not Started", "Catering Plan the menu 1 day");
+  const card = cardIn(ada, "Not Started", "Catering Plan the menu Unplaced 1 day");
   await card.waitFor();
   expect(await colorOf(card.getByText("Catering", { exact: true }))).toBe(catering);
 
@@ -402,7 +402,7 @@ test("a file is linked by name and address, and the card counts them", async () 
   expect(await link.getAttribute("href")).toBe("https://files.example.com/menu");
   expect(await details(ada).getByRole("alert").count()).toBe(0);
   await details(ada).getByRole("button", { name: "Close" }).click();
-  await cardIn(ada, "Not Started", "Plan the menu 1 day 1 file").click();
+  await cardIn(ada, "Not Started", "Plan the menu Unplaced 1 day 1 file").click();
 
   await details(ada).getByRole("button", { name: "Remove the link to Menu" }).click();
   await link.waitFor({ state: "detached" });

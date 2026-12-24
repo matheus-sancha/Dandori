@@ -88,10 +88,10 @@ test("Add task turns into a field that stays open for the next title, and closes
   await newTitle().click();
   await page.keyboard.type("Book the hall");
   await page.keyboard.press("Enter");
-  await card("Book the hall 1 day").waitFor();
+  await card("Book the hall Unplaced 1 day").waitFor();
   await page.keyboard.type("Print the posters");
   await page.keyboard.press("Enter");
-  await card("Print the posters 1 day").waitFor();
+  await card("Print the posters Unplaced 1 day").waitFor();
 
   await page.getByRole("heading", { name: "Paused" }).click();
   await newTitle().waitFor({ state: "detached" });
@@ -155,11 +155,11 @@ test("a card says how long the task takes, how far it is and when it is due or f
   await saved(async () => void (await details().getByLabel("Status").selectOption("On Going")));
   await details().locator("dl > div", { hasText: `Due${inTwoDays}` }).waitFor();
   await details().getByRole("button", { name: "Close" }).click();
-  await column("On Going").getByRole("link", { name: `Book the hall 3 days 40% Due ${inTwoDays} Not assigned`, exact: true }).waitFor();
+  await column("On Going").getByRole("link", { name: `Book the hall Unplaced 3 days 40% Due ${inTwoDays} Not assigned`, exact: true }).waitFor();
 
   await saved(() => card("Book the hall").dragTo(column("Completed")));
   await column("Completed").getByText("Completed tasks").click();
-  await column("Completed").getByRole("link", { name: `Book the hall 3 days Finished ${today} Not assigned`, exact: true }).waitFor();
+  await column("Completed").getByRole("link", { name: `Book the hall Unplaced 3 days Finished ${today} Not assigned`, exact: true }).waitFor();
 });
 
 test("a card's date is called due until the finish is saved", async () => {
@@ -185,7 +185,7 @@ test("a task of a project that starts later is due counting from that start", as
   await page.getByText("Saved").waitFor();
   await page.getByRole("link", { name: "Board" }).click();
   await addTask("Book the hall");
-  await card("Book the hall 1 day Due 31/03/98").waitFor();
+  await card("Book the hall Unplaced 1 day Due 31/03/98").waitFor();
 });
 
 test("dropping something else on the Board moves nothing", async () => {
@@ -219,7 +219,7 @@ test("the details change a task field by field, and close with Back", async () =
   await details().getByLabel("Notes").fill("Ask for the big room.");
   await saved(async () => void (await page.goBack()));
   await details().waitFor({ state: "detached" });
-  await column("On Going").getByRole("link", { name: "Book the town hall 3 days" }).waitFor();
+  await column("On Going").getByRole("link", { name: "Book the town hall Unplaced 3 days" }).waitFor();
 
   await card("Book the town hall").click();
   await page.reload();
@@ -238,7 +238,7 @@ test("a refused change says why, also when the details are already closed", asyn
   await duration.fill("1.5");
   await details().getByRole("button", { name: "Close" }).click();
   await page.getByText("Book the hall: The duration has to be a whole number of days, 1 or more.").waitFor();
-  await card("Book the hall 1 day").waitFor();
+  await card("Book the hall Unplaced 1 day").waitFor();
 
   // It was about that task, so another one doesn't repeat it.
   await addTask("Print the posters");

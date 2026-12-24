@@ -3,17 +3,21 @@ import { migrate } from "../db/migrate.ts";
 import { subtaskStatuses, tagColors, taskStatuses, type Outcome, type Project, type Role, type Task } from "../src/model.ts";
 import {
   addBucket,
+  addDependency,
   addMember,
   addSubtask,
   changeRole,
   claimTask,
+  correctActualDates,
   createProject,
   createTask,
   postNote,
   removeBucket,
+  removeDependency,
   removeMember,
   setTaskStatus,
   updateBucket,
+  updateDependency,
   updateProject,
   updateSubtask,
   updateTag,
@@ -21,7 +25,7 @@ import {
 } from "../src/server/commands.ts";
 import { listActivity, summarizeActivity } from "../src/server/activity.ts";
 import { database } from "../src/server/database.ts";
-import { getProject, listBuckets, listMembers, listPeopleToAdd, listProjects, listTasks } from "../src/server/projects.ts";
+import { getProject, listBuckets, listDependencies, listMembers, listPeopleToAdd, listProjects, listTasks } from "../src/server/projects.ts";
 import { listTags } from "../src/server/tags.ts";
 import { createDatabase } from "./support/database.ts";
 
@@ -104,6 +108,7 @@ test("a task needs only a title", async () => {
     title: "Book the hall",
     notes: "",
     duration: 1,
+    earliestStart: null,
     status: "Not Started",
     progress: 0,
     priority: "Medium",
@@ -114,6 +119,8 @@ test("a task needs only a title", async () => {
     subtasks: [],
     actualStart: null,
     actualFinish: null,
+    daysPaused: 0,
+    pausedSince: null,
   });
 });
 
@@ -209,7 +216,7 @@ test("every change writes one entry, with who made it, when and what changed", a
       action: "changed the task",
       changes: { title: { from: "Book the hall", to: "Book a hall" }, duration: { from: 1, to: 2 } },
     },
-    { ...byAda, taskId: task.id, action: "moved the task", changes: { status: { from: "Not Started", to: "Paused" } } },
+    { ...byAda, taskId: task.id, action: "moved the task", changes: { status: { from: "Not Started", to: "Paused" }, pausedSince: { from: null, to: expect.any(String) } } },
   ]);
 });
 
@@ -1086,4 +1093,186 @@ test("each change of a task reads as a sentence", async () => {
   const free = done(await createTask(ada, { projectId: project.id, title: "Print the posters" }));
   done(await claimTask(grace, { taskId: free.id }));
   expect((await listActivity(ada, { taskId: free.id })).entries[0]).toMatchObject({ kind: "change", text: "took the task" });
+});
+
+/** Adds a task to the project of this test. */
+const addTask = async (title: string) => done(await createTask(ada, { projectId: project.id, title }));
+const daysAgo = async (count: number): Promise<string> => {
+  const { rows } = await database().query("select ((now() at time zone 'America/Sao_Paulo')::date - $1::integer)::text as day", [count]);
+  return rows[0].day;
+};
+
+test("the Lead links two tasks, changes the link and removes it", async () => {
+  const poster = await addTask("Print the posters");
+  const link = done(await addDependency(ada, { predecessor: task.id, successor: poster.id }));
+  expect(link).toEqual({ id: expect.any(String), predecessor: task.id, successor: poster.id, type: "Finish to Start", delay: 0 });
+  expect(await listDependencies(ada, project.id)).toEqual([link]);
+
+  const changed = { ...link, type: "Start to Start", delay: -2 };
+  expect(done(await updateDependency(ada, { dependencyId: link.id, type: "Start to Start", delay: -2 }))).toEqual(changed);
+  expect(done(await updateDependency(ada, { dependencyId: link.id, delay: -2 }))).toEqual(changed);
+  expect(await listDependencies(ada, project.id)).toEqual([changed]);
+
+  done(await removeDependency(ada, { dependencyId: link.id }));
+  expect(await listDependencies(ada, project.id)).toEqual([]);
+  expect(await removeDependency(ada, { dependencyId: link.id })).toEqual({
+    ok: false,
+    reason: "There is no such link, or you aren't a member of its project.",
+  });
+});
+
+test("a link to itself, a second one, one across projects and one that closes a loop are refused with the reason", async () => {
+  const poster = await addTask("Print the posters");
+  const opening = await addTask("Open the fair");
+  const link = (predecessor: string, successor: string) => addDependency(ada, { predecessor, successor });
+  done(await link(task.id, poster.id));
+  done(await link(poster.id, opening.id));
+
+  expect(await link(task.id, task.id)).toEqual({ ok: false, reason: "A task can't wait on itself." });
+  const linked = { ok: false, reason: "These two tasks are already linked. Change that link instead." };
+  expect(await link(task.id, poster.id)).toEqual(linked);
+  expect(await link(poster.id, task.id)).toEqual(linked);
+  expect(await link(opening.id, task.id)).toEqual({
+    ok: false,
+    reason: 'That would close a loop, because "Open the fair" already waits on "Book the hall" through other tasks.',
+  });
+
+  const other = done(await createProject(ada, { name: "Summer fair", startDate: "2026-06-01" }));
+  const elsewhere = done(await createTask(ada, { projectId: other.id, title: "Rent a tent" }));
+  const across = { ok: false, reason: "A task can only be linked to tasks of its own project." };
+  expect(await link(elsewhere.id, task.id)).toEqual(across);
+  expect(await link(task.id, elsewhere.id)).toEqual(across);
+  expect(await listDependencies(ada, project.id)).toHaveLength(2);
+});
+
+test("of two links that close a loop together at the same moment, only one is added", async () => {
+  const [poster, opening] = [await addTask("Print the posters"), await addTask("Open the fair")];
+  done(await addDependency(ada, { predecessor: task.id, successor: poster.id }));
+  const outcomes = await Promise.all([
+    addDependency(ada, { predecessor: poster.id, successor: opening.id }),
+    addDependency(ada, { predecessor: opening.id, successor: task.id }),
+  ]);
+  expect(outcomes.filter(({ ok }) => ok)).toHaveLength(1);
+  expect(await listDependencies(ada, project.id)).toHaveLength(2);
+});
+
+test("a delay is a whole number of days, and a link has one of two types", async () => {
+  const poster = await addTask("Print the posters");
+  const link = (fields: object) => addDependency(ada, { predecessor: task.id, successor: poster.id, ...fields });
+  const wholeDays = { ok: false, reason: "The delay has to be a whole number of days, such as 2, 0 or -1." };
+  expect(await link({ delay: 1.5 })).toEqual(wholeDays);
+  expect(await link({ delay: NaN })).toEqual(wholeDays);
+  expect(await link({ delay: -10_001 })).toEqual({ ok: false, reason: "The delay can't be more than 10,000 days." });
+  expect(await link({ type: "Finish to Finish" })).toEqual({ ok: false, reason: "A link can be Finish to Start or Start to Start." });
+  expect(await listDependencies(ada, project.id)).toEqual([]);
+});
+
+test("only the Lead changes links and corrects dates, while an assignee sets the duration and earliest start", async () => {
+  await add(grace);
+  await add(alan, "Sponsor");
+  const poster = await addTask("Print the posters");
+  const link = done(await addDependency(ada, { predecessor: task.id, successor: poster.id }));
+  for (const { id } of [task, poster]) done(await updateTask(ada, { taskId: id, assign: [grace.id] }));
+  done(await setTaskStatus(grace, { taskId: task.id, status: "On Going" }));
+
+  const refused = { ok: false, reason: "Only the project's Lead can link tasks and correct the days they started and finished." };
+  for (const person of [grace, alan]) {
+    expect(await addDependency(person, { predecessor: task.id, successor: poster.id })).toEqual(refused);
+    expect(await updateDependency(person, { dependencyId: link.id, delay: 1 })).toEqual(refused);
+    expect(await removeDependency(person, { dependencyId: link.id })).toEqual(refused);
+    expect(await correctActualDates(person, { taskId: task.id, actualStart: "2026-03-01" })).toEqual(refused);
+  }
+  expect(await listDependencies(alan, project.id)).toEqual([link]);
+
+  const planned = { duration: 4, earliestStart: "2026-03-05" };
+  expect(done(await updateTask(grace, { taskId: poster.id, ...planned }))).toMatchObject(planned);
+  expect(done(await updateTask(grace, { taskId: poster.id, duration: 5 }))).toMatchObject({ earliestStart: "2026-03-05" });
+  expect(done(await updateTask(grace, { taskId: poster.id, earliestStart: null }))).toMatchObject({ earliestStart: null });
+  const own = await addTask("Order the food");
+  expect((await updateTask(grace, { taskId: own.id, earliestStart: "2026-03-05" })).ok).toBe(false);
+  // Whoever adds a task fills it in.
+  const added = await createTask(grace, { projectId: project.id, title: "Hang the lights", earliestStart: "2026-03-05" });
+  expect(done(added)).toMatchObject({ earliestStart: "2026-03-05" });
+});
+
+test("someone who isn't a member can't see or change a project's links", async () => {
+  const poster = await addTask("Print the posters");
+  const link = done(await addDependency(ada, { predecessor: task.id, successor: poster.id }));
+  expect(await listDependencies(grace, project.id)).toEqual([]);
+  const own = done(await createProject(grace, { name: "Bake sale", startDate: "2026-03-01" }));
+  const cake = done(await createTask(grace, { projectId: own.id, title: "Bake a cake" }));
+  expect(await addDependency(grace, { predecessor: task.id, successor: cake.id })).toEqual({ ok: false, reason: noSuchTask });
+  expect(await addDependency(grace, { predecessor: cake.id, successor: task.id })).toEqual({ ok: false, reason: noSuchTask });
+  expect((await updateDependency(grace, { dependencyId: link.id, delay: 1 })).ok).toBe(false);
+  expect((await removeDependency(grace, { dependencyId: link.id })).ok).toBe(false);
+  expect(await listDependencies(ada, project.id)).toEqual([link]);
+});
+
+test("the Lead corrects when a task really started and finished, but not to days that can't be", async () => {
+  const correct = (dates: { actualStart?: string; actualFinish?: string }) => correctActualDates(ada, { taskId: task.id, ...dates });
+  const [today, yesterday, before, tomorrow] = await Promise.all([0, 1, 2, -1].map(daysAgo)) as [string, string, string, string];
+  expect(await correct({ actualStart: yesterday })).toEqual({ ok: false, reason: "This task hasn't started. Move it to On Going first." });
+
+  done(await setTaskStatus(ada, { taskId: task.id, status: "On Going" }));
+  expect(done(await correct({ actualStart: yesterday }))).toMatchObject({ actualStart: yesterday, actualFinish: null });
+  expect(await correct({ actualFinish: today })).toEqual({ ok: false, reason: "This task isn't finished. Move it to Completed first." });
+  const tooLate = { ok: false, reason: "A task can't have started or finished on a day that is still to come." };
+  expect(await correct({ actualStart: tomorrow })).toEqual(tooLate);
+
+  done(await setTaskStatus(ada, { taskId: task.id, status: "Completed" }));
+  expect(await correct({ actualFinish: tomorrow })).toEqual(tooLate);
+  expect(await correct({ actualFinish: before })).toEqual({ ok: false, reason: "A task can't finish before it started." });
+  expect(done(await correct({ actualStart: before, actualFinish: yesterday }))).toMatchObject({ actualStart: before, actualFinish: yesterday });
+});
+
+test("the days a started task is paused are counted, over every pause", async () => {
+  const move = async (status: Task["status"]) => {
+    const { daysPaused, pausedSince } = done(await setTaskStatus(ada, { taskId: task.id, status }));
+    return [daysPaused, pausedSince];
+  };
+  const began = (day: string) => database().query("update dandori.tasks set paused_since = $2 where id = $1", [task.id, day]);
+  const today = await daysAgo(0);
+
+  // Before it started there was nothing to pause.
+  expect(await move("Paused")).toEqual([0, today]);
+  await began(await daysAgo(5));
+  expect(await move("On Going")).toEqual([0, null]);
+
+  done(await correctActualDates(ada, { taskId: task.id, actualStart: await daysAgo(9) }));
+  await move("Paused");
+  await began(await daysAgo(3));
+  expect(await move("Paused")).toEqual([0, await daysAgo(3)]);
+  expect(await move("On Going")).toEqual([3, null]);
+  await move("Paused");
+  await began(await daysAgo(1));
+  expect(await move("In Review")).toEqual([4, null]);
+});
+
+test("changes to links and dates read as sentences on the task that they move", async () => {
+  const poster = await addTask("Print the posters");
+  const link = done(await addDependency(ada, { predecessor: task.id, successor: poster.id, delay: 2 }));
+  done(await updateDependency(ada, { dependencyId: link.id, type: "Start to Start", delay: -1 }));
+  done(await updateDependency(ada, { dependencyId: link.id, delay: -1 }));
+  done(await removeDependency(ada, { dependencyId: link.id }));
+  done(await updateTask(ada, { taskId: poster.id, earliestStart: "2026-03-05" }));
+  done(await updateTask(ada, { taskId: poster.id, earliestStart: null }));
+  done(await setTaskStatus(ada, { taskId: poster.id, status: "Completed" }));
+  done(await correctActualDates(ada, { taskId: poster.id, actualStart: "2026-03-01", actualFinish: "2026-03-03" }));
+  done(await correctActualDates(ada, { taskId: poster.id, actualStart: "2026-03-02" }));
+
+  const texts = async (taskId: string) =>
+    (await listActivity(ada, { taskId })).entries.map((entry) => entry.text).reverse();
+  const [day, month, year] = (await daysAgo(0)).split("-").reverse() as [string, string, string];
+  expect(await texts(poster.id)).toEqual([
+    "added the task",
+    'linked it to "Book the hall" (Finish to Start, 2 days later)',
+    'changed the link to "Book the hall" from Finish to Start, 2 days later to Start to Start, 1 day earlier',
+    'removed the link to "Book the hall"',
+    "set the earliest start to 05/03/26",
+    "removed the earliest start",
+    "changed the status from Not Started to Completed",
+    `corrected the day it started to 01/03/26 and corrected the day it finished from ${day}/${month}/${year.slice(2)} to 03/03/26`,
+    "corrected the day it started from 01/03/26 to 02/03/26",
+  ]);
+  expect(await texts(task.id)).toEqual(["added the task"]);
 });

@@ -5,9 +5,9 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
 import { listFlags, type Flag } from "@/flags";
-import type { Bucket, Member, Outcome, Project, Tag, Task, ActivitySummary } from "@/model";
+import type { Bucket, Dependency, Member, Outcome, Project, Tag, Task, ActivitySummary } from "@/model";
 import { may, mayTake } from "@/rights";
-import { findDueDate } from "@/schedule";
+import { scheduleTasks } from "@/schedule";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
@@ -48,6 +48,7 @@ import styles from "./board.module.css";
 type BoardProps = {
   project: Project;
   tasks: Task[];
+  dependencies: Dependency[];
   /** By the task's id. */
   activity: Record<string, ActivitySummary>;
   buckets: Bucket[];
@@ -59,7 +60,7 @@ type BoardProps = {
 };
 
 /** A project's tasks as cards, with a column per status, bucket or member. Dragging a card to another column changes that. */
-export function Board({ project, tasks: savedTasks, activity, buckets, allTags, members, viewer, today }: BoardProps) {
+export function Board({ project, tasks: savedTasks, dependencies, activity, buckets, allTags, members, viewer, today }: BoardProps) {
   const [tasks, showMove] = useOptimistic(savedTasks, (tasks, { id, ...fields }: Pick<Task, "id"> & Partial<Task>) =>
     tasks.map((task) => (task.id === id ? { ...task, ...fields } : task)),
   );
@@ -80,7 +81,10 @@ export function Board({ project, tasks: savedTasks, activity, buckets, allTags, 
 
   // A task that was added a moment ago may not have any yet.
   const activityOf = (task: Task) => activity[task.id] ?? { notes: 0, blockedBy: null, lastDay: today, lastEntry: "0" };
-  const flagsOf = (task: Task) => listFlags(task, activityOf(task), project.quietDays, today);
+  const linked = new Set(dependencies.flatMap(({ predecessor, successor }) => [predecessor, successor]));
+  const flagsOf = (task: Task) =>
+    listFlags({ ...task, ...activityOf(task), isLinked: linked.has(task.id) }, project.quietDays, today);
+  const dates = scheduleTasks(project, tasks, dependencies, today);
 
   /** Shows a change to a task at once, and takes it back when it is refused. */
   const move = (task: Task, fields: Partial<Task>, save: (task: Task) => Promise<Outcome<Task>>) =>
@@ -144,7 +148,7 @@ export function Board({ project, tasks: savedTasks, activity, buckets, allTags, 
                 key={task.id}
                 task={task}
                 address={writeBoardAddress(pathname, { group: grouping, task: task.id })}
-                dueDate={findDueDate(task, project.startDate, today)}
+                dueDate={dates.get(task.id)?.finish}
                 assignees={findAssignees(task, members)}
                 notes={activityOf(task).notes}
                 flag={flagsOf(task)[0]}
@@ -176,12 +180,15 @@ export function Board({ project, tasks: savedTasks, activity, buckets, allTags, 
           key={openTask.id}
           task={openTask}
           projectName={project.name}
-          dueDate={findDueDate(openTask, project.startDate, today)}
+          dates={dates.get(openTask.id)}
+          tasks={tasks}
+          dependencies={dependencies}
           activity={activityOf(openTask)}
           flags={flagsOf(openTask)}
           today={today}
           tab={readTaskTab(query.get("tab"))}
           addressOf={(tab: TaskTab) => writeBoardAddress(pathname, { group: grouping, task: openTask.id, tab })}
+          addressOfTask={(task) => writeBoardAddress(pathname, { group: grouping, task })}
           onOpenTab={(address) => window.history.replaceState(null, "", address)}
           members={members}
           buckets={buckets}
@@ -265,7 +272,8 @@ type CardProps = {
   task: Task;
   /** The Board with this task open. */
   address: string;
-  dueDate: string | null;
+  /** A Cancelled task has none. */
+  dueDate?: string;
   assignees: Member[];
   /** How many notes were posted on it. */
   notes: number;
