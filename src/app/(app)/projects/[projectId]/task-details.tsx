@@ -107,20 +107,21 @@ function EditableField({ label, kind, value, save }: EditableFieldProps) {
   /** What was typed and isn't saved, or null when the field shows the saved value. */
   const [draft, setDraft] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
-  /** The same, except while it is being saved. */
-  const unsent = useRef<string | null>(null);
+  /** What was typed last. It is sent once, and again after it was refused. */
+  const lastEdit = useRef({ text: value, isSent: true });
 
   function send() {
-    const text = unsent.current;
-    unsent.current = null;
-    if (text === null) return;
+    const edit = lastEdit.current;
+    if (edit.isSent) return;
+    edit.isSent = true;
     startTransition(async () => {
-      const reason = await save(text);
+      const reason = await save(edit.text);
+      // Something newer was typed since, and what comes of that is what counts.
+      if (lastEdit.current !== edit) return;
+      edit.isSent = reason === null;
       startTransition(() => {
         setRefusal(reason);
-        // What was refused is sent again when they try again, or when they close the task.
-        if (reason) unsent.current ??= text;
-        else setDraft((current) => (current === text ? null : current));
+        if (!reason) setDraft(null);
       });
     });
   }
@@ -133,7 +134,7 @@ function EditableField({ label, kind, value, save }: EditableFieldProps) {
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       const text = kind === "line" ? event.target.value.replace(/\s*\n\s*/g, " ") : event.target.value;
       setDraft(text);
-      unsent.current = text;
+      lastEdit.current = { text, isSent: false };
     },
     onBlur: send,
     onKeyDown: (event: React.KeyboardEvent) => {

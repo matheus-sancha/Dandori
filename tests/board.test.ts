@@ -163,6 +163,30 @@ test("a change that can't reach Dandori says so, and the card goes back", async 
   expect(await details().getByLabel("Notes").inputValue()).toBe("Ask for the big room.");
 });
 
+test("a save that fails late doesn't bring older text back", async () => {
+  await addTask("Book the hall");
+  await card("Book the hall").click();
+  const notes = details().getByLabel("Notes");
+  await page.route("**/board*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.abort();
+  }, { times: 1 });
+
+  await notes.fill("Older text");
+  await details().getByLabel("Title").focus();
+  await saved(async () => {
+    await notes.fill("Newer text");
+    await details().getByLabel("Title").focus();
+  });
+  await details().getByRole("button", { name: "Close" }).click();
+  await details().waitFor({ state: "detached" });
+  // Were the older text sent now, it would arrive before this task.
+  await addTask("Print the posters");
+  await page.reload();
+  await card("Book the hall").click();
+  expect(await notes.inputValue()).toBe("Newer text");
+});
+
 test("Completed tasks are folded away", async () => {
   await addTask("Book the hall");
   await saved(() => card("Book the hall").dragTo(column("Completed")));
