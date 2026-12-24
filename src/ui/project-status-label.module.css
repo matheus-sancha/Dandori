@@ -1,0 +1,27 @@
+.status {
+  display: flex;
+  gap: 8px;
+}
+
+.status small {
+  display: block;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.status svg {
+  color: var(--text-soft);
+}
+
+.status[data-status="Off track"] svg {
+  color: var(--danger);
+}
+
+.status[data-status="At risk"] svg {
+  color: var(--warning);
+}
+
+.status:is([data-status="On track"], [data-status="Completed"]) svg {
+  color: var(--success);
+}

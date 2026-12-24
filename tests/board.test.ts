@@ -67,7 +67,7 @@ test("a project is listed under its name, and both its name and start date can c
   expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe("Summer fair");
 
   await page.getByRole("link", { name: "Projects" }).click();
-  await page.getByRole("link", { name: "Summer fair Starts 01/06/26" }).click();
+  await page.getByRole("link", { name: "Summer fair" }).click();
   await page.waitForURL("**/board");
 });
 

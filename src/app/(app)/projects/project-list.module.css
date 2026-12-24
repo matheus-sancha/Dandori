@@ -1,0 +1,133 @@
+.list {
+  border-radius: var(--corner-large);
+  background: var(--surface);
+  box-shadow: var(--shadow-low);
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) 116px minmax(0, 4fr) 72px minmax(0, 3fr);
+  align-items: center;
+  gap: 0 20px;
+  min-height: 68px;
+  padding: 12px 20px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.row:not(.header):hover {
+  background: var(--surface-hover);
+}
+
+.row:last-child {
+  border-radius: 0 0 var(--corner-large) var(--corner-large);
+}
+
+.header {
+  min-height: 36px;
+  padding-block: 8px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.name {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* The whole row opens the project. */
+.name::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.name:focus-visible {
+  outline: none;
+}
+
+.name:focus-visible::after {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+  border-radius: var(--corner-large);
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-soft);
+}
+
+.track {
+  flex: none;
+  width: 64px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.track span {
+  display: block;
+  height: 100%;
+  background: var(--accent-fill);
+}
+
+.wide small {
+  display: block;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.wide small[data-late="true"] {
+  color: var(--danger);
+}
+
+.lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Between a phone and a full window the words need the room. */
+@media (max-width: 1000px) {
+  .row {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) 52px minmax(0, 4fr) 60px minmax(0, 3fr);
+    gap: 0 16px;
+  }
+
+  .track,
+  .lead > :first-child {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .header,
+  .wide {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 4px 12px;
+    padding: 12px 16px;
+  }
+
+  .header + .row {
+    border-top: 0;
+  }
+
+  .status {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}

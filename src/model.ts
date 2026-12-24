@@ -123,6 +123,7 @@ export type Goal = {
 /** A named copy of a project's plan, to see later how far it has moved. Only its name ever changes. */
 export type Baseline = {
   id: string;
+  projectId: string;
   name: string;
   /** The day it was taken. */
   takenOn: string;
