@@ -31,6 +31,13 @@ import { listBuckets, listMembers, projectColumns, taskColumns } from "./project
 const projectName = z.string().trim().min(1, "Give the project a name.").max(200, "Keep the name under 200 characters.");
 const startDate = z.iso.date("Give the start date as a day, such as 2026-01-31.").describe("The day the project starts, YYYY-MM-DD");
 const title = z.string().trim().min(1, "Give the task a title.").max(200, "Keep the title under 200 characters.");
+const quietLimit = "The quiet limit has to be a whole number of days, from 1 to 365.";
+const quietDays = z
+  .number(quietLimit)
+  .int(quietLimit)
+  .min(1, quietLimit)
+  .max(365, quietLimit)
+  .describe("After how many days without an activity entry a running task shows Quiet");
 const notes = z.string().max(20_000, "Keep the notes under 20,000 characters.");
 const wholeDays = "The duration has to be a whole number of days, 1 or more.";
 const duration = z
@@ -68,7 +75,7 @@ const attachment = z.object({
 });
 
 export const createProjectInput = z.object({ name: projectName, startDate });
-export const updateProjectInput = z.object({ projectId, ...createProjectInput.partial().shape });
+export const updateProjectInput = z.object({ projectId, ...createProjectInput.partial().shape, quietDays: quietDays.optional() });
 export const addMemberInput = z.object({ projectId, memberId, role });
 export const changeRoleInput = z.object({ projectId, memberId, role });
 export const removeMemberInput = z.object({ projectId, memberId });
@@ -102,6 +109,11 @@ export const updateTaskInput = z.object({
 });
 export const claimTaskInput = z.object({ taskId });
 export const setTaskStatusInput = z.object({ taskId, status: z.enum(taskStatuses, "There is no such status.") });
+export const postNoteInput = z.object({
+  taskId,
+  text: z.string().trim().min(1, "Write something in the note.").max(5_000, "Keep the note under 5,000 characters."),
+  isBlocked: z.boolean().optional().describe("Whether the task can't go on until someone helps"),
+});
 export const addSubtaskInput = z.object({
   taskId,
   title: subtaskTitle,
@@ -134,12 +146,13 @@ export function createProject(author: Person, input: z.input<typeof createProjec
 }
 
 export function updateProject(author: Person, input: z.input<typeof updateProjectInput>): Promise<Outcome<Project>> {
-  return change(author, updateProjectInput, input, async (db, { projectId, name, startDate }) => {
+  return change(author, updateProjectInput, input, async (db, { projectId, name, startDate, quietDays }) => {
     const before = await enterProject(db, author, projectId, "manage the project");
     const { rows } = await db.query<Project>(
-      `update dandori.projects set name = coalesce($2, name), start_date = coalesce($3, start_date)
+      `update dandori.projects set name = coalesce($2, name), start_date = coalesce($3, start_date),
+         quiet_days = coalesce($4, quiet_days)
        where id = $1 returning ${projectColumns}`,
-      [projectId, name, startDate],
+      [projectId, name, startDate, quietDays],
     );
     const project = rows[0]!;
     const changes = differences(before, project);
@@ -381,6 +394,15 @@ export function setTaskStatus(author: Person, input: z.input<typeof setTaskStatu
   });
 }
 
+/** Says something on a task's activity. A Blocked note flags the task until a later note or a move to another status. */
+export function postNote(author: Person, input: z.input<typeof postNoteInput>): Promise<Outcome<Task>> {
+  return change(author, postNoteInput, input, async (db, { taskId, text, isBlocked = false }) => {
+    const task = await enterTask(db, author, taskId, "post notes");
+    const entry = { projectId: task.projectId, taskId, action: "posted a note", changes: {}, note: { text, isBlocked } };
+    return { value: task, entries: [entry] };
+  });
+}
+
 /** Adds a subtask after the others. This command and the next answer the task it is part of. */
 export function addSubtask(author: Person, input: z.input<typeof addSubtaskInput>): Promise<Outcome<Task>> {
   return change(author, addSubtaskInput, input, async (db, { taskId, title, dueDate, assignees = [] }) => {
@@ -428,7 +450,15 @@ export function updateSubtask(author: Person, input: z.input<typeof updateSubtas
 }
 
 type Changes = Record<string, { from: unknown; to: unknown }>;
-type ActivityEntry = { projectId: string; taskId?: string; subtaskId?: string; memberId?: string; action: string; changes: Changes };
+type NewEntry = {
+  projectId: string;
+  taskId?: string;
+  subtaskId?: string;
+  memberId?: string;
+  action: string;
+  changes: Changes;
+  note?: { text: string; isBlocked: boolean };
+};
 
 /** Thrown inside a command to undo it and tell whoever asked why. */
 class Refusal extends Error {}
@@ -438,7 +468,7 @@ async function change<Schema extends z.ZodType, T>(
   author: Person,
   schema: Schema,
   input: z.input<Schema>,
-  write: (db: PoolClient, input: z.output<Schema>) => Promise<{ value: T; entries: ActivityEntry[] }>,
+  write: (db: PoolClient, input: z.output<Schema>) => Promise<{ value: T; entries: NewEntry[] }>,
 ): Promise<Outcome<T>> {
   const checked = schema.safeParse(input);
   if (!checked.success) return { ok: false, reason: checked.error.issues[0]!.message };
@@ -450,7 +480,7 @@ async function change<Schema extends z.ZodType, T>(
     const { value, entries } = await write(db, checked.data);
     for (const entry of entries) {
       // Saving something as it already was isn't a change.
-      if (Object.keys(entry.changes).length > 0) await addEntry(db, author, entry);
+      if (entry.note || Object.keys(entry.changes).length > 0) await addEntry(db, author, entry);
     }
     await db.query("commit");
     return { ok: true, value };
@@ -464,12 +494,12 @@ async function change<Schema extends z.ZodType, T>(
   }
 }
 
-async function addEntry(db: PoolClient, author: Person, entry: ActivityEntry) {
-  const { projectId, taskId, subtaskId, memberId, action, changes } = entry;
+async function addEntry(db: PoolClient, author: Person, entry: NewEntry) {
+  const { projectId, taskId, subtaskId, memberId, action, changes, note } = entry;
   await db.query(
-    `insert into dandori.activity_entries (project_id, task_id, subtask_id, member_id, author_id, action, changes)
-     values ($1, $2, $3, $4, $5, $6, $7)`,
-    [projectId, taskId, subtaskId, memberId, author.id, action, changes],
+    `insert into dandori.activity_entries (project_id, task_id, subtask_id, member_id, author_id, action, changes, note, is_blocked)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [projectId, taskId, subtaskId, memberId, author.id, action, changes, note?.text, note?.isBlocked ?? false],
   );
 }
 
@@ -478,14 +508,14 @@ function differences(before: Record<string, unknown>, after: Record<string, unkn
   return Object.fromEntries(changed.map(([field, to]) => [field, { from: before[field] ?? null, to }]));
 }
 
-const describeTaskChange = (action: string, before: Task, after: Task): ActivityEntry => ({
+const describeTaskChange = (action: string, before: Task, after: Task): NewEntry => ({
   projectId: after.projectId,
   taskId: after.id,
   action,
   changes: differences(before, after),
 });
 
-const describeSubtaskChange = (task: Task, action: string, before: Subtask, after: Subtask): ActivityEntry => ({
+const describeSubtaskChange = (task: Task, action: string, before: Subtask, after: Subtask): NewEntry => ({
   projectId: task.projectId,
   taskId: task.id,
   subtaskId: after.id,
@@ -493,11 +523,11 @@ const describeSubtaskChange = (task: Task, action: string, before: Subtask, afte
   changes: differences(before, after),
 });
 
-function describeRoleChange(projectId: string, action: string, { id }: Member, from: string | null, to: string | null): ActivityEntry {
+function describeRoleChange(projectId: string, action: string, { id }: Member, from: string | null, to: string | null): NewEntry {
   return { projectId, memberId: id, action, changes: { role: { from, to } } };
 }
 
-const describeBucketChange = (projectId: string, before: Bucket[], after: Bucket[]): ActivityEntry => ({
+const describeBucketChange = (projectId: string, before: Bucket[], after: Bucket[]): NewEntry => ({
   projectId,
   action: "changed the buckets",
   changes: differences({ buckets: before.map(({ name }) => name) }, { buckets: after.map(({ name }) => name) }),
@@ -507,6 +537,7 @@ const refusals: Record<Action, string> = {
   "manage the project": "Only the project's Lead can change its settings, members and buckets.",
   "change tags": "The Sponsor can see a project but not change tags.",
   "add tasks": "The Sponsor can see a project but not add tasks to it.",
+  "post notes": "The Sponsor can see a project but not post notes on its tasks.",
   "take a task": "The Sponsor can see a project but not take its tasks.",
   "change a task": "Only the Lead and whoever a task is assigned to can change it.",
 };

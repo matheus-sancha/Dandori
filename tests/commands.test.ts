@@ -9,6 +9,7 @@ import {
   claimTask,
   createProject,
   createTask,
+  postNote,
   removeBucket,
   removeMember,
   setTaskStatus,
@@ -18,6 +19,7 @@ import {
   updateTag,
   updateTask,
 } from "../src/server/commands.ts";
+import { listActivity, summarizeActivity } from "../src/server/activity.ts";
 import { database } from "../src/server/database.ts";
 import { getProject, listBuckets, listMembers, listPeopleToAdd, listProjects, listTasks } from "../src/server/projects.ts";
 import { listTags } from "../src/server/tags.ts";
@@ -86,7 +88,7 @@ async function listMemberEntries() {
 }
 
 test("whoever creates a project leads it, and can change its name and start date", async () => {
-  expect(project).toEqual({ id: expect.any(String), name: "Spring fair", startDate: "2026-03-01" });
+  expect(project).toEqual({ id: expect.any(String), name: "Spring fair", startDate: "2026-03-01", quietDays: 3 });
   const { rows } = await database().query("select person_id, role from dandori.memberships where project_id = $1", [project.id]);
   expect(rows).toEqual([{ person_id: ada.id, role: "Lead" }]);
 
@@ -947,4 +949,141 @@ test("a subtask needs a title, a real progress and a real due date", async () =>
     "The progress has to be a whole number from 0 to 100.",
     "Give the due date as a day, such as 2026-01-31.",
   ]);
+});
+
+const note = (text: string, isBlocked = false, person = ada) => postNote(person, { taskId: task.id, text, isBlocked });
+const summary = async (person = ada) => (await summarizeActivity(person, project.id))[task.id];
+
+test("anyone but the Sponsor posts notes on any task, and nobody posts an empty one", async () => {
+  await add(grace);
+  await add(alan, "Sponsor");
+  done(await note("I called the hall."));
+  done(await note("They are open on Monday.", false, grace));
+  expect(await note("Good.", false, alan)).toEqual({
+    ok: false,
+    reason: "The Sponsor can see a project but not post notes on its tasks.",
+  });
+  expect(await note("Hello", false, mary)).toEqual({ ok: false, reason: noSuchTask });
+  expect(await note("  ")).toEqual({ ok: false, reason: "Write something in the note." });
+  expect(await note("x".repeat(5_001))).toEqual({ ok: false, reason: "Keep the note under 5,000 characters." });
+
+  const { entries } = await listActivity(alan, { taskId: task.id });
+  expect(entries.map((entry) => entry.kind === "note" && [entry.author.name, entry.text])).toEqual([
+    ["Grace Hopper", "They are open on Monday."],
+    ["Ada Lovelace", "I called the hall."],
+    false,
+  ]);
+  expect(await summary(alan)).toMatchObject({ notes: 2, blockedBy: null });
+  expect(await summary(mary)).toBeUndefined();
+});
+
+test("a Blocked note blocks the task until a later note or a move to another status, and nothing else answers it", async () => {
+  const blockedBy = async () => (await summary())!.blockedBy;
+  done(await note("They want a deposit.", true));
+  expect(await blockedBy()).toBe("They want a deposit.");
+  done(await updateTask(ada, { taskId: task.id, duration: 4 }));
+  const { subtasks } = done(await addSubtask(ada, { taskId: task.id, title: "Ask for the key" }));
+  done(await updateSubtask(ada, { subtaskId: subtasks[0]!.id, status: "Paused" }));
+  expect(await blockedBy()).toBe("They want a deposit.");
+  done(await note("Still nobody to pay it.", true));
+  expect(await blockedBy()).toBe("Still nobody to pay it.");
+  done(await note("Paid."));
+  expect(await blockedBy()).toBeNull();
+
+  done(await note("The hall is closed.", true));
+  done(await setTaskStatus(ada, { taskId: task.id, status: "On Going" }));
+  expect(await blockedBy()).toBeNull();
+});
+
+test("a task's last day is that of its last entry, in the time zone everyone shares", async () => {
+  const { lastEntry, lastDay } = (await summary())!;
+  done(await updateTask(ada, { taskId: task.id, title: "Rent the hall" }));
+  expect((await summary())!.lastEntry).not.toBe(lastEntry);
+  expect(lastDay).toBe(new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }));
+  // Still the 9th in São Paulo.
+  await database().query("update dandori.activity_entries set at = '2026-03-10T01:30:00Z' where task_id = $1", [task.id]);
+  expect((await summary())!.lastDay).toBe("2026-03-09");
+  expect((await listActivity(ada, { taskId: task.id })).entries[0]).toMatchObject({ day: "2026-03-09", time: "22:30" });
+});
+
+test("only the Lead sets after how many days a task is quiet, and it is at least one", async () => {
+  await add(grace);
+  expect(await updateProject(grace, { projectId: project.id, quietDays: 5 })).toMatchObject({ ok: false });
+  for (const quietDays of [0, 2.5, 366, Number.NaN]) {
+    expect(await updateProject(ada, { projectId: project.id, quietDays })).toEqual({
+      ok: false,
+      reason: "The quiet limit has to be a whole number of days, from 1 to 365.",
+    });
+  }
+  done(await updateProject(ada, { projectId: project.id, quietDays: 5 }));
+  expect(await getProject(grace, project.id)).toEqual({ ...project, quietDays: 5 });
+  expect((await listEntries()).at(-1)).toMatchObject({ action: "changed the project", changes: { quietDays: { from: 3, to: 5 } } });
+});
+
+test("activity comes from someone's own projects, newest first and in parts", async () => {
+  const other = done(await createProject(grace, { name: "New website", startDate: "2026-03-01" }));
+  done(await createTask(grace, { projectId: other.id, title: "Write the home page" }));
+  await add(grace);
+  const titles = async (...filter: Parameters<typeof listActivity>) =>
+    (await listActivity(...filter)).entries.map(({ task }) => task.title);
+  // The database is shared with the other tests, which are all in Ada's projects.
+  expect((await titles(grace, { limit: 2 }))).toEqual(["Write the home page", "Book the hall"]);
+  expect(await titles(grace, { projectId: project.id })).toEqual(["Book the hall"]);
+  expect(await titles(ada, { projectId: other.id })).toEqual([]);
+  expect(await titles(ada, { limit: 1000 })).not.toContain("Write the home page");
+  expect(await titles(alan, { taskId: task.id })).toEqual([]);
+  expect(await titles(ada, { projectId: "not-an-id" })).toEqual([]);
+
+  for (const text of ["One", "Two", "Three"]) done(await note(text));
+  const texts = ({ entries }: Awaited<ReturnType<typeof listActivity>>) => entries.map((entry) => entry.kind === "note" ? entry.text : "");
+  const first = await listActivity(ada, { taskId: task.id, limit: 2 });
+  expect([texts(first), first.hasOlder]).toEqual([["Three", "Two"], true]);
+  const rest = await listActivity(ada, { taskId: task.id, limit: 2, before: first.entries[1]!.id });
+  expect([texts(rest), rest.hasOlder]).toEqual([["One", ""], false]);
+});
+
+test("each change of a task reads as a sentence", async () => {
+  await add(grace);
+  await add(alan);
+  const bucket = done(await addBucket(ada, { projectId: project.id, name: "Venue" }))[0]!;
+  const said = async () => {
+    const [entry] = (await listActivity(ada, { taskId: task.id, limit: 1 })).entries;
+    return entry!.text;
+  };
+  const update = async (fields: Omit<Parameters<typeof updateTask>[1], "taskId">) => {
+    const updated = done(await updateTask(ada, { taskId: task.id, ...fields }));
+    return [updated, await said()] as const;
+  };
+  expect(await said()).toBe("added the task");
+  expect((await update({ title: "Rent the hall" }))[1]).toBe('changed the title from "Book the hall" to "Rent the hall"');
+  expect((await update({ notes: "Ask twice." }))[1]).toBe("changed the notes");
+  expect((await update({ duration: 3, progress: 40 }))[1]).toBe(
+    "changed the duration from 1 day to 3 days and changed the progress from 0% to 40%",
+  );
+  expect((await update({ priority: "Urgent" }))[1]).toBe("changed the priority from Medium to Urgent");
+  expect((await update({ assign: [grace.id, alan.id] }))[1]).toBe("assigned Grace Hopper and Alan Turing");
+  expect((await update({ assign: [ada.id], unassign: [alan.id] }))[1]).toBe("assigned Ada Lovelace and unassigned Alan Turing");
+  expect((await update({ bucket: bucket.id }))[1]).toBe('moved it to the bucket "Venue"');
+  expect((await update({ bucket: null }))[1]).toBe('took it out of the bucket "Venue"');
+  expect((await update({ tag: ["sentence one", "sentence two"] }))[1]).toBe('added the tags "sentence one" and "sentence two"');
+  expect((await update({ untag: ["sentence one"] }))[1]).toBe('removed the tag "sentence one"');
+  const [{ attachments }, attached] = await update({ attach: [{ name: "Floor plan", url: "https://example.com/plan" }] });
+  expect(attached).toBe('added the file link "Floor plan"');
+  expect((await update({ detach: [attachments[0]!.id] }))[1]).toBe('removed the file link "Floor plan"');
+
+  done(await setTaskStatus(ada, { taskId: task.id, status: "Completed" }));
+  expect(await said()).toBe("changed the status from Not Started to Completed");
+  done(await setTaskStatus(ada, { taskId: task.id, status: "On Going" }));
+  const { subtasks } = done(await addSubtask(ada, { taskId: task.id, title: "Ask for the key", dueDate: "2026-03-05" }));
+  expect(await said()).toBe('added the subtask "Ask for the key"');
+  done(await updateSubtask(ada, { subtaskId: subtasks[0]!.id, dueDate: "2026-03-07" }));
+  expect(await said()).toBe('set the due date to 07/03/26 on the subtask "Ask for the key"');
+  done(await updateSubtask(ada, { subtaskId: subtasks[0]!.id, status: "Paused", progress: 60 }));
+  expect(await said()).toBe('changed the status from Not Started to Paused and changed the progress from 0% to 60% on the subtask "Ask for the key"');
+  done(await updateSubtask(ada, { subtaskId: subtasks[0]!.id, dueDate: null }));
+  expect(await said()).toBe('removed the due date on the subtask "Ask for the key"');
+
+  const free = done(await createTask(ada, { projectId: project.id, title: "Print the posters" }));
+  done(await claimTask(grace, { taskId: free.id }));
+  expect((await listActivity(ada, { taskId: free.id })).entries[0]).toMatchObject({ kind: "change", text: "took the task" });
 });

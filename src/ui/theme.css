@@ -26,6 +26,9 @@
   --line: light-dark(#e0e0e0, #3d3d3d);
   --line-strong: light-dark(#d1d1d1, #666);
   --danger: light-dark(#b10e1c, #e37d80);
+  --danger-line: light-dark(#eeacb2, #c50f1f);
+  --danger-surface: light-dark(#fdf3f4, #3b0509);
+  --warning: light-dark(#bc4b09, #faa06b);
   --success: light-dark(#107c10, #54b054);
   --calm: light-dark(#2c72a8, #83bdeb);
   --person: light-dark(#c8d1fa, #2c3c85);

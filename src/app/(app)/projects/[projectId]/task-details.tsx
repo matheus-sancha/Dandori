@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { Flag } from "@/flags";
 import {
   priorities,
   taskStatuses,
+  type ActivitySummary,
   type Bucket,
   type Member,
   type Outcome,
@@ -16,23 +18,34 @@ import { may } from "@/rights";
 import { listCountedSubtasks } from "@/subtasks";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
+import { FlagLabel } from "@/ui/flag-label";
 import { CloseIcon } from "@/ui/icons";
 import { PriorityIcon } from "@/ui/priority-icon";
 import { Refusal } from "@/ui/refusal";
-import { addSubtask, claimTask, updateSubtask, updateTag, updateTask } from "../actions";
+import { Tabs } from "@/ui/tabs";
+import { addSubtask, claimTask, postNote, updateSubtask, updateTag, updateTask } from "../actions";
 import { attempt } from "../attempt";
 import { Assignees } from "./assignees";
 import { Attachments } from "./attachments";
+import type { TaskTab } from "./board/groupings";
 import { EditableField, parseNumber } from "./editable-field";
 import { StatusCircle } from "./status-circle";
 import { Subtasks } from "./subtasks";
 import { Tags } from "./tags";
+import { emptyDraft, TaskActivity } from "./task-activity";
 import styles from "./task-details.module.css";
 
 type TaskDetailsProps = {
   task: Task;
   projectName: string;
   dueDate: string | null;
+  activity: ActivitySummary;
+  flags: Flag[];
+  today: string;
+  /** The side of it that is open, and where the address of each side leads. */
+  tab: TaskTab;
+  addressOf: (tab: TaskTab) => string;
+  onOpenTab: (address: string) => void;
   members: Member[];
   buckets: Bucket[];
   allTags: Tag[];
@@ -60,6 +73,12 @@ export function TaskDetails({
   task,
   projectName,
   dueDate,
+  activity,
+  flags,
+  today,
+  tab,
+  addressOf,
+  onOpenTab,
   members,
   buckets,
   allTags,
@@ -73,6 +92,7 @@ export function TaskDetails({
   onClose,
   onLateRefusal,
 }: TaskDetailsProps) {
+  const [draft, setDraft] = useState(emptyDraft);
   const panel = useRef<HTMLDialogElement>(null);
   useEffect(() => panel.current!.showModal(), []);
   // What was read here doesn't come back on the view behind. Back closes the details without telling the dialog.
@@ -82,6 +102,10 @@ export function TaskDetails({
   });
   useEffect(() => () => leave(), []);
 
+  const tabs = [
+    { name: "Details", path: addressOf("details") },
+    { name: activity.notes > 0 ? `Activity ${activity.notes}` : "Activity", path: addressOf("activity") },
+  ];
   const isCompleted = task.status === "Completed";
   const canChange = may(viewer, "change a task", task);
   const canComplete = canChange && !isCompleted && task.status !== "Cancelled";
@@ -98,6 +122,7 @@ export function TaskDetails({
     <dialog
       ref={panel}
       className={styles.panel}
+      data-tab={tab}
       aria-label={task.title}
       onClose={() => {
         isClosed.current = true;
@@ -128,111 +153,137 @@ export function TaskDetails({
           )}
         </div>
         <Refusal reason={moveRefusal} onClose={onCloseMoveRefusal} />
-        <Assignees
-          task={task}
-          members={members}
-          viewer={viewer}
-          assign={(member) => save({ assign: [member] })}
-          unassign={(member) => save({ unassign: [member] })}
-          take={() => settle(claimTask(task))}
-        />
-        <Tags
-          task={task}
-          allTags={allTags}
-          canChange={canChange}
-          add={(name) => save({ tag: [name] })}
-          remove={(name) => save({ untag: [name] })}
-          change={(tag, fields) => settle(updateTag(task.projectId, tag.id, fields))}
-        />
-        <div className={styles.fields}>
-          {canChange && (
-            <>
-              {buckets.length > 0 && (
-                <Field label="Bucket">
-                  <select
-                    value={task.bucket?.id ?? ""}
-                    onChange={(event) => onChangeBucket(buckets.find(({ id }) => id === event.target.value) ?? null)}
-                  >
-                    <option value="">No bucket</option>
-                    {buckets.map(({ id, name }) => (
-                      <option key={id} value={id}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-              <Field label="Status">
-                <select value={task.status} onChange={(event) => onMove(event.target.value as TaskStatus)}>
-                  {taskStatuses.map((status) => (
-                    <option key={status}>{status}</option>
-                  ))}
-                </select>
-              </Field>
-              <div className={styles.priority}>
-                <PriorityIcon priority={task.priority} />
-                <Field label="Priority">
-                  <select value={task.priority} onChange={(event) => onChangePriority(event.target.value as Priority)}>
-                    {priorities.map((priority) => (
-                      <option key={priority}>{priority}</option>
-                    ))}
-                  </select>
-                </Field>
+        <div className={styles.tabs}>
+          <Tabs label="Task views" tabs={tabs} openPath={addressOf(tab)} onOpen={onOpenTab} />
+        </div>
+        <div className={styles.details} hidden={tab !== "details"}>
+          {flags.map((flag) =>
+            flag.name === "Blocked" ? (
+              <div key={flag.name} className={styles.blocked}>
+                <FlagLabel flag={flag} />
+                <p>{activity.blockedBy}</p>
               </div>
-              <EditableField
-                label="Duration in days"
-                kind="number"
-                value={String(task.duration)}
-                save={(duration) => save({ duration: parseNumber(duration) })}
-              />
-              {canSetProgress && (
-                <EditableField
-                  label="Progress in %"
-                  kind="number"
-                  value={String(task.progress)}
-                  save={(progress) => save({ progress: parseNumber(progress) })}
-                />
-              )}
-            </>
+            ) : (
+              <FlagLabel key={flag.name} flag={flag} />
+            ),
           )}
-          <dl className={styles.facts}>
-            {!canChange && (
+          <Assignees
+            task={task}
+            members={members}
+            viewer={viewer}
+            assign={(member) => save({ assign: [member] })}
+            unassign={(member) => save({ unassign: [member] })}
+            take={() => settle(claimTask(task))}
+          />
+          <Tags
+            task={task}
+            allTags={allTags}
+            canChange={canChange}
+            add={(name) => save({ tag: [name] })}
+            remove={(name) => save({ untag: [name] })}
+            change={(tag, fields) => settle(updateTag(task.projectId, tag.id, fields))}
+          />
+          <div className={styles.fields}>
+            {canChange && (
               <>
-                {task.bucket && <Fact name="Bucket">{task.bucket.name}</Fact>}
-                <Fact name="Status">{task.status}</Fact>
-                <Fact name="Priority">
+                {buckets.length > 0 && (
+                  <Field label="Bucket">
+                    <select
+                      value={task.bucket?.id ?? ""}
+                      onChange={(event) => onChangeBucket(buckets.find(({ id }) => id === event.target.value) ?? null)}
+                    >
+                      <option value="">No bucket</option>
+                      {buckets.map(({ id, name }) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                <Field label="Status">
+                  <select value={task.status} onChange={(event) => onMove(event.target.value as TaskStatus)}>
+                    {taskStatuses.map((status) => (
+                      <option key={status}>{status}</option>
+                    ))}
+                  </select>
+                </Field>
+                <div className={styles.priority}>
                   <PriorityIcon priority={task.priority} />
-                  {task.priority}
-                </Fact>
-                <Fact name="Duration">{task.duration === 1 ? "1 day" : `${task.duration} days`}</Fact>
+                  <Field label="Priority">
+                    <select value={task.priority} onChange={(event) => onChangePriority(event.target.value as Priority)}>
+                      {priorities.map((priority) => (
+                        <option key={priority}>{priority}</option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+                <EditableField
+                  label="Duration in days"
+                  kind="number"
+                  value={String(task.duration)}
+                  save={(duration) => save({ duration: parseNumber(duration) })}
+                />
+                {canSetProgress && (
+                  <EditableField
+                    label="Progress in %"
+                    kind="number"
+                    value={String(task.progress)}
+                    save={(progress) => save({ progress: parseNumber(progress) })}
+                  />
+                )}
               </>
             )}
-            {!canSetProgress && <Fact name="Progress">{task.progress}%</Fact>}
-            {dueDate && !task.actualFinish && <Fact name="Due">{formatDay(dueDate)}</Fact>}
-            {task.actualStart && <Fact name="Started">{formatDay(task.actualStart)}</Fact>}
-            {task.actualFinish && <Fact name="Finished">{formatDay(task.actualFinish)}</Fact>}
-          </dl>
-        </div>
-        {canChange ? (
-          <div className={styles.notes}>
-            <EditableField label="Notes" kind="text" value={task.notes} save={(notes) => save({ notes })} />
+            <dl className={styles.facts}>
+              {!canChange && (
+                <>
+                  {task.bucket && <Fact name="Bucket">{task.bucket.name}</Fact>}
+                  <Fact name="Status">{task.status}</Fact>
+                  <Fact name="Priority">
+                    <PriorityIcon priority={task.priority} />
+                    {task.priority}
+                  </Fact>
+                  <Fact name="Duration">{task.duration === 1 ? "1 day" : `${task.duration} days`}</Fact>
+                </>
+              )}
+              {!canSetProgress && <Fact name="Progress">{task.progress}%</Fact>}
+              {dueDate && !task.actualFinish && <Fact name="Due">{formatDay(dueDate)}</Fact>}
+              {task.actualStart && <Fact name="Started">{formatDay(task.actualStart)}</Fact>}
+              {task.actualFinish && <Fact name="Finished">{formatDay(task.actualFinish)}</Fact>}
+            </dl>
           </div>
-        ) : (
-          task.notes && <p className={styles.notes}>{task.notes}</p>
+          {canChange ? (
+            <div className={styles.notes}>
+              <EditableField label="Notes" kind="text" value={task.notes} save={(notes) => save({ notes })} />
+            </div>
+          ) : (
+            task.notes && <p className={styles.notes}>{task.notes}</p>
+          )}
+          <Subtasks
+            task={task}
+            members={members}
+            viewer={viewer}
+            add={(title, assignee) => settle(addSubtask(task, { title, assignees: assignee ? [assignee] : [] }))}
+            change={(subtask, fields) => settle(updateSubtask(task, subtask, fields))}
+          />
+          <Attachments
+            task={task}
+            canChange={canChange}
+            attach={(file) => save({ attach: [file] })}
+            detach={(attachment) => save({ detach: [attachment] })}
+          />
+        </div>
+        {tab === "activity" && (
+          <TaskActivity
+            task={task}
+            lastEntry={activity.lastEntry}
+            viewer={viewer}
+            today={today}
+            draft={draft}
+            onDraft={setDraft}
+            post={(note) => settle(postNote(task, note))}
+          />
         )}
-        <Subtasks
-          task={task}
-          members={members}
-          viewer={viewer}
-          add={(title, assignee) => settle(addSubtask(task, { title, assignees: assignee ? [assignee] : [] }))}
-          change={(subtask, fields) => settle(updateSubtask(task, subtask, fields))}
-        />
-        <Attachments
-          task={task}
-          canChange={canChange}
-          attach={(file) => save({ attach: [file] })}
-          detach={(attachment) => save({ detach: [attachment] })}
-        />
       </div>
     </dialog>
   );

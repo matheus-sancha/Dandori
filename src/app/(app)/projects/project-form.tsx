@@ -9,6 +9,8 @@ import styles from "./projects.module.css";
 export type ProjectFormState = {
   name: string;
   startDate: string;
+  /** Only a project that exists has one to change. */
+  quietDays?: number;
   /** Why the last try was refused. */
   reason?: string;
   isSaved?: boolean;
@@ -16,15 +18,15 @@ export type ProjectFormState = {
 
 type ProjectFormProps = {
   /** What the form starts with. */
-  project: { name: string; startDate: string };
+  project: Pick<ProjectFormState, "name" | "startDate" | "quietDays">;
   save: (state: ProjectFormState, form: FormData) => Promise<ProjectFormState>;
   saveLabel: string;
 };
 
-/** A project's name and start date, for a new project or one that exists. */
+/** A project's name, start date and quiet limit, for a new project or one that exists. */
 export function ProjectForm({ project, save, saveLabel }: ProjectFormProps) {
   const [state, submit, isSaving] = useActionState<ProjectFormState, FormData>(save, project);
-  const { name, startDate, reason, isSaved } = state;
+  const { name, startDate, quietDays, reason, isSaved } = state;
   /** The try whose refusal was closed. */
   const [closed, setClosed] = useState<ProjectFormState | null>(null);
   return (
@@ -35,6 +37,11 @@ export function ProjectForm({ project, save, saveLabel }: ProjectFormProps) {
       <Field label="Start date">
         <input name="startDate" type="date" defaultValue={startDate} required />
       </Field>
+      {quietDays !== undefined && (
+        <Field label="Days without activity until a running task shows Quiet">
+          <input name="quietDays" type="number" min={1} max={365} defaultValue={quietDays} required />
+        </Field>
+      )}
       <Refusal reason={state === closed ? null : reason} onClose={() => setClosed(state)} />
       <div className={styles.save}>
         <Button primary disabled={isSaving}>

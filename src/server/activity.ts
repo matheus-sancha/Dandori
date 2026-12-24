@@ -1,0 +1,70 @@
+import { z } from "zod";
+import type { ActivityEntry, ActivityPage, ActivitySummary } from "@/model";
+import { describeChange, listPeopleIn, type SavedChange } from "./activity-words";
+import { timeZone } from "./config";
+import { database } from "./database";
+import type { Person } from "./people";
+
+/** What each task's activity comes down to, by the task's id. There is nothing for someone who isn't a member of the project. */
+export async function summarizeActivity(person: Person, projectId: string): Promise<Record<string, ActivitySummary>> {
+  const { rows } = await database().query<ActivitySummary & { taskId: string }>(
+    `select tasks.id as "taskId", count(note)::integer as notes, coalesce(max(entries.id), 0)::text as "lastEntry",
+       to_char(coalesce(max(at), tasks.created_at) at time zone $3, 'YYYY-MM-DD') as "lastDay",
+       -- A note and a move to another status each decide whether the task is blocked, and the last one counts.
+       (array_agg(case when is_blocked then note end order by entries.id desc)
+         filter (where note is not null or (subtask_id is null and changes ? 'status')))[1] as "blockedBy"
+     from dandori.tasks
+     join dandori.memberships on memberships.project_id = tasks.project_id
+     left join dandori.activity_entries entries on entries.task_id = tasks.id
+     where tasks.project_id = $1 and memberships.person_id = $2 group by tasks.id`,
+    [projectId, person.id, timeZone()],
+  );
+  return Object.fromEntries(rows.map(({ taskId, ...activity }) => [taskId, activity]));
+}
+
+type ActivityFilter = {
+  projectId?: string;
+  taskId?: string;
+  /** Only what came before the entry with this id. */
+  before?: string;
+  /** The most entries to answer with. */
+  limit?: number;
+};
+
+const filterIds = z.object({ projectId: z.uuid().optional(), taskId: z.uuid().optional(), before: z.string().regex(/^\d{1,18}$/).optional() });
+
+/** What happened to the tasks of this person's projects, newest first. */
+export async function listActivity(person: Person, { limit = 50, ...filter }: ActivityFilter = {}): Promise<ActivityPage> {
+  const ids = filterIds.safeParse(filter);
+  if (!ids.success) return { entries: [], hasOlder: false };
+  const { projectId, taskId, before } = ids.data;
+  const { rows } = await database().query<SavedEntry>(
+    `select entries.id::text, to_char(at at time zone $6, 'YYYY-MM-DD') as day, to_char(at at time zone $6, 'HH24:MI') as time,
+       json_build_object('id', people.id, 'name', people.name) as author,
+       json_build_object('id', projects.id, 'name', projects.name) as project,
+       json_build_object('id', tasks.id, 'title', tasks.title) as task,
+       action, changes, subtasks.title as "subtaskTitle", note, is_blocked as "isBlocked"
+     from dandori.activity_entries entries
+     join dandori.memberships on memberships.project_id = entries.project_id and memberships.person_id = $1
+     join dandori.projects on projects.id = entries.project_id
+     join dandori.tasks on tasks.id = entries.task_id
+     join dandori.people on people.id = author_id
+     left join dandori.subtasks on subtasks.id = subtask_id
+     where ($2::uuid is null or entries.project_id = $2) and ($3::uuid is null or entries.task_id = $3)
+       and ($4::bigint is null or entries.id < $4)
+     order by entries.id desc limit $5`,
+    [person.id, projectId, taskId, before, limit + 1, timeZone()],
+  );
+  const { rows: people } = await database().query<ActivityEntry["author"]>("select id, name from dandori.people where id = any ($1)", [
+    rows.flatMap(({ changes }) => listPeopleIn(changes)),
+  ]);
+  const names = new Map(people.map(({ id, name }) => [id, name]));
+  const entries = rows.slice(0, limit).map(({ action, changes, subtaskTitle, note, isBlocked, ...entry }): ActivityEntry => {
+    if (note !== null) return { ...entry, kind: "note", text: note, isBlocked };
+    return { ...entry, kind: "change", text: describeChange({ action, changes, subtaskTitle }, names) };
+  });
+  return { entries, hasOlder: rows.length > limit };
+}
+
+type SavedEntry = Pick<ActivityEntry, "id" | "day" | "time" | "author" | "project" | "task"> &
+  SavedChange & { note: string | null; isBlocked: boolean };

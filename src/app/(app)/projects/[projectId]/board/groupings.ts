@@ -22,9 +22,17 @@ export type BoardColumn = {
 
 export const readGrouping = (value: unknown): Grouping => groupings.find((grouping) => grouping === value) ?? "status";
 
-/** Where the Board is, with what it is grouped by and the task that is open. */
-export function writeBoardAddress(path: string, { group, task }: { group: Grouping; task?: string }) {
-  const query = new URLSearchParams({ ...(group !== "status" && { group }), ...(task && { task }) });
+/** The two sides of an open task. */
+export type TaskTab = "details" | "activity";
+export const readTaskTab = (value: unknown): TaskTab => (value === "activity" ? value : "details");
+
+/** Where the Board is, with what it is grouped by, the task that is open and which side of it. */
+export function writeBoardAddress(path: string, { group = "status", task, tab }: { group?: Grouping; task?: string; tab?: TaskTab }) {
+  const query = new URLSearchParams({
+    ...(group !== "status" && { group }),
+    ...(task && { task }),
+    ...(task && tab === "activity" && { tab }),
+  });
   return query.size > 0 ? `${path}?${query}` : path;
 }
 

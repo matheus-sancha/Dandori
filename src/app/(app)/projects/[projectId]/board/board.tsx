@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
-import type { Bucket, Member, Outcome, Project, Tag, Task } from "@/model";
+import { listFlags, type Flag } from "@/flags";
+import type { Bucket, Member, Outcome, Project, Tag, Task, ActivitySummary } from "@/model";
 import { may, mayTake } from "@/rights";
 import { findDueDate } from "@/schedule";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
@@ -12,7 +13,17 @@ import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
-import { AddIcon, AttachIcon, CalendarIcon, ChevronRightIcon, MoreIcon, PersonAddIcon, SubtasksIcon } from "@/ui/icons";
+import { FlagLabel } from "@/ui/flag-label";
+import {
+  AddIcon,
+  AttachIcon,
+  CalendarIcon,
+  ChevronRightIcon,
+  CommentIcon,
+  MoreIcon,
+  PersonAddIcon,
+  SubtasksIcon,
+} from "@/ui/icons";
 import { PriorityIcon } from "@/ui/priority-icon";
 import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
@@ -22,12 +33,23 @@ import { attempt } from "../../attempt";
 import { findAssignable, findAssignees } from "../assignees";
 import { TaskDetails } from "../task-details";
 import { BucketDialog, NewBucket } from "./buckets";
-import { groupings, listColumns, readGrouping, writeBoardAddress, type BoardColumn, type Grouping } from "./groupings";
+import {
+  groupings,
+  listColumns,
+  readGrouping,
+  readTaskTab,
+  writeBoardAddress,
+  type BoardColumn,
+  type Grouping,
+  type TaskTab,
+} from "./groupings";
 import styles from "./board.module.css";
 
 type BoardProps = {
   project: Project;
   tasks: Task[];
+  /** By the task's id. */
+  activity: Record<string, ActivitySummary>;
   buckets: Bucket[];
   allTags: Tag[];
   members: Member[];
@@ -37,7 +59,7 @@ type BoardProps = {
 };
 
 /** A project's tasks as cards, with a column per status, bucket or member. Dragging a card to another column changes that. */
-export function Board({ project, tasks: savedTasks, buckets, allTags, members, viewer, today }: BoardProps) {
+export function Board({ project, tasks: savedTasks, activity, buckets, allTags, members, viewer, today }: BoardProps) {
   const [tasks, showMove] = useOptimistic(savedTasks, (tasks, { id, ...fields }: Pick<Task, "id"> & Partial<Task>) =>
     tasks.map((task) => (task.id === id ? { ...task, ...fields } : task)),
   );
@@ -55,6 +77,10 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
   const columns = listColumns(grouping, buckets, members, viewer);
   const canManage = may(viewer, "manage the project");
   const openBucket = buckets.find(({ id }) => id === openBucketId);
+
+  // A task that was added a moment ago may not have any yet.
+  const activityOf = (task: Task) => activity[task.id] ?? { notes: 0, blockedBy: null, lastDay: today, lastEntry: "0" };
+  const flagsOf = (task: Task) => listFlags(task, activityOf(task), project.quietDays, today);
 
   /** Shows a change to a task at once, and takes it back when it is refused. */
   const move = (task: Task, fields: Partial<Task>, save: (task: Task) => Promise<Outcome<Task>>) =>
@@ -120,6 +146,8 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
                 address={writeBoardAddress(pathname, { group: grouping, task: task.id })}
                 dueDate={findDueDate(task, project.startDate, today)}
                 assignees={findAssignees(task, members)}
+                notes={activityOf(task).notes}
+                flag={flagsOf(task)[0]}
                 canMove={canMove(task, grouping, viewer)}
                 onDrag={(isDragged) => setDragged(isDragged ? { task, from: column.key } : null)}
               />
@@ -149,6 +177,12 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
           task={openTask}
           projectName={project.name}
           dueDate={findDueDate(openTask, project.startDate, today)}
+          activity={activityOf(openTask)}
+          flags={flagsOf(openTask)}
+          today={today}
+          tab={readTaskTab(query.get("tab"))}
+          addressOf={(tab: TaskTab) => writeBoardAddress(pathname, { group: grouping, task: openTask.id, tab })}
+          onOpenTab={(address) => window.history.replaceState(null, "", address)}
           members={members}
           buckets={buckets}
           allTags={allTags}
@@ -233,12 +267,16 @@ type CardProps = {
   address: string;
   dueDate: string | null;
   assignees: Member[];
+  /** How many notes were posted on it. */
+  notes: number;
+  /** The most pressing one, if it has any. */
+  flag?: Flag;
   canMove: boolean;
   /** The card is being dragged, or no longer is. */
   onDrag: (isDragged: boolean) => void;
 };
 
-function Card({ task, address, dueDate, assignees, canMove, onDrag }: CardProps) {
+function Card({ task, address, dueDate, assignees, notes, flag, canMove, onDrag }: CardProps) {
   const dateName = task.actualFinish ? "Finished" : "Due";
   return (
     <Link
@@ -267,11 +305,17 @@ function Card({ task, address, dueDate, assignees, canMove, onDrag }: CardProps)
         <StatusIcon status={task.status} />
         <span>
           <span className={styles.title}>{task.title}</span>
+          {flag && (
+            <span className={styles.flag}>
+              <FlagLabel flag={flag} />
+            </span>
+          )}
           <span className={styles.facts}>
             <span>{task.duration === 1 ? "1 day" : `${task.duration} days`}</span>
             {task.status !== "Completed" && task.progress > 0 && <span>{task.progress}%</span>}
             <SubtaskCount task={task} />
             <FileCount count={task.attachments.length} />
+            <NoteCount count={notes} />
           </span>
           <OpenSubtasks task={task} />
         </span>
@@ -336,6 +380,18 @@ function FileCount({ count }: { count: number }) {
     count > 0 && (
       <span className={styles.fact} role="img" aria-label={label} title={label}>
         <AttachIcon />
+        {count}
+      </span>
+    )
+  );
+}
+
+function NoteCount({ count }: { count: number }) {
+  const label = count === 1 ? "1 note posted" : `${count} notes posted`;
+  return (
+    count > 0 && (
+      <span className={styles.fact} role="img" aria-label={label} title={label}>
+        <CommentIcon />
         {count}
       </span>
     )

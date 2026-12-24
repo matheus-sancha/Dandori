@@ -1,0 +1,71 @@
+import type { Attachment, Bucket, Tag } from "@/model";
+import { formatDay } from "@/ui/day";
+
+/** A change as `commands.ts` wrote it down. */
+export type SavedChange = {
+  action: string;
+  /** What each field was and became. */
+  changes: Record<string, { from: unknown; to: unknown }>;
+  /** What the subtask is called now, when the change is to one. */
+  subtaskTitle: string | null;
+};
+
+/** Says what changed, in words that follow the author's name: `changed the status from Paused to On Going`. */
+export function describeChange({ action, changes, subtaskTitle }: SavedChange, names: Map<string, string>): string {
+  if (action === "added the subtask") return `${action} "${changes.title?.to}"`;
+  if (action === "added the task" || action === "took the task") return action;
+  const phrases = Object.entries(changes).flatMap(([field, { from, to }]) => {
+    // Work that is completed is at 100%, and work that no longer is goes back to what it was. Both go without saying.
+    if (field === "progress" && [changes.status?.from, changes.status?.to].includes("Completed")) return [];
+    return wordings[field]?.(from, to, names) ?? [];
+  });
+  const text = phrases.length > 0 ? listInWords(phrases) : action;
+  return subtaskTitle === null ? text : `${text} on the subtask "${subtaskTitle}"`;
+}
+
+/** The ids of the people that a change names. */
+export const listPeopleIn = ({ assignees }: SavedChange["changes"]): string[] =>
+  assignees ? [...listOf<string>(assignees.from), ...listOf<string>(assignees.to)] : [];
+
+type Wording = (from: unknown, to: unknown, names: Map<string, string>) => string[];
+
+const fromTo =
+  (what: string, write: (value: unknown) => string = String): Wording =>
+  (from, to) => [`changed the ${what} from ${write(from)} to ${write(to)}`];
+
+/** How each field's change reads. The days that work started and finished follow from the status, so they aren't here. */
+const wordings: Record<string, Wording> = {
+  title: fromTo("title", (title) => `"${title}"`),
+  notes: () => ["changed the notes"],
+  duration: fromTo("duration", (days) => (days === 1 ? "1 day" : `${days} days`)),
+  status: fromTo("status"),
+  progress: fromTo("progress", (progress) => `${progress}%`),
+  priority: fromTo("priority"),
+  dueDate: (_, to) => [to ? `set the due date to ${formatDay(to as string)}` : "removed the due date"],
+  bucket: (from, to) => [to ? `moved it to the bucket "${(to as Bucket).name}"` : `took it out of the bucket "${(from as Bucket).name}"`],
+  assignees: (from, to, names) => {
+    const { added, removed } = compare(listOf<string>(from), listOf<string>(to), (id) => id);
+    const nameAll = (ids: string[]) => listInWords(ids.map((id) => names.get(id) ?? "someone"));
+    return [...(added.length > 0 ? [`assigned ${nameAll(added)}`] : []), ...(removed.length > 0 ? [`unassigned ${nameAll(removed)}`] : [])];
+  },
+  tags: (from, to) => describeList("tag", listOf<Tag>(from), listOf<Tag>(to)),
+  attachments: (from, to) => describeList("file link", listOf<Attachment>(from), listOf<Attachment>(to)),
+};
+
+function describeList(what: string, from: { id: string; name: string }[], to: { id: string; name: string }[]): string[] {
+  const { added, removed } = compare(from, to, ({ id }) => id);
+  const write = (verb: string, items: { name: string }[]) =>
+    items.length > 0 ? [`${verb} the ${what}${items.length > 1 ? "s" : ""} ${listInWords(items.map(({ name }) => `"${name}"`))}`] : [];
+  return [...write("added", added), ...write("removed", removed)];
+}
+
+function compare<T>(from: T[], to: T[], identify: (item: T) => string) {
+  const before = new Set(from.map(identify));
+  const after = new Set(to.map(identify));
+  return { added: to.filter((item) => !before.has(identify(item))), removed: from.filter((item) => !after.has(identify(item))) };
+}
+
+/** A list is empty when the change is to something new. */
+const listOf = <T>(value: unknown) => (value ?? []) as T[];
+
+const listInWords = (words: string[]) => new Intl.ListFormat("en").format(words);

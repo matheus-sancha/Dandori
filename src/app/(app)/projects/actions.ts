@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Outcome, Role, Task, TaskStatus } from "@/model";
+import { listActivity } from "@/server/activity";
 import * as commands from "@/server/commands";
 import { requirePerson } from "@/server/people";
 import type { ProjectFormState } from "./project-form";
@@ -17,7 +18,7 @@ export async function createProject(_: ProjectFormState, form: FormData): Promis
 }
 
 export async function updateProject(projectId: string, _: ProjectFormState, form: FormData): Promise<ProjectFormState> {
-  const fields = readProjectForm(form);
+  const fields = { ...readProjectForm(form), quietDays: Number(form.get("quietDays")) };
   const person = await requirePerson(`/projects/${projectId}/settings`);
   const outcome = await commands.updateProject(person, { projectId, ...fields });
   if (!outcome.ok) return { ...fields, reason: outcome.reason };
@@ -66,6 +67,15 @@ export async function updateTask(
 
 export async function setTaskStatus({ projectId, id }: TaskAddress, status: TaskStatus) {
   return show(await commands.setTaskStatus(await requireBoardUser(projectId), { taskId: id, status }));
+}
+
+export async function postNote({ projectId, id }: TaskAddress, fields: Omit<Parameters<typeof commands.postNote>[1], "taskId">) {
+  return show(await commands.postNote(await requireBoardUser(projectId), { taskId: id, ...fields }));
+}
+
+/** Reads a task's activity, newest first, or what came before one of its entries. */
+export async function readActivity({ projectId, id }: TaskAddress, before?: string) {
+  return listActivity(await requireBoardUser(projectId), { projectId, taskId: id, before });
 }
 
 export async function claimTask({ projectId, id }: TaskAddress) {

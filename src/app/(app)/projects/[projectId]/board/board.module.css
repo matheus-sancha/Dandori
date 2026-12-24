@@ -147,8 +147,16 @@
   color: var(--text-soft);
 }
 
+.flag {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .facts {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 4px;
   color: var(--text-soft);
