@@ -156,10 +156,29 @@
   line-height: 16px;
 }
 
-.files {
+.fact {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+.subtasks {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.subtasks > span {
+  display: flex;
+  gap: 6px;
+}
+
+.subtasks svg {
+  width: 16px;
+  height: 16px;
 }
 
 .footer {

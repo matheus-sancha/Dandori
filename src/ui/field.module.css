@@ -1,6 +1,8 @@
 .field {
   position: relative;
   display: grid;
+  /* A date field is wider than a narrow column on its own. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   min-width: 0;
 }

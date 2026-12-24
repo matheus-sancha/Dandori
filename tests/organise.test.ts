@@ -6,7 +6,7 @@ import { launchChrome } from "./support/chrome.ts";
 import { createDatabase } from "./support/database.ts";
 import { expectAccentToBeReplaceable, findSidewaysScrolling, phone, signIn } from "./support/screens.ts";
 
-/* Buckets, tags and file links, and the Board grouped by each field. */
+/* Buckets, tags, priorities and file links, and the Board grouped by each field. */
 
 let database: Awaited<ReturnType<typeof createDatabase>>;
 let app: Awaited<ReturnType<typeof startApp>>;
@@ -76,6 +76,23 @@ async function addBuckets(...names: string[]) {
   }
   await ada.keyboard.press("Escape");
 }
+
+/** Opens the list of tags and types one, which also creates it. */
+async function addTags(...names: string[]) {
+  await details(ada).getByRole("button", { name: "Add tag" }).click();
+  for (const name of names) {
+    await tagSearch(ada).fill(name);
+    await ada.keyboard.press("Enter");
+    await tagOnTask(name).waitFor();
+    await expect.poll(() => tagSearch(ada).inputValue()).toBe("");
+  }
+  await ada.keyboard.press("Escape");
+}
+
+const tagSearch = (page: Page) => page.getByLabel("Find or create a tag");
+const tagOnTask = (name: string) => details(ada).getByRole("button", { name: `Remove the tag ${name}`, exact: true });
+const tagInList = (name: string) => details(ada).getByRole("group", { name: "All tags" }).getByRole("button", { name, exact: true });
+const colorOf = (tag: Locator) => tag.evaluate((element) => getComputedStyle(element).backgroundColor);
 
 test("the Lead adds buckets on the Board, renames, moves and removes them", async () => {
   await addBuckets("Food", "Stage");
@@ -176,27 +193,186 @@ test("tags are typed in the details, shown on the card, and offered in other tas
   await addTask("Not Started", "Plan the menu");
   await addTask("Not Started", "Book the hall");
   await cardIn(ada, "Not Started", "Plan the menu").click();
-  const newTag = details(ada).getByLabel("New tag");
-  await newTag.fill("Catering");
-  await ada.keyboard.press("Enter");
-  await details(ada).getByRole("button", { name: "Remove the tag Catering" }).waitFor();
-  await expect.poll(() => newTag.inputValue()).toBe("");
-  await newTag.fill("Outdoors");
-  await ada.keyboard.press("Enter");
-  await details(ada).getByRole("button", { name: "Remove the tag Outdoors" }).waitFor();
-  const colorOf = (tag: Locator) => tag.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await addTags("Catering", "Outdoors");
   const catering = await colorOf(details(ada).getByRole("listitem").filter({ hasText: "Catering" }));
   expect(await colorOf(details(ada).getByRole("listitem").filter({ hasText: "Outdoors" }))).not.toBe(catering);
-  await details(ada).getByRole("button", { name: "Remove the tag Outdoors" }).click();
-  await details(ada).getByRole("button", { name: "Remove the tag Outdoors" }).waitFor({ state: "detached" });
+  await tagOnTask("Outdoors").click();
+  await tagOnTask("Outdoors").waitFor({ state: "detached" });
   await details(ada).getByRole("button", { name: "Close" }).click();
   const card = cardIn(ada, "Not Started", "Catering Plan the menu 1 day");
   await card.waitFor();
   expect(await colorOf(card.getByText("Catering", { exact: true }))).toBe(catering);
 
   await cardIn(ada, "Not Started", "Book the hall").click();
-  const offered = await details(ada).locator("datalist option").evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
-  expect(offered).toEqual(expect.arrayContaining(["Catering", "Outdoors"]));
+  await details(ada).getByRole("button", { name: "Add tag" }).click();
+  expect(await colorOf(tagInList("Catering"))).toBe(catering);
+  await tagInList("Outdoors").waitFor();
+  await tagSearch(ada).fill("cater");
+  await tagInList("Outdoors").waitFor({ state: "detached" });
+  await saved(ada, () => tagInList("Catering").click());
+  expect(await tagInList("Catering").getAttribute("aria-pressed")).toBe("true");
+  await saved(ada, () => tagInList("Catering").click());
+  await tagOnTask("Catering").waitFor({ state: "detached" });
+});
+
+test("a tag gets another name and colour with only the keyboard, on every card that has it", async () => {
+  for (const title of ["Plan the menu", "Book the hall"]) {
+    await addTask("Not Started", title);
+    await cardIn(ada, "Not Started", title).click();
+    await addTags("Venue hunt");
+    if (title === "Plan the menu") await details(ada).getByRole("button", { name: "Close" }).click();
+  }
+  await ada.keyboard.press("Enter");
+  await tagSearch(ada).fill("venue hunt");
+  await ada.keyboard.press("Tab");
+  await ada.keyboard.press("Tab");
+  await ada.keyboard.press("Enter");
+  const name = details(ada).getByLabel("Name of the tag");
+  expect(await name.inputValue()).toBe("Venue hunt");
+  await name.fill(" ");
+  await ada.keyboard.press("Enter");
+  await details(ada).getByText("Give the tag a name.").waitFor();
+  await name.fill("Location");
+  await ada.keyboard.press("Tab");
+  await details(ada).getByRole("radio", { name: "dark green" }).focus();
+  await ada.keyboard.press("Space");
+  await ada.keyboard.press("Enter");
+  await tagInList("Location").waitFor();
+
+  // Escape closes the list first, and the task after that.
+  await ada.keyboard.press("Escape");
+  await tagSearch(ada).waitFor({ state: "detached" });
+  await tagOnTask("Location").waitFor();
+  await ada.keyboard.press("Escape");
+  await details(ada).waitFor({ state: "detached" });
+  for (const title of ["Plan the menu", "Book the hall"]) {
+    const tag = cardIn(ada, "Not Started", title).getByText("Location", { exact: true });
+    expect(await colorOf(tag)).toBe("rgb(11, 106, 11)");
+  }
+});
+
+test("Escape closes only the list of tags, wherever the keyboard is", async () => {
+  await addTask("Not Started", "Plan the menu");
+  await cardIn(ada, "Not Started", "Plan the menu").click();
+  const addTag = details(ada).getByRole("button", { name: "Add tag" });
+  const isFocused = (element: Locator) => element.evaluate((element) => element === document.activeElement);
+
+  // Creating with the button leaves the keyboard in the search, for the next one.
+  await addTag.click();
+  await tagSearch(ada).fill("Puppets");
+  await ada.keyboard.press("Tab");
+  await ada.keyboard.press("Enter");
+  await tagOnTask("Puppets").waitFor();
+  expect(await isFocused(tagSearch(ada))).toBe(true);
+  // Typing one that the task has doesn't take it off.
+  await expect.poll(() => tagSearch(ada).inputValue()).toBe("");
+  await tagSearch(ada).fill("puppets");
+  await ada.keyboard.press("Enter");
+  expect(await tagInList("Puppets").getAttribute("aria-pressed")).toBe("true");
+
+  // In a tag's form it goes back to the list, also after a click on plain text.
+  await details(ada).getByRole("button", { name: "Change the tag Puppets" }).click();
+  await details(ada).getByText("This changes the tag in every project.").click();
+  await ada.keyboard.press("Escape");
+  await tagSearch(ada).waitFor();
+  await ada.keyboard.press("Escape");
+  await tagSearch(ada).waitFor({ state: "detached" });
+  expect(await isFocused(addTag)).toBe(true);
+  await details(ada).waitFor();
+
+  // Going on to the next field closes it too.
+  await addTag.click();
+  await tagSearch(ada).waitFor();
+  await details(ada).getByLabel("Priority").focus();
+  await tagSearch(ada).waitFor({ state: "detached" });
+});
+
+test("a click beside the list of tags closes it and leaves the task open", async () => {
+  await addTask("Not Started", "Plan the menu");
+  await cardIn(ada, "Not Started", "Plan the menu").click();
+  await details(ada).getByRole("button", { name: "Add tag" }).click();
+  await tagSearch(ada).waitFor();
+  await details(ada).locator("header").click();
+  await tagSearch(ada).waitFor({ state: "detached" });
+  await details(ada).waitFor();
+});
+
+test.each(["light", "dark"] as const)("every tag colour can be read in %s", async (colorScheme) => {
+  await ada.emulateMedia({ colorScheme });
+  await addTask("Not Started", "Plan the menu");
+  await cardIn(ada, "Not Started", "Plan the menu").click();
+  await addTags("Venue");
+  await details(ada).getByRole("button", { name: "Add tag" }).click();
+  await details(ada).getByRole("button", { name: "Change the tag Venue" }).click();
+  const colors = await details(ada).locator("fieldset label").evaluateAll((swatches) =>
+    swatches.map((swatch) => {
+      const { color, backgroundColor } = getComputedStyle(swatch);
+      return [swatch.getAttribute("title")!, color, backgroundColor] as const;
+    }),
+  );
+  expect(new Set(colors.map(([, , background]) => background)).size).toBe(25);
+  for (const [name, text, background] of colors) expect(contrast(text, background), name).toBeGreaterThanOrEqual(4.5);
+});
+
+/** WCAG's contrast between two colours written as rgb(1, 2, 3). */
+function contrast(...colors: [string, string]) {
+  const [dark, light] = colors
+    .map((color) => {
+      const [red, green, blue] = color.match(/\d+/g)!.map((part) => {
+        const value = Number(part) / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+    })
+    .sort((a, b) => a - b);
+  return (light! + 0.05) / (dark! + 0.05);
+}
+
+test("a priority is chosen in the details, shows on the card when it presses, and groups the Board", async () => {
+  await addTask("Not Started", "Plan the menu");
+  await cardIn(ada, "Not Started", "Plan the menu").click();
+  expect(await details(ada).getByLabel("Priority").inputValue()).toBe("Medium");
+  await saved(ada, () => details(ada).getByLabel("Priority").selectOption("Urgent"));
+  await details(ada).getByRole("button", { name: "Close" }).click();
+  await cardIn(ada, "Not Started", "Plan the menu").getByRole("img", { name: "Urgent" }).waitFor();
+
+  await groupBy(ada, "Priority");
+  expect(await columnNames(ada)).toEqual(["Urgent", "Important", "Medium", "Low"]);
+  await addTask("Important", "Book the hall");
+  await cardIn(ada, "Important", "Book the hall").getByRole("img", { name: "Important" }).waitFor();
+  await saved(ada, () => cardIn(ada, "Urgent", "Plan the menu").dragTo(column(ada, "Low")));
+  await ada.reload();
+  await cardIn(ada, "Low", "Plan the menu").waitFor();
+  expect(await cardIn(ada, "Low", "Plan the menu").getByRole("img", { name: "Low" }).count()).toBe(0);
+});
+
+test("the circle beside the title completes the task, unless a subtask is open", async () => {
+  await addTask("Not Started", "Plan the menu");
+  await cardIn(ada, "Not Started", "Plan the menu").click();
+  await details(ada).getByLabel("New subtask").fill("Ask the cook");
+  await ada.keyboard.press("Enter");
+  await details(ada).getByRole("button", { name: "Complete Ask the cook" }).waitFor();
+  await details(ada).getByRole("button", { name: "Complete this task" }).click();
+  await details(ada).getByText('Complete or cancel what is still open first: "Ask the cook".').waitFor();
+  await saved(ada, () => details(ada).getByRole("button", { name: "Complete Ask the cook" }).click());
+  await saved(ada, () => details(ada).getByRole("button", { name: "Complete this task" }).click());
+  await expect.poll(() => details(ada).getByRole("combobox", { name: "Status", exact: true }).inputValue()).toBe("Completed");
+  expect(await details(ada).getByRole("button", { name: "Complete this task" }).count()).toBe(0);
+
+  await saved(ada, () => details(ada).getByRole("combobox", { name: "Status", exact: true }).selectOption("On Going"));
+  await details(ada).getByRole("button", { name: "Complete this task" }).waitFor();
+  await saved(ada, () => details(ada).getByRole("combobox", { name: "Status", exact: true }).selectOption("Cancelled"));
+  await details(ada).getByRole("button", { name: "Complete this task" }).waitFor({ state: "detached" });
+});
+
+test("on a phone the task fills the screen, and the list of tags fits in it", async () => {
+  await addTask("Not Started", "Plan the menu");
+  await ada.setViewportSize(phone);
+  await cardIn(ada, "Not Started", "Plan the menu").click();
+  await addTags("Catering", "Outdoors");
+  await details(ada).getByRole("button", { name: "Add tag" }).click();
+  expect(await details(ada).boundingBox()).toMatchObject({ x: 0, ...phone });
+  expect(await details(ada).evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBe(0);
 });
 
 test("a file is linked by name and address, and the card counts them", async () => {
@@ -224,9 +400,7 @@ test("whoever may not change a task reads its bucket, tags and files, and can't 
   await addBuckets("Food");
   await addTask("Food", "Plan the menu");
   await cardIn(ada, "Food", "Plan the menu").click();
-  await details(ada).getByLabel("New tag").fill("Catering");
-  await ada.keyboard.press("Enter");
-  await details(ada).getByRole("button", { name: "Remove the tag Catering" }).waitFor();
+  await addTags("Catering");
   await details(ada).getByRole("button", { name: "Link a file" }).click();
   await details(ada).getByLabel("Name of the file").fill("Menu");
   await details(ada).getByLabel("Its address").fill("https://files.example.com/menu");
@@ -238,9 +412,10 @@ test("whoever may not change a task reads its bucket, tags and files, and can't 
   await cardIn(grace, "Food", "Plan the menu").click();
   await details(grace).getByText("Food", { exact: true }).waitFor();
   await details(grace).getByText("Catering").waitFor();
+  await details(grace).getByText("Medium").waitFor();
   await details(grace).getByRole("link", { name: "Menu" }).waitFor();
-  expect(await details(grace).getByRole("button").allTextContents()).toEqual(["", "Take this task"]);
-  expect(await details(grace).getByRole("textbox").count()).toBe(0);
+  expect(await details(grace).getByRole("button").allTextContents()).toEqual(["", "Take this task", "Add subtask"]);
+  expect(await details(grace).getByRole("textbox").count()).toBe(1);
 });
 
 test.each(["light", "dark"] as const)("with buckets, a phone only scrolls the Board sideways, and the %s accent can be replaced", async (colorScheme) => {

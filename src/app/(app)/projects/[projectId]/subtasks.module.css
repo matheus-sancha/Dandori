@@ -1,0 +1,107 @@
+.list {
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+}
+
+.subtask {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 4px;
+  padding: 4px 8px 4px 4px;
+}
+
+.subtask + .subtask {
+  border-top: 1px solid var(--line);
+}
+
+.subtask > [role="alert"] {
+  grid-column: 2;
+}
+
+.subtask summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--corner);
+  list-style: none;
+  cursor: pointer;
+}
+
+.subtask summary::-webkit-details-marker {
+  display: none;
+}
+
+.subtask summary:hover {
+  background: var(--surface-hover);
+}
+
+.subtask summary > svg {
+  color: var(--text-soft);
+}
+
+.subtask details[open] > summary > svg {
+  rotate: 90deg;
+}
+
+.summary {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-height: 32px;
+  padding: 6px 4px;
+}
+
+.summary > :first-child {
+  flex: 1;
+}
+
+.title {
+  display: block;
+}
+
+.subtask:is([data-status="Completed"], [data-status="Cancelled"]) .title {
+  color: var(--text-soft);
+}
+
+.facts,
+.date {
+  display: flex;
+  align-items: center;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.facts {
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-top: 2px;
+}
+
+.date {
+  gap: 4px;
+}
+
+.date svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fields {
+  display: grid;
+  gap: 12px;
+  padding: 8px 4px 12px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 700px) {
+  .summary {
+    min-height: 40px;
+  }
+}

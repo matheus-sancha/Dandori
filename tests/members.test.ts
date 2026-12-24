@@ -123,8 +123,11 @@ test("a Member takes a free task, and only then can change it", async () => {
   expect(await card(grace, "Book the hall").getAttribute("draggable")).toBe("false");
   await card(grace, "Book the hall").click();
   await details(grace).getByText("Not Started").waitFor();
-  expect(await details(grace).getByRole("textbox").count()).toBe(0);
-  expect(await details(grace).getByRole("combobox").count()).toBe(0);
+  // Any member can add a subtask.
+  expect(await details(grace).getByRole("textbox").count()).toBe(1);
+  await details(grace).getByRole("textbox", { name: "New subtask" }).waitFor();
+  expect(await details(grace).getByRole("combobox").count()).toBe(1);
+  await details(grace).getByRole("combobox", { name: "Assign the new subtask to" }).waitFor();
 
   await details(grace).getByRole("button", { name: "Take this task" }).click();
   await details(grace).getByRole("combobox", { name: "Status", exact: true }).selectOption("On Going");

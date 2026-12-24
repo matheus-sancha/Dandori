@@ -49,6 +49,10 @@ export async function removeBucket(projectId: string, bucketId: string) {
   return show(await commands.removeBucket(await requireBoardUser(projectId), { projectId, bucketId }));
 }
 
+export async function updateTag(projectId: string, tagId: string, fields: Pick<Parameters<typeof commands.updateTag>[1], "name" | "color">) {
+  return show(await commands.updateTag(await requireBoardUser(projectId), { projectId, tagId, ...fields }));
+}
+
 export async function createTask(projectId: string, fields: Omit<Parameters<typeof commands.createTask>[1], "projectId">) {
   return show(await commands.createTask(await requireBoardUser(projectId), { projectId, ...fields }));
 }
@@ -66,6 +70,18 @@ export async function setTaskStatus({ projectId, id }: TaskAddress, status: Task
 
 export async function claimTask({ projectId, id }: TaskAddress) {
   return show(await commands.claimTask(await requireBoardUser(projectId), { taskId: id }));
+}
+
+export async function addSubtask({ projectId, id }: TaskAddress, fields: Omit<Parameters<typeof commands.addSubtask>[1], "taskId">) {
+  return show(await commands.addSubtask(await requireBoardUser(projectId), { taskId: id, ...fields }));
+}
+
+export async function updateSubtask(
+  { projectId }: Pick<Task, "projectId">,
+  subtaskId: string,
+  fields: Omit<Parameters<typeof commands.updateSubtask>[1], "subtaskId">,
+) {
+  return show(await commands.updateSubtask(await requireBoardUser(projectId), { subtaskId, ...fields }));
 }
 
 type TaskAddress = Pick<Task, "projectId" | "id">;

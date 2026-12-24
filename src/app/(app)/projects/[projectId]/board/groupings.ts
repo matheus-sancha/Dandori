@@ -1,10 +1,9 @@
-import type { Bucket, Member, Outcome, Task } from "@/model";
-import { taskStatuses } from "@/model";
+import { priorities, taskStatuses, type Bucket, type Member, type Outcome, type Priority, type Task } from "@/model";
 import { claimTask, setTaskStatus, updateTask } from "../../actions";
 import { findAssignable } from "../assignees";
 
 /** What the Board can have a column for. */
-export const groupings = ["status", "bucket", "member"] as const;
+export const groupings = ["status", "bucket", "priority", "member"] as const;
 export type Grouping = (typeof groupings)[number];
 
 export type BoardColumn = {
@@ -16,7 +15,7 @@ export type BoardColumn = {
   /** Saves such a move. */
   take: (task: Task) => Promise<Outcome<Task>>;
   /** What a task that is added here starts with, or null where none can be added. */
-  start: { bucket?: string; assignee?: string } | null;
+  start: { bucket?: string; priority?: Priority; assignee?: string } | null;
   /** The bucket it stands for, which the Lead can change. */
   bucket?: Bucket;
 };
@@ -31,6 +30,7 @@ export function writeBoardAddress(path: string, { group, task }: { group: Groupi
 
 export function listColumns(grouping: Grouping, buckets: Bucket[], members: Member[], viewer: Member): BoardColumn[] {
   if (grouping === "bucket") return [null, ...buckets].map(describeBucket);
+  if (grouping === "priority") return priorities.map(describePriority);
   if (grouping === "member") return [null, ...findAssignable(members)].map((member) => describeMember(member, viewer));
   return taskStatuses.map((status) => ({
     key: status,
@@ -50,6 +50,15 @@ const describeBucket = (bucket: Bucket | null): BoardColumn => ({
   take: (task) => updateTask(task, { bucket: bucket?.id ?? null }),
   start: { bucket: bucket?.id },
   bucket: bucket ?? undefined,
+});
+
+const describePriority = (priority: Priority): BoardColumn => ({
+  key: priority,
+  name: priority,
+  holds: (task) => task.priority === priority,
+  shows: { priority },
+  take: (task) => updateTask(task, { priority }),
+  start: { priority },
 });
 
 /** A task of several members is in the column of each. */
