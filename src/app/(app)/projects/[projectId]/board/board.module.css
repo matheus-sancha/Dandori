@@ -2,12 +2,36 @@
   padding: 12px 24px 0;
 }
 
+.grouping {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 28px 0;
+  color: var(--text-soft);
+}
+
+.grouping select {
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--corner);
+  background: var(--page);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.grouping select:hover,
+.menu:hover {
+  background: var(--surface-hover);
+}
+
 .board {
   display: flex;
   flex: 1;
   gap: 8px;
   min-height: 0;
-  padding: 12px 16px 32px;
+  padding: 8px 16px 32px;
   overflow: auto;
 }
 
@@ -39,6 +63,39 @@
   color: var(--text-soft);
 }
 
+.menu {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.bucketMenu {
+  display: grid;
+  gap: 16px;
+}
+
+.bucketMenu form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.bucketTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .card,
 .addTask,
 .newTask {
@@ -56,6 +113,25 @@
 .card:hover,
 .addTask:hover {
   box-shadow: var(--shadow-high);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 12px;
+}
+
+.tags span {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--tag);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.tags + .body {
+  padding-top: 8px;
 }
 
 .body {
@@ -79,6 +155,12 @@
   color: var(--text-soft);
   font-size: 12px;
   line-height: 16px;
+}
+
+.files {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .footer {
@@ -157,6 +239,21 @@
 @media (max-width: 700px) {
   .refusal {
     padding: 12px 16px 0;
+  }
+
+  .grouping {
+    padding: 8px 12px 0;
+  }
+
+  .grouping select {
+    min-height: 40px;
+    /* Anything smaller makes an iPhone zoom in on the field. */
+    font-size: 16px;
+  }
+
+  .menu {
+    width: 40px;
+    height: 40px;
   }
 
   .board {

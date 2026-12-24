@@ -97,7 +97,7 @@ test("a refused change to the members says why", async () => {
   await row(otherTab, "Grace Hopper").getByText("Lead", { exact: true }).waitFor();
 
   await ada.getByRole("combobox", { name: "Role of Grace Hopper", exact: true }).selectOption("Sponsor");
-  await ada.getByText("Only the project's Lead can change its settings and members.").waitFor();
+  await ada.getByText("Only the project's Lead can change its settings, members and buckets.").waitFor();
 });
 
 test("a card shows who its task is assigned to, and the details change that", async () => {

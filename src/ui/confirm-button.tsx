@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { Button } from "./button";
-import styles from "./confirm-button.module.css";
+import styles from "./dialog.module.css";
 
 type ConfirmButtonProps = {
   /** What it does, in a word or two. It is asked again before it happens. */
@@ -26,7 +26,7 @@ export function ConfirmButton({ action, fullAction, consequence, disabled, onCon
       <dialog ref={dialog} className={styles.dialog} aria-label={fullAction}>
         <h2>{fullAction}?</h2>
         <p>{consequence}</p>
-        <form method="dialog">
+        <form method="dialog" className={styles.actions}>
           <Button>Cancel</Button>
           <Button primary onClick={onConfirm}>
             {action}

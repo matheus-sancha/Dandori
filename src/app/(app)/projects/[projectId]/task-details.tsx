@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
-import { taskStatuses, type Member, type Outcome, type Task, type TaskStatus } from "@/model";
+import { taskStatuses, type Bucket, type Member, type Outcome, type Tag, type Task, type TaskStatus } from "@/model";
 import { may } from "@/rights";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
@@ -11,16 +11,21 @@ import { StatusIcon } from "@/ui/status-icon";
 import { claimTask, updateTask } from "../actions";
 import { attempt } from "../attempt";
 import { Assignees } from "./assignees";
+import { Attachments } from "./attachments";
+import { Tags } from "./tags";
 import styles from "./task-details.module.css";
 
 type TaskDetailsProps = {
   task: Task;
   members: Member[];
+  buckets: Bucket[];
+  allTags: Tag[];
   /** Who is looking at it, which decides what they can change. */
   viewer: Member;
   /** Why the last move was refused. */
   moveRefusal: string | null;
   onMove: (status: TaskStatus) => void;
+  onChangeBucket: (bucket: Bucket | null) => void;
   onClose: () => void;
   /** An edit that was still being saved when the details closed was refused. */
   onLateRefusal: (reason: string) => void;
@@ -30,7 +35,18 @@ type TaskDetailsProps = {
  * Everything about one task, on a panel over the view it was opened from. Each field saves when you leave it. Whoever
  * may not change the task reads it instead.
  */
-export function TaskDetails({ task, members, viewer, moveRefusal, onMove, onClose, onLateRefusal }: TaskDetailsProps) {
+export function TaskDetails({
+  task,
+  members,
+  buckets,
+  allTags,
+  viewer,
+  moveRefusal,
+  onMove,
+  onChangeBucket,
+  onClose,
+  onLateRefusal,
+}: TaskDetailsProps) {
   const panel = useRef<HTMLDialogElement>(null);
   useEffect(() => panel.current!.showModal(), []);
 
@@ -89,6 +105,21 @@ export function TaskDetails({ task, members, viewer, moveRefusal, onMove, onClos
                 />
               )}
             </div>
+            {buckets.length > 0 && (
+              <Field label="Bucket">
+                <select
+                  value={task.bucket?.id ?? ""}
+                  onChange={(event) => onChangeBucket(buckets.find(({ id }) => id === event.target.value) ?? null)}
+                >
+                  <option value="">No bucket</option>
+                  {buckets.map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
           </>
         ) : (
           <h2>{task.title}</h2>
@@ -101,12 +132,26 @@ export function TaskDetails({ task, members, viewer, moveRefusal, onMove, onClos
           unassign={(member) => save({ unassign: [member] })}
           take={() => settle(claimTask(task))}
         />
+        <Tags
+          task={task}
+          allTags={allTags}
+          canChange={canChange}
+          add={(name) => save({ tag: [name] })}
+          remove={(name) => save({ untag: [name] })}
+        />
         {canChange ? (
           <EditableField label="Notes" kind="text" value={task.notes} save={(notes) => save({ notes })} />
         ) : (
           task.notes && <p className={styles.notes}>{task.notes}</p>
         )}
+        <Attachments
+          task={task}
+          canChange={canChange}
+          attach={(file) => save({ attach: [file] })}
+          detach={(attachment) => save({ detach: [attachment] })}
+        />
         <dl className={styles.facts}>
+          {!canChange && task.bucket && <Fact name="Bucket">{task.bucket.name}</Fact>}
           {!canChange && <Fact name="Duration">{task.duration === 1 ? "1 day" : `${task.duration} days`}</Fact>}
           {(isCompleted || !canChange) && <Fact name="Progress">{task.progress}%</Fact>}
           {task.actualStart && <Fact name="Started">{formatDay(task.actualStart)}</Fact>}

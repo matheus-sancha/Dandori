@@ -37,7 +37,19 @@ export async function removeMember(projectId: string, memberId: string) {
   return show(await commands.removeMember(await requireMembersUser(projectId), { projectId, memberId }));
 }
 
-export async function createTask(projectId: string, fields: Pick<Task, "title" | "assignees">) {
+export async function addBucket(projectId: string, name: string) {
+  return show(await commands.addBucket(await requireBoardUser(projectId), { projectId, name }));
+}
+
+export async function updateBucket(projectId: string, bucketId: string, fields: { name?: string; position?: number }) {
+  return show(await commands.updateBucket(await requireBoardUser(projectId), { projectId, bucketId, ...fields }));
+}
+
+export async function removeBucket(projectId: string, bucketId: string) {
+  return show(await commands.removeBucket(await requireBoardUser(projectId), { projectId, bucketId }));
+}
+
+export async function createTask(projectId: string, fields: Omit<Parameters<typeof commands.createTask>[1], "projectId">) {
   return show(await commands.createTask(await requireBoardUser(projectId), { projectId, ...fields }));
 }
 

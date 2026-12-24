@@ -2,7 +2,7 @@ import type { Member, Task } from "@/model";
 
 /** What a member's role can allow. The spec's table under "Members and rights" says who may do what. */
 export type Action =
-  /** Its settings and its members. */
+  /** Its settings, its members and its buckets. */
   | "manage the project"
   | "add tasks"
   | "take a task"

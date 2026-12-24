@@ -22,7 +22,7 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 | `src/model.ts` | The shape of projects and tasks, for the server and the screens |
 | `src/rights.ts` | What each role may do, for the commands that refuse it and the screens that don't offer it |
 | `src/schedule.ts` | Works out the dates of tasks from what is known about them, with no database |
-| `src/server/` | Code that runs only on the server. `people.ts` says who is asking, `commands.ts` makes every change to a project, and `projects.ts` reads them |
+| `src/server/` | Code that runs only on the server. `people.ts` says who is asking, `commands.ts` makes every change to a project, `projects.ts` reads them, and `tags.ts` reads the tags that all projects share |
 | `src/mcp/tools.ts` | The tools agents can call |
 | `db/migrations/` | Database changes. Read its `README.md` before adding one |
 
@@ -34,5 +34,5 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 - Change a project or a task only through a command in `commands.ts`, which checks the rules and writes the activity entry. Every read in `projects.ts` takes the person and leaves out what they aren't a member of.
 - Start a command on a project or task that exists with `enterProject` or `enterTask`. They lock what it changes and check the rights.
 - Take colours from `theme.css`, and name a new one there with its light and dark value. Only the accent block may hold the accent.
-- Send people only to addresses that pass through `safeReturnPath` or come from Supabase.
+- Redirect people only to addresses that pass through `safeReturnPath` or come from Supabase. A link that someone added to a task is always `http` or `https`, which `commands.ts` checks.
 - When a setting, a command or a set-up step changes, update `README.md` in the same pull request.

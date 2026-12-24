@@ -29,6 +29,7 @@
   --success: light-dark(#107c10, #54b054);
   --person: light-dark(#c8d1fa, #2c3c85);
   --on-person: light-dark(#2c3c85, #c8d1fa);
+  --tag: light-dark(#ebebeb, #3d3d3d);
 
   --shadow-low: 0 0 2px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 24%)),
     0 1px 2px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 28%));

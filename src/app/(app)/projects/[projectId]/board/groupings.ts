@@ -1,0 +1,69 @@
+import type { Bucket, Member, Outcome, Task } from "@/model";
+import { taskStatuses } from "@/model";
+import { claimTask, setTaskStatus, updateTask } from "../../actions";
+import { findAssignable } from "../assignees";
+
+/** What the Board can have a column for. */
+export const groupings = ["status", "bucket", "member"] as const;
+export type Grouping = (typeof groupings)[number];
+
+export type BoardColumn = {
+  key: string;
+  name: string;
+  holds: (task: Task) => boolean;
+  /** What a card dropped here shows while its move is being saved. */
+  shows: Partial<Task>;
+  /** Saves such a move. */
+  take: (task: Task) => Promise<Outcome<Task>>;
+  /** What a task that is added here starts with, or null where none can be added. */
+  start: { bucket?: string; assignee?: string } | null;
+  /** The bucket it stands for, which the Lead can change. */
+  bucket?: Bucket;
+};
+
+export const readGrouping = (value: unknown): Grouping => groupings.find((grouping) => grouping === value) ?? "status";
+
+/** Where the Board is, with what it is grouped by and the task that is open. */
+export function writeBoardAddress(path: string, { group, task }: { group: Grouping; task?: string }) {
+  const query = new URLSearchParams({ ...(group !== "status" && { group }), ...(task && { task }) });
+  return query.size > 0 ? `${path}?${query}` : path;
+}
+
+export function listColumns(grouping: Grouping, buckets: Bucket[], members: Member[], viewer: Member): BoardColumn[] {
+  if (grouping === "bucket") return [null, ...buckets].map(describeBucket);
+  if (grouping === "member") return [null, ...findAssignable(members)].map((member) => describeMember(member, viewer));
+  return taskStatuses.map((status) => ({
+    key: status,
+    name: status,
+    holds: (task) => task.status === status,
+    shows: { status },
+    take: (task) => setTaskStatus(task, status),
+    start: status === "Not Started" ? {} : null,
+  }));
+}
+
+const describeBucket = (bucket: Bucket | null): BoardColumn => ({
+  key: bucket?.id ?? "none",
+  name: bucket?.name ?? "No bucket",
+  holds: (task) => task.bucket?.id === bucket?.id,
+  shows: { bucket },
+  take: (task) => updateTask(task, { bucket: bucket?.id ?? null }),
+  start: { bucket: bucket?.id },
+  bucket: bucket ?? undefined,
+});
+
+/** A task of several members is in the column of each. */
+const describeMember = (member: Member | null, viewer: Member): BoardColumn => ({
+  key: member?.id ?? "nobody",
+  name: member?.name ?? "Not assigned",
+  holds: (task) => (member ? task.assignees.includes(member.id) : task.assignees.length === 0),
+  shows: { assignees: member ? [member.id] : [] },
+  take: async (task) => {
+    if (task.assignees.length > 1) {
+      return { ok: false, reason: "Several people hold this task, so it can't be moved to one of them. Open it to change who does." };
+    }
+    if (task.assignees.length === 0 && member?.id === viewer.id) return claimTask(task);
+    return updateTask(task, { assign: member ? [member.id] : [], unassign: task.assignees });
+  },
+  start: { assignee: member?.id },
+});
