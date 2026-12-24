@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { saveApps } from "@/server/apps";
 import { requirePerson } from "@/server/people";
 import { createCookieClient } from "@/server/supabase";
 import { Button } from "@/ui/button";
@@ -19,7 +20,10 @@ export default async function Consent({ searchParams }: PageProps<"/oauth/consen
   const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(id);
   if (error) return <Expired />;
   // Supabase skips the question when this person already allowed this app.
-  if (!("authorization_id" in data)) redirect(data.redirect_url);
+  if (!("authorization_id" in data)) {
+    await saveApps(supabase);
+    redirect(data.redirect_url);
+  }
 
   return (
     <DialogPage title={`Let ${data.client.name} use Dandori as you?`}>

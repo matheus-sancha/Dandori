@@ -3,14 +3,15 @@ import type { TestProject } from "vitest/node";
 import { migrate } from "../../db/migrate.ts";
 import { startApp, type AppSettings } from "./app.ts";
 import { createDatabase } from "./database.ts";
-import { ada, createAccessToken, grace, startFakeSupabase } from "./fake-supabase.ts";
+import { ada, claude, createAccessToken, grace, startFakeSupabase } from "./fake-supabase.ts";
 
 declare module "vitest" {
   interface ProvidedContext {
     appUrl: string;
     /** What the app at `appUrl` runs with. Ada is allowed in, and Grace isn't. */
     appSettings: AppSettings;
-    accessTokens: { ada: string; adaExpired: string; grace: string };
+    /** What Claude got when they signed in there, and what Ada's own browser got. */
+    accessTokens: { ada: string; adaExpired: string; adaInBrowser: string; grace: string };
   }
 }
 
@@ -31,9 +32,10 @@ export default async function setup(project: TestProject) {
   project.provide("appUrl", app.url);
   project.provide("appSettings", appSettings);
   project.provide("accessTokens", {
-    ada: createAccessToken(ada),
-    adaExpired: createAccessToken(ada, -60),
-    grace: createAccessToken(grace),
+    ada: createAccessToken(ada, { app: claude }),
+    adaExpired: createAccessToken(ada, { app: claude, expiresIn: -60 }),
+    adaInBrowser: createAccessToken(ada),
+    grace: createAccessToken(grace, { app: claude }),
   });
   return async () => {
     app.stop();

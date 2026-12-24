@@ -12,6 +12,9 @@ export const openRequest = "open-request";
 export const requestFromAllowedApp = "request-from-allowed-app";
 export const requestForgottenBeforeAnswer = "request-forgotten-before-answer";
 
+/** The connecting app. */
+export const claude = { id: "7a1c1d5e-58f5-4d35-9d0c-2f3a6b7c8d90", name: "Claude", uri: "", logo_uri: "" };
+
 /** Where the connecting app hears the person's answer. */
 export const clientCallback = "https://client.example/callback";
 
@@ -71,8 +74,8 @@ const publicKeys = {
 
 const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-/** An access token as Supabase signs them, for the time given in seconds. */
-export function createAccessToken(user: User, expiresIn = 3600): string {
+/** An access token as Supabase signs them, for the time given in seconds. Only one that an app got names the app. */
+export function createAccessToken(user: User, { app, expiresIn = 3600 }: { app?: typeof claude; expiresIn?: number } = {}): string {
   const now = Math.floor(Date.now() / 1000);
   const claims = {
     sub: user.id,
@@ -84,6 +87,7 @@ export function createAccessToken(user: User, expiresIn = 3600): string {
     iat: now,
     exp: now + expiresIn,
     session_id: randomUUID(),
+    ...(app && { client_id: app.id }),
   };
   const content = `${base64url({ alg: "ES256", kid: keyId, typ: "JWT" })}.${base64url(claims)}`;
   const signature = sign("sha256", Buffer.from(content), { key: privateKey, dsaEncoding: "ieee-p1363" });
@@ -102,7 +106,7 @@ const codes = new Map<string, { user: User; challenge: string }>();
 const refreshTokens = new Map<string, User>();
 
 function startSession(user: User, expiresIn: number): Answer {
-  const accessToken = createAccessToken(user, expiresIn);
+  const accessToken = createAccessToken(user, { expiresIn });
   const refreshToken = randomUUID();
   usersByToken.set(accessToken, user);
   refreshTokens.set(refreshToken, user);
@@ -156,22 +160,26 @@ function renewSession({ refresh_token }: Record<string, string>): Answer {
 const requestNotFound = failure(404, "oauth_authorization_not_found", "authorization not found");
 
 function describeRequest(id: string, user: User): Answer {
-  if (id === requestFromAllowedApp) return answerRequest(openRequest, "approve");
+  if (id === requestFromAllowedApp) return answerRequest(openRequest, "approve", user);
   if (id !== openRequest && id !== requestForgottenBeforeAnswer) return requestNotFound;
   return {
     status: 200,
     body: {
       authorization_id: id,
       redirect_uri: clientCallback,
-      client: { id: "7a1c1d5e-58f5-4d35-9d0c-2f3a6b7c8d90", name: "Claude" },
+      client: claude,
       user: { id: user.id, email: user.email },
       scope: "email",
     },
   };
 }
 
-function answerRequest(id: string, action: string): Answer {
+/** The ids of the people who allowed the connecting app. */
+const allowed = new Set<string>();
+
+function answerRequest(id: string, action: string, user: User): Answer {
   if (id !== openRequest) return requestNotFound;
+  if (action === "approve") allowed.add(user.id);
   const outcome = action === "approve" ? "code=client-code" : "error=access_denied";
   return { status: 200, body: { redirect_url: `${clientCallback}?${outcome}` } };
 }
@@ -196,10 +204,15 @@ async function answer(request: IncomingMessage): Promise<Answer> {
   if (!user) return failure(403, "bad_jwt", "invalid JWT: unable to parse or verify signature");
   if (route === "GET /user") return { status: 200, body: user };
   if (route === "POST /logout") return { status: 204 };
+  // Supabase answers this only to the person's own session, and not to an app's token.
+  if (route === "GET /user/oauth/grants") {
+    const grants = allowed.has(user.id) ? [{ client: claude, scopes: ["email"], granted_at: user.created_at }] : [];
+    return { status: 200, body: grants };
+  }
 
   const [, id, consent] = pathname.match(/\/oauth\/authorizations\/([^/]+)(\/consent)?$/) ?? [];
   if (!id) return failure(404, "not_found", "404 page not found");
-  return consent ? answerRequest(id, body.action!) : describeRequest(id, user);
+  return consent ? answerRequest(id, body.action!, user) : describeRequest(id, user);
 }
 
 async function readBody(request: IncomingMessage): Promise<Record<string, string>> {

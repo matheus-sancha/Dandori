@@ -821,10 +821,11 @@ async function change<Schema extends z.ZodType, T>(
 
 async function addEntry(db: PoolClient, author: Participant, entry: NewEntry) {
   const { projectId, taskId, subtaskId, memberId, action, changes, note } = entry;
+  const app = author.kind === "person" ? author.app : null;
   await db.query(
-    `insert into dandori.activity_entries (project_id, task_id, subtask_id, member_id, author_id, action, changes, note, is_blocked)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [projectId, taskId, subtaskId, memberId, author.id, action, changes, note?.text, note?.isBlocked ?? false],
+    `insert into dandori.activity_entries (project_id, task_id, subtask_id, member_id, author_id, app, action, changes, note, is_blocked)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [projectId, taskId, subtaskId, memberId, author.id, app, action, changes, note?.text, note?.isBlocked ?? false],
   );
 }
 

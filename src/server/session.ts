@@ -13,21 +13,22 @@ export class SignInUnavailableError extends Error {}
 
 /** The user id of whoever is signed in in this browser, or null. */
 export async function getUserId(): Promise<string | null> {
-  return readUserId(await createCookieClient());
+  return (await readClaims(await createCookieClient()))?.sub ?? null;
 }
 
-/** The user id an OAuth access token was issued to, or null when the token isn't valid. */
-export async function getUserIdFromAccessToken(token: string): Promise<string | null> {
+/** The user id an access token was issued to and the id of the app that holds it, or null when no app does or the token isn't valid. */
+export async function readAppToken(token: string): Promise<{ userId: string; appId: string } | null> {
   const supabase = createClient(supabaseUrl(), supabasePublishableKey(), {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
-  return readUserId(supabase, token);
+  const claims = await readClaims(supabase, token);
+  return claims?.client_id ? { userId: claims.sub, appId: claims.client_id } : null;
 }
 
-async function readUserId(supabase: SupabaseClient, token?: string): Promise<string | null> {
+async function readClaims(supabase: SupabaseClient, token?: string) {
   const { data, error } = await supabase.auth.getClaims(token);
   throwIfUnavailable(error);
-  return data?.claims.sub ?? null;
+  return data?.claims;
 }
 
 /** The GitHub account of whoever is signed in in this browser, or null when there is none. */

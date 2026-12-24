@@ -45,7 +45,7 @@ export async function listActivity(person: Participant, { limit = 50, ...filter 
        ${participant} as author,
        json_build_object('id', projects.id, 'name', projects.name) as project,
        json_build_object('id', tasks.id, 'title', tasks.title) as task,
-       action, changes, subtasks.title as "subtaskTitle", note, is_blocked as "isBlocked"
+       app, action, changes, subtasks.title as "subtaskTitle", note, is_blocked as "isBlocked"
      from dandori.activity_entries entries
      join dandori.memberships on memberships.project_id = entries.project_id and memberships.person_id = $1
      join dandori.projects on projects.id = entries.project_id
@@ -68,5 +68,5 @@ export async function listActivity(person: Participant, { limit = 50, ...filter 
   return { entries, hasOlder: rows.length > limit };
 }
 
-type SavedEntry = Pick<ActivityEntry, "id" | "day" | "time" | "author" | "project" | "task"> &
+type SavedEntry = Pick<ActivityEntry, "id" | "day" | "time" | "author" | "app" | "project" | "task"> &
   SavedChange & { note: string | null; isBlocked: boolean };

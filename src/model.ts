@@ -13,7 +13,14 @@ export const roles = ["Lead", "Member", "Sponsor"] as const;
 export type Role = (typeof roles)[number];
 
 /** Someone who signs in with GitHub. They are stored the first time they get in. */
-export type Person = { id: string; kind: "person"; name: string; githubLogin: string };
+export type Person = {
+  id: string;
+  kind: "person";
+  name: string;
+  githubLogin: string;
+  /** The name of the app that acts for them now, such as Claude. There is none when they use Dandori themselves. */
+  app?: string;
+};
 
 /** What an agent can be shown as, by the kind of work it does. */
 export const agentIcons = ["Assistant", "Engineer", "Researcher", "Reviewer", "Planner", "Writer", "Teacher", "Analyst"] as const;
@@ -209,6 +216,8 @@ export type ActivityEntry = {
   day: string;
   time: string;
   author: Participant;
+  /** The name of the app that did it for the author, or null when they did it themselves. */
+  app: string | null;
   project: Pick<Project, "id" | "name">;
   task: Pick<Task, "id" | "title">;
 } & (

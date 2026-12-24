@@ -5,6 +5,7 @@ import { listActivity } from "@/server/activity";
 import { today } from "@/server/config";
 import { requirePerson } from "@/server/people";
 import { listProjects } from "@/server/projects";
+import { nameAuthor } from "@/ui/author-words";
 import { Avatar } from "@/ui/avatar";
 import { ButtonLink } from "@/ui/button";
 import { groupByDay, nameDay } from "@/ui/day";
@@ -68,7 +69,7 @@ function Entry({ entry }: { entry: ActivityEntry }) {
         <Avatar who={author} />
         <span className={styles.entry}>
           <span>
-            <strong>{author.name}</strong> {entry.kind === "note" ? "posted a note" : entry.text}
+            <strong>{nameAuthor(entry)}</strong> {entry.kind === "note" ? "posted a note" : entry.text}
           </span>
           {entry.kind === "note" && (
             <span className={styles.note}>
