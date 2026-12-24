@@ -97,6 +97,39 @@ test("Add task turns into a field that stays open for the next title, and closes
   await button.waitFor();
 });
 
+test("a title that isn't added yet stays when something else is clicked, and Escape gives it up", async () => {
+  const button = page.getByRole("button", { name: "Add task" });
+  await button.click();
+  await page.keyboard.type("Book the hall");
+  await page.getByRole("heading", { name: "Paused" }).click();
+  expect(await newTitle().inputValue()).toBe("Book the hall");
+
+  await newTitle().press("Escape");
+  await newTitle().waitFor({ state: "detached" });
+  expect(await button.evaluate((element) => element === document.activeElement)).toBe(true);
+  await page.keyboard.press("Enter");
+  expect(await newTitle().inputValue()).toBe("");
+});
+
+test("a new task that can't be saved comes back with the reason, also when its field is closed by then", async () => {
+  let fail = () => {};
+  const isTimeToFail = new Promise<void>((resolve) => (fail = resolve));
+  await page.route("**/board*", async (route) => {
+    await isTimeToFail;
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Add task" }).click();
+  await page.keyboard.type("Book the hall");
+  await page.keyboard.press("Enter");
+  await page.getByRole("heading", { name: "Paused" }).click();
+  await newTitle().waitFor({ state: "detached" });
+
+  fail();
+  await newTitle().waitFor();
+  expect(await newTitle().inputValue()).toBe("Book the hall");
+  expect(await reasonIn(column("Not Started"))).toContain("wasn’t saved");
+});
+
 test("a card says how long the task takes, how far it is and when it started or finished", async () => {
   await addTask("Book the hall");
   await card("Book the hall").click();

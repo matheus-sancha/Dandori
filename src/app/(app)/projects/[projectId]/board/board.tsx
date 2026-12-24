@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState, type SubmitEvent } from "react";
+import { flushSync } from "react-dom";
 import { taskStatuses, type Task, type TaskStatus } from "@/model";
 import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
@@ -173,6 +174,7 @@ function describeDay({ actualStart, actualFinish }: Task): string | null {
 /** A button that turns into a field for a title, and stays open to add one task after another. */
 function NewTask({ projectId }: { projectId: string }) {
   const [isOpen, setIsOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const [title, setTitle] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -185,9 +187,19 @@ function NewTask({ projectId }: { projectId: string }) {
       const reason = await attempt(createTask(projectId, title));
       startTransition(() => {
         setRefusal(reason);
-        if (reason) setTitle((next) => next || title);
+        if (!reason) return;
+        setTitle((next) => next || title);
+        // It may have been closed while the task was being saved.
+        setIsOpen(true);
       });
     });
+  }
+
+  function giveUp() {
+    setTitle("");
+    setRefusal(null);
+    flushSync(() => setIsOpen(false));
+    button.current?.focus();
   }
 
   // Closing it moves the cards up, so it waits for the whole click. On blur, a pressed card would slip away.
@@ -203,7 +215,7 @@ function NewTask({ projectId }: { projectId: string }) {
 
   if (!isOpen) {
     return (
-      <button type="button" className={styles.addTask} onClick={() => setIsOpen(true)}>
+      <button ref={button} type="button" className={styles.addTask} onClick={() => setIsOpen(true)}>
         <AddIcon />
         Add task
       </button>
@@ -214,7 +226,7 @@ function NewTask({ projectId }: { projectId: string }) {
       ref={form}
       className={styles.newTask}
       onSubmit={add}
-      onKeyDown={(event) => event.key === "Escape" && setIsOpen(false)}
+      onKeyDown={(event) => event.key === "Escape" && giveUp()}
     >
       <Field label="Title of the new task" hideLabel reason={refusal}>
         <input
