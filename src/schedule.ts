@@ -33,11 +33,9 @@ export function scheduleTasks(
   }
 
   function planDates({ id, duration, earliestStart }: ScheduledTask): TaskDates {
-    const required = (linksInto.get(id) ?? []).flatMap(({ predecessor, type, delay }) => {
-      const task = scheduled.get(predecessor);
-      if (!task) return [];
-      const { start, finish } = findDates(task);
-      return [type === "Finish to Start" ? addDays(finish, 1 + delay) : addDays(start, delay)];
+    const required = (linksInto.get(id) ?? []).flatMap((link) => {
+      const task = scheduled.get(link.predecessor);
+      return task ? [requireStart(link, findDates(task))] : [];
     });
     const start = latest(startDate, today, ...(earliestStart ? [earliestStart] : []), ...required);
     return { start, finish: addDays(start, duration - 1) };
@@ -47,17 +45,66 @@ export function scheduleTasks(
   return dates;
 }
 
+/** The first day a link lets its successor start, given the dates of the task it waits on. */
+const requireStart = ({ type, delay }: Dependency, { start, finish }: TaskDates) =>
+  type === "Finish to Start" ? addDays(finish, 1 + delay) : addDays(start, delay);
+
+/** Whether a task's start is a fact. One that was moved back to Not Started keeps the day, but its work is ahead again. */
+export const hasStarted = <T extends Pick<Task, "status" | "actualStart">>(task: T): task is T & { actualStart: string } =>
+  task.actualStart !== null && task.status !== "Not Started";
+
 /** The dates of a task that has started, or null when it hasn't. */
 function findActualDates(task: ScheduledTask, today: string): TaskDates | null {
-  const { status, duration, actualStart, actualFinish, pauses } = task;
+  const { duration, actualStart, actualFinish, pauses } = task;
   // One that was completed without being On Going first started on the day it finished, as far as anyone knows.
   if (actualFinish) return { start: actualStart ?? actualFinish, finish: actualFinish };
-  // A task moved back to Not Started keeps the day it once started, but all of its work is ahead again.
-  if (!actualStart || status === "Not Started") return null;
+  if (!hasStarted(task)) return null;
+  const start = task.actualStart;
   // Only the days after it started count.
-  const pausedDays = pauses.map(({ from, to }) => Math.max(0, countDays(latest(from, actualStart), to ?? today)));
+  const pausedDays = pauses.map(({ from, to }) => Math.max(0, countDays(latest(from, start), to ?? today)));
   const daysPaused = pausedDays.reduce((sum, days) => sum + days, 0);
-  return { start: actualStart, finish: latest(addDays(actualStart, duration - 1 + daysPaused), today) };
+  return { start, finish: latest(addDays(start, duration - 1 + daysPaused), today) };
+}
+
+/** What decides when a project finishes. */
+export type CriticalPath = {
+  /** By the task's id, how many days each open task can slip before the project's last planned finish moves. At 0 it is critical. */
+  slack: Map<string, number>;
+  /** The ids of the links that carry a slip from one critical task to the next. */
+  links: Set<string>;
+};
+
+/** Works out how far each open task can slip, from the dates that `scheduleTasks` gave. */
+export function findCriticalPath(tasks: ScheduledTask[], dependencies: Dependency[], dates: Map<string, TaskDates>): CriticalPath {
+  const open = new Map(tasks.filter(({ status }) => status !== "Completed" && status !== "Cancelled").map((task) => [task.id, task]));
+  const linksFrom = Map.groupBy(dependencies, ({ predecessor }) => predecessor);
+  const lastFinish = latest("", ...[...dates.values()].map(({ finish }) => finish));
+  const slack = new Map<string, number>();
+
+  /** How many days the first task can slip before the link moves the second one, or null when the link moves nothing. */
+  function findGap(link: Dependency): number | null {
+    const first = open.get(link.predecessor);
+    const second = open.get(link.successor);
+    // The day a task really started doesn't move any more, and neither does what counts from it.
+    if (!first || !second || hasStarted(second) || (link.type === "Start to Start" && hasStarted(first))) return null;
+    return countDays(requireStart(link, dates.get(first.id)!), dates.get(second.id)!.start);
+  }
+
+  function findSlack(id: string): number {
+    const known = slack.get(id);
+    if (known !== undefined) return known;
+    const limits = (linksFrom.get(id) ?? []).flatMap((link) => {
+      const gap = findGap(link);
+      return gap === null ? [] : [gap + findSlack(link.successor)];
+    });
+    const found = Math.min(countDays(dates.get(id)!.finish, lastFinish), ...limits);
+    slack.set(id, found);
+    return found;
+  }
+
+  for (const id of open.keys()) findSlack(id);
+  const carriesSlip = (link: Dependency) => findGap(link) === 0 && slack.get(link.successor) === 0;
+  return { slack, links: new Set(dependencies.filter(carriesSlip).map(({ id }) => id)) };
 }
 
 /** Whether a task waits on another, directly or through the tasks between them. */
@@ -76,7 +123,8 @@ export const countDays = (from: string, to: string) => (Date.parse(to) - Date.pa
 /** The later of two days is also the greater text. */
 const latest = (...days: string[]) => days.reduce((a, b) => (a > b ? a : b));
 
-function addDays(day: string, count: number): string {
+/** The day that is some days after another, or before it when the count is below 0. */
+export function addDays(day: string, count: number): string {
   const date = new Date(day);
   date.setUTCDate(date.getUTCDate() + count);
   return date.toISOString().slice(0, 10);

@@ -16,7 +16,7 @@ import {
   type TaskStatus,
 } from "@/model";
 import { may } from "@/rights";
-import type { TaskDates } from "@/schedule";
+import { hasStarted, type TaskDates } from "@/schedule";
 import { listCountedSubtasks } from "@/subtasks";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
@@ -40,13 +40,13 @@ import {
 import { attempt } from "../attempt";
 import { Assignees } from "./assignees";
 import { Attachments } from "./attachments";
-import type { TaskTab } from "./board/groupings";
 import { EditableField, parseNumber } from "./editable-field";
 import { LinkedTasks } from "./linked-tasks";
 import { StatusCircle } from "./status-circle";
 import { Subtasks } from "./subtasks";
 import { Tags } from "./tags";
 import { emptyDraft, TaskActivity } from "./task-activity";
+import type { TaskTab } from "./task-address";
 import styles from "./task-details.module.css";
 
 type TaskDetailsProps = {
@@ -133,7 +133,7 @@ export function TaskDetails({
   const canChange = may(viewer, "change a task", task);
   const canPlan = may(viewer, "change the plan");
   const canCorrect = canPlan && task.status !== "Not Started";
-  const hasStarted = task.actualStart !== null && task.status !== "Not Started";
+  const isStarted = hasStarted(task);
   const canComplete = canChange && !isCompleted && task.status !== "Cancelled";
   const canSetProgress = canChange && !isCompleted && listCountedSubtasks(task).length === 0;
   const settle = async (change: Promise<Outcome<unknown>>) => {
@@ -292,8 +292,8 @@ export function TaskDetails({
                 </>
               )}
               {!canSetProgress && <Fact name="Progress">{task.progress}%</Fact>}
-              {dates && !hasStarted && !task.actualFinish && <Fact name="Starts">{formatDay(dates.start)}</Fact>}
-              {!canCorrect && hasStarted && <Fact name="Started">{formatDay(task.actualStart!)}</Fact>}
+              {dates && !isStarted && !task.actualFinish && <Fact name="Starts">{formatDay(dates.start)}</Fact>}
+              {!canCorrect && isStarted && <Fact name="Started">{formatDay(task.actualStart!)}</Fact>}
               {dates && !task.actualFinish && <Fact name="Due">{formatDay(dates.finish)}</Fact>}
               {!canCorrect && task.actualFinish && <Fact name="Finished">{formatDay(task.actualFinish)}</Fact>}
             </dl>

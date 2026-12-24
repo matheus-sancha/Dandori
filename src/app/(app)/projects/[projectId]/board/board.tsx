@@ -2,14 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState, type SubmitEvent } from "react";
+import { startTransition, useEffect, useEffectEvent, useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
-import { listFlags, type Flag } from "@/flags";
-import type { Bucket, Dependency, Member, Outcome, Project, Tag, Task, ActivitySummary } from "@/model";
+import type { Flag } from "@/flags";
+import type { Member, Task } from "@/model";
 import { may, mayTake } from "@/rights";
-import { scheduleTasks } from "@/schedule";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
-import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
@@ -21,52 +19,34 @@ import {
   ChevronRightIcon,
   CommentIcon,
   MoreIcon,
-  PersonAddIcon,
   SubtasksIcon,
 } from "@/ui/icons";
 import { PriorityIcon } from "@/ui/priority-icon";
-import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
 import { tagColor } from "@/ui/tag-color";
-import { createTask, setTaskStatus, updateTask } from "../../actions";
+import { createTask } from "../../actions";
 import { attempt } from "../../attempt";
 import { findAssignable, findAssignees } from "../assignees";
-import { TaskDetails } from "../task-details";
+import { OpenTask } from "../open-task";
+import { People } from "../people";
+import { openInPage } from "../task-address";
+import { useProjectTasks, type ProjectView } from "../use-project-tasks";
 import { BucketDialog, NewBucket } from "./buckets";
 import {
   groupings,
   listColumns,
-  openInPage,
   readGrouping,
-  readTaskTab,
   writeBoardAddress,
   type BoardColumn,
   type Grouping,
-  type TaskTab,
 } from "./groupings";
 import styles from "./board.module.css";
 
-type BoardProps = {
-  project: Project;
-  tasks: Task[];
-  dependencies: Dependency[];
-  /** By the task's id. */
-  activity: Record<string, ActivitySummary>;
-  buckets: Bucket[];
-  allTags: Tag[];
-  members: Member[];
-  /** Who is looking at it, which decides what they can change. */
-  viewer: Member;
-  today: string;
-};
-
 /** A project's tasks as cards, with a column per status, bucket or member. Dragging a card to another column changes that. */
-export function Board({ project, tasks: savedTasks, dependencies, activity, buckets, allTags, members, viewer, today }: BoardProps) {
-  const [tasks, showMove] = useOptimistic(savedTasks, (tasks, { id, ...fields }: Pick<Task, "id"> & Partial<Task>) =>
-    tasks.map((task) => (task.id === id ? { ...task, ...fields } : task)),
-  );
-  /** Why the last change to a task wasn't made, unless the task's own field says it. */
-  const [refusal, setRefusal] = useState<{ task: Task; reason: string } | null>(null);
+export function Board(view: ProjectView) {
+  const { project, buckets, members, viewer } = view;
+  const projectTasks = useProjectTasks(view);
+  const { tasks, dates, activityOf, flagsOf, move } = projectTasks;
   /** The card being dragged, and the key of the column it comes from. */
   const [dragged, setDragged] = useState<{ task: Task; from: string } | null>(null);
   const [openBucketId, setOpenBucketId] = useState<string | null>(null);
@@ -75,33 +55,13 @@ export function Board({ project, tasks: savedTasks, dependencies, activity, buck
   const pathname = usePathname();
   const query = useSearchParams();
   const grouping = readGrouping(query.get("group"));
-  const openTask = tasks.find(({ id }) => id === query.get("task"));
   const columns = listColumns(grouping, buckets, members, viewer);
   const canManage = may(viewer, "manage the project");
   const openBucket = buckets.find(({ id }) => id === openBucketId);
 
-  // A task that was added a moment ago may not have any yet.
-  const activityOf = (task: Task) => activity[task.id] ?? { notes: 0, blockedBy: null, lastDay: today, lastEntry: "0" };
-  const linked = new Set(dependencies.flatMap(({ predecessor, successor }) => [predecessor, successor]));
-  const flagsOf = (task: Task) =>
-    listFlags({ ...task, ...activityOf(task), isLinked: linked.has(task.id) }, project.quietDays, today);
-  const dates = scheduleTasks(project, tasks, dependencies, today);
-
-  /** Shows a change to a task at once, and takes it back when it is refused. */
-  const move = (task: Task, fields: Partial<Task>, save: (task: Task) => Promise<Outcome<Task>>) =>
-    startTransition(async () => {
-      showMove({ id: task.id, ...fields });
-      const reason = await attempt(save(task));
-      startTransition(() => setRefusal(reason ? { task, reason } : null));
-    });
-
   return (
     <>
-      {refusal && !openTask && (
-        <div className={styles.refusal}>
-          <Refusal reason={`${refusal.task.title}: ${refusal.reason}`} onClose={() => setRefusal(null)} />
-        </div>
-      )}
+      <OpenTask view={view} tasks={projectTasks} writeAddress={(open) => writeBoardAddress(pathname, { group: grouping, ...open })} />
       <label className={styles.grouping}>
         Group by
         <select
@@ -174,35 +134,6 @@ export function Board({ project, tasks: savedTasks, dependencies, activity, buck
           position={buckets.indexOf(openBucket) + 1}
           isLast={openBucket === buckets.at(-1)}
           onClose={() => setOpenBucketId(null)}
-        />
-      )}
-      {openTask && (
-        <TaskDetails
-          key={openTask.id}
-          task={openTask}
-          projectName={project.name}
-          dates={dates.get(openTask.id)}
-          tasks={tasks}
-          dependencies={dependencies}
-          activity={activityOf(openTask)}
-          flags={flagsOf(openTask)}
-          today={today}
-          tab={readTaskTab(query.get("tab"))}
-          addressOf={(tab: TaskTab) => writeBoardAddress(pathname, { group: grouping, task: openTask.id, tab })}
-          addressOfTask={(task) => writeBoardAddress(pathname, { group: grouping, task })}
-          onOpenTab={(address) => window.history.replaceState(null, "", address)}
-          members={members}
-          buckets={buckets}
-          allTags={allTags}
-          viewer={viewer}
-          moveRefusal={refusal?.task.id === openTask.id ? refusal.reason : null}
-          onCloseMoveRefusal={() => setRefusal((latest) => (latest === refusal && latest?.task.id === openTask.id ? null : latest))}
-          onMove={(status) => move(openTask, { status }, (task) => setTaskStatus(task, status))}
-          onChangeBucket={(bucket) => move(openTask, { bucket }, (task) => updateTask(task, { bucket: bucket?.id ?? null }))}
-          onChangePriority={(priority) => move(openTask, { priority }, (task) => updateTask(task, { priority }))}
-          isInAddress={() => new URLSearchParams(window.location.search).get("task") === openTask.id}
-          onClose={() => window.history.replaceState(null, "", writeBoardAddress(pathname, { group: grouping }))}
-          onLateRefusal={(reason) => setRefusal({ task: openTask, reason })}
         />
       )}
     </>
@@ -400,26 +331,6 @@ function NoteCount({ count }: { count: number }) {
         {count}
       </span>
     )
-  );
-}
-
-/** As many people as fit beside the date. */
-const mostPeople = 4;
-
-/** Who a card's task is assigned to, or a sign that nobody holds it. */
-function People({ assignees }: { assignees: Member[] }) {
-  const names = assignees.map(({ name }) => name).join(", ");
-  const label = names ? `Assigned to ${names}` : "Not assigned";
-  // The last place says how many more there are.
-  const shown = assignees.length > mostPeople ? assignees.slice(0, mostPeople - 1) : assignees;
-  return (
-    <span className={styles.people} role="img" aria-label={label} title={label}>
-      {shown.map(({ id, name }) => (
-        <Avatar key={id} name={name} small />
-      ))}
-      {assignees.length > shown.length && <span>+{assignees.length - shown.length}</span>}
-      {assignees.length === 0 && <PersonAddIcon />}
-    </span>
   );
 }
 

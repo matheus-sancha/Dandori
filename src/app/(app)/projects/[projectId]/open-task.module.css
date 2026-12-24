@@ -1,0 +1,9 @@
+.refusal {
+  padding: 12px 24px 0;
+}
+
+@media (max-width: 700px) {
+  .refusal {
+    padding: 12px 16px 0;
+  }
+}

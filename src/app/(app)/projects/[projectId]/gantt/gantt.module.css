@@ -1,0 +1,337 @@
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+  padding: 12px 24px;
+}
+
+.tools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.tools input {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--text-soft);
+  border-radius: 10px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.tools input::before {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text-soft);
+  content: "";
+}
+
+.tools input:checked {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+}
+
+.tools input:checked::before {
+  left: 22px;
+  background: var(--on-accent);
+}
+
+.zooms {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.zooms button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.zooms button:hover {
+  background: var(--surface-hover);
+}
+
+.zooms button[aria-pressed="true"] {
+  background: var(--frame);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* It scrolls both ways inside itself. The names stay at the left, and the days at the top. */
+.chart {
+  --names: 280px;
+
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0 24px;
+  overflow: auto;
+  border-radius: var(--corner-large);
+  background: var(--surface);
+  box-shadow: var(--shadow-low);
+}
+
+.header,
+.row {
+  display: flex;
+  width: max-content;
+}
+
+/* Not on the row itself, where the links would show through it beside the names. */
+.header > *,
+.row > * {
+  border-bottom: 1px solid var(--line);
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  height: 40px;
+  background: var(--surface);
+}
+
+.name {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  width: var(--names);
+  padding: 0 12px 0 16px;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.time {
+  position: relative;
+  flex: none;
+  overflow: clip;
+}
+
+.column {
+  position: absolute;
+  top: 12px;
+  padding-left: 6px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.column[data-current="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.body {
+  position: relative;
+  width: max-content;
+}
+
+.row {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.body li:last-child .row > * {
+  border-bottom: 0;
+}
+
+.row:hover,
+.row:hover .name {
+  background: var(--surface-hover);
+}
+
+/* Around the name, which is always in sight. */
+.row:focus-visible {
+  outline: none;
+}
+
+.row:focus-visible .name {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+  border-radius: var(--corner);
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: var(--corner);
+  background: var(--accent-soft);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent-fill);
+}
+
+.bar[data-critical="true"] {
+  background: var(--critical-soft);
+  box-shadow: inset 0 0 0 1px var(--critical);
+}
+
+.bar[data-critical="true"] span {
+  background: var(--critical);
+}
+
+.bar[data-completed="true"],
+.bar[data-completed="true"] span {
+  background: var(--line-strong);
+}
+
+.lines,
+.links {
+  position: absolute;
+  top: 0;
+  left: var(--names);
+  pointer-events: none;
+}
+
+.lines {
+  bottom: 0;
+}
+
+.line,
+.today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+
+.today {
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+}
+
+.links {
+  z-index: 2;
+}
+
+.arrow {
+  fill: var(--text-soft);
+}
+
+.arrow[data-critical="true"] {
+  fill: var(--critical);
+}
+
+.link {
+  fill: none;
+  stroke: var(--text-soft);
+  stroke-width: 1.25;
+}
+
+.link[data-critical="true"] {
+  stroke: var(--critical);
+  stroke-width: 1.5;
+}
+
+.legend {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding: 12px 28px 24px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend li::before {
+  flex: none;
+  width: 20px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--accent-fill);
+  content: "";
+}
+
+.legend li[data-means="left"]::before {
+  background: var(--accent-soft);
+}
+
+.legend li[data-means="completed"]::before {
+  background: var(--line-strong);
+}
+
+.legend li[data-means="critical"]::before {
+  background: var(--critical);
+}
+
+@media (max-width: 700px) {
+  .tools {
+    padding: 8px 12px;
+  }
+
+  .tools label,
+  .zooms button {
+    min-height: 40px;
+  }
+
+  .zooms {
+    margin-left: 0;
+  }
+
+  .chart {
+    --names: 128px;
+
+    margin: 0 12px;
+  }
+
+  .name {
+    padding: 0 8px;
+  }
+
+  /* Only the title fits beside the bars. The rest is in the task's details. */
+  .name > :not(.title) {
+    display: none;
+  }
+
+  .title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 12px;
+    line-height: 16px;
+    white-space: normal;
+  }
+
+  .legend {
+    padding: 12px 16px;
+  }
+}

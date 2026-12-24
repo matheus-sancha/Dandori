@@ -49,7 +49,13 @@ const column = (page: Page, name: string) => page.getByRole("region", { name, ex
 const columnNames = (page: Page) => page.locator("section > header > h2").allTextContents();
 const cardIn = (page: Page, name: string, title: string) => column(page, name).getByRole("link", { name: title });
 const details = (page: Page) => page.getByRole("dialog");
-const groupBy = (page: Page, grouping: string) => page.getByLabel("Group by").selectOption(grouping);
+
+/** Groups the Board, and waits until its columns are there. They come a moment after the choice. */
+async function groupBy(page: Page, grouping: string) {
+  const before = await columnNames(page);
+  await page.getByLabel("Group by").selectOption(grouping);
+  await expect.poll(() => columnNames(page)).not.toEqual(before);
+}
 
 /** Does something that sends a change to the server, and waits until it is there. */
 async function saved(page: Page, doIt: () => Promise<unknown>) {
