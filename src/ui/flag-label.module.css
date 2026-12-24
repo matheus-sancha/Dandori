@@ -1,0 +1,14 @@
+.flag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.flag[data-flag="Blocked"] {
+  color: var(--danger);
+}
+
+.flag[data-flag="Quiet"] {
+  color: var(--warning);
+}

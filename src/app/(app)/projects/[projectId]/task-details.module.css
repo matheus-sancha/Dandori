@@ -14,11 +14,51 @@
   background: var(--shade);
 }
 
-.content {
+.content,
+.details {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+
+.content {
   padding: 0 24px 32px;
+}
+
+.details[hidden] {
+  display: none;
+}
+
+/* A chat keeps its size, however much was said, and scrolls between the tabs and the new note. */
+.panel[data-tab="activity"] {
+  height: 720px;
+  overflow: hidden;
+}
+
+.panel[data-tab="activity"] .content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.tabs {
+  margin: -8px -24px 0;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.blocked {
+  display: grid;
+  gap: 2px;
+  padding: 12px;
+  border: 1px solid var(--danger-line);
+  border-radius: var(--corner);
+  background: var(--danger-surface);
+}
+
+.blocked p {
+  padding-left: 20px;
+  white-space: pre-wrap;
 }
 
 .header {
@@ -140,7 +180,8 @@ p.notes {
 }
 
 @media (max-width: 700px) {
-  .panel {
+  .panel,
+  .panel[data-tab="activity"] {
     width: 100vw;
     height: 100dvh;
     max-height: none;
@@ -150,6 +191,11 @@ p.notes {
 
   .content {
     padding: 0 16px 32px;
+  }
+
+  .tabs {
+    margin: -8px -16px 0;
+    padding: 0 16px;
   }
 
   .header {

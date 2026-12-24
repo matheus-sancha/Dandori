@@ -25,7 +25,11 @@ export function isAllowed(githubLogin: string): boolean {
 /** The day it is for Dandori, as YYYY-MM-DD. Everyone shares one time zone, so that a day means the same to all. */
 export function today(): string {
   // Swedish writes dates this way.
-  return new Date().toLocaleDateString("sv-SE", { timeZone: process.env.TIME_ZONE || "America/Sao_Paulo" });
+  return new Date().toLocaleDateString("sv-SE", { timeZone: timeZone() });
+}
+
+export function timeZone(): string {
+  return process.env.TIME_ZONE || "America/Sao_Paulo";
 }
 
 /** The address people and MCP clients use to reach this deployment, without a trailing slash. */

@@ -5,7 +5,7 @@ import { isAllowed } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
 
-export const projectColumns = `projects.id, projects.name, projects.start_date::text as "startDate"`;
+export const projectColumns = `projects.id, projects.name, projects.start_date::text as "startDate", projects.quiet_days as "quietDays"`;
 
 const subtaskProgress = "case when subtasks.status = 'Completed' then 100 else subtasks.progress end";
 

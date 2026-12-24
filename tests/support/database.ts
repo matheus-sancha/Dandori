@@ -11,11 +11,11 @@ export async function createDatabase() {
   return { url: url.href, drop: () => query(serverUrl, `drop database ${name} with (force)`) };
 }
 
-export async function query(databaseUrl: string, sql: string) {
+export async function query(databaseUrl: string, sql: string, values: unknown[] = []) {
   const client = new pg.Client({ connectionString: databaseUrl });
   await client.connect();
   try {
-    return (await client.query(sql)).rows;
+    return (await client.query(sql, values)).rows;
   } finally {
     await client.end();
   }

@@ -4,6 +4,8 @@ export type Project = {
   id: string;
   name: string;
   startDate: string;
+  /** After how many days without an activity entry a running task shows Quiet. */
+  quietDays: number;
 };
 
 /** A project has exactly one Lead and at most one Sponsor. */
@@ -113,6 +115,36 @@ export type Subtask = {
   /** The day it reached Completed, for as long as it is Completed. */
   actualFinish: string | null;
 };
+
+/** What a task's activity comes down to. */
+export type TaskActivity = {
+  /** How many notes were posted. */
+  notes: number;
+  /** The Blocked note that no later note or move to another status has answered yet. */
+  blockedBy: string | null;
+  /** The day of the last entry. */
+  lastDay: string;
+  /** The last entry's id, which tells whether anything was added since. */
+  lastEntry: string;
+};
+
+/** One thing that happened to a task. */
+export type ActivityEntry = {
+  id: string;
+  /** Written as YYYY-MM-DD and HH:MM, in the time zone that everyone shares. */
+  day: string;
+  time: string;
+  author: Pick<Member, "id" | "name">;
+  project: Pick<Project, "id" | "name">;
+  task: Pick<Task, "id" | "title">;
+} & (
+  | { kind: "note"; text: string; isBlocked: boolean }
+  /** What changed, in words that follow the author's name. */
+  | { kind: "change"; text: string }
+);
+
+/** Some entries, newest first. */
+export type ActivityPage = { entries: ActivityEntry[]; hasOlder: boolean };
 
 /** What came of asking for a change: the changed thing, or why it was refused. */
 export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };
