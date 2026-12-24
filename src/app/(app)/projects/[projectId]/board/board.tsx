@@ -135,7 +135,7 @@ type CardProps = { task: Task; dueDate: string | null; onDrag: (task: Task | nul
 
 function Card({ task, dueDate, onDrag }: CardProps) {
   const address = `${usePathname()}?task=${task.id}`;
-  const dateName = task.status === "Completed" ? "Finished" : "Due";
+  const dateName = task.actualFinish ? "Finished" : "Due";
   return (
     <Link
       href={address}

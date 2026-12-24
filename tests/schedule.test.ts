@@ -10,6 +10,8 @@ test("a task that hasn't started counts from the project's start, or from today 
   expect(dueDate({ duration: 3 })).toBe("2026-06-12");
   expect(dueDate({ duration: 1 })).toBe("2026-06-10");
   expect(dueDate({ duration: 3 }, "2026-12-30")).toBe("2027-01-01");
+  // It was started once, and moved back.
+  expect(dueDate({ duration: 3, actualStart: "2026-06-02" })).toBe("2026-06-12");
 });
 
 test("a running task counts from the day it started, and is never due before today", () => {
