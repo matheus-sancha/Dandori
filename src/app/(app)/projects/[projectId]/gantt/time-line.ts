@@ -11,8 +11,8 @@ const dayWidths: Record<Zoom, number> = { day: 40, week: 18, month: 6 };
 const leastWidth = 1600;
 /** Room before the first day, for a link that leads around the start of a bar there. */
 const margin = 12;
-/** Ten years. A date further on is most likely a typing mistake, and a column for each day until then would stop the page. */
-const mostDays = 3653;
+/** Ten years of days. A date further on is most likely a typing mistake, and a column for each day until then would stop the page. */
+const mostColumns = 3653;
 /** How many days away today may be and still be on the time line of a project that is all before it or all after it. */
 const nearby = 31;
 
@@ -38,7 +38,7 @@ export function layOutTimeLine(dates: TaskDates[], zoom: Zoom, today: string): T
 
   const columns: Column[] = [];
   let day = start;
-  while ((day <= shown.at(-1)! || place(day) < leastWidth) && countDays(start, day) < mostDays) {
+  while ((day <= shown.at(-1)! || place(day) < leastWidth) && columns.length < mostColumns) {
     const next = startNextColumn(day, zoom);
     columns.push({ day, label: labels[zoom](day), left: place(day), isCurrent: day <= today && today < next });
     day = next;

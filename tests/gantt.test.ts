@@ -199,15 +199,18 @@ test("today has a line, and the Gantt opens on it", async () => {
   expect((await measure(today)).x).toBeLessThan(700);
   // A Completed task is never on the critical path.
   expect(await bar("Order the food").getAttribute("title")).toMatch(/, Completed$/);
-  expect(await colorOf(bar("Order the food"))).not.toBe(await colorOf(bar("Open the fair")));
   // The hall starts today, and the line is in the middle of the day.
   expect((await measure(bar("Book the hall"))).x).toBeCloseTo((await measure(today)).x - 8, 0);
   // Another zoom brings it back to today.
-  await page.getByRole("button", { name: "Months" }).click();
-  await expect.poll(async () => (await measure(bar("Book the hall"))).width).toBe(18);
+  await page.getByRole("button", { name: "Days" }).click();
+  await expect.poll(async () => (await measure(bar("Book the hall"))).width).toBe(120);
   const { x } = await measure(today);
   expect(x).toBeGreaterThan(348);
   expect(x).toBeLessThan(700);
+  // Without the critical path every open bar has the same colour, and a Completed one another.
+  await criticalPath().click();
+  await expect.poll(() => bar("Open the fair").getAttribute("data-critical")).toBe("false");
+  expect(await colorOf(bar("Order the food"))).not.toBe(await colorOf(bar("Open the fair")));
 });
 
 test("signing in leads back to the Gantt as it was", async () => {

@@ -40,6 +40,11 @@ test("a date that is years away doesn't make a column for every day until then",
   expect(width).toBe(12 + 3653 * 40);
 });
 
+test.each<Zoom>(["day", "week", "month"])("a finish after the last day that can be written ends the time line too, in columns of a %s", (zoom) => {
+  // What the Scheduler gives for two days from 9999-12-31.
+  expect(layOut("9999-12-31", "+010000-01", zoom, "2026-06-01").columns.length).toBeLessThanOrEqual(3653);
+});
+
 /* The first bar is in the second row, so its middle is at 60, and bars are 18 high. */
 const from = { left: 100, right: 200, row: 1 };
 
