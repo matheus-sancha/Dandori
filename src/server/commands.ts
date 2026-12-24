@@ -19,7 +19,7 @@ import {
   type TaskStatus,
 } from "@/model";
 import { may, mayChangeSubtask, type Action } from "@/rights";
-import { countDaysPaused, waitsOn } from "@/schedule";
+import { waitsOn } from "@/schedule";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { isAllowed, today } from "./config";
 import { database } from "./database";
@@ -762,18 +762,15 @@ async function listTasksOf(db: PoolClient, projectId: string, memberId: string):
 async function moveTask(db: PoolClient, before: Task, status: TaskStatus): Promise<Task> {
   const actualStart = before.actualStart ?? (status === "On Going" ? today() : null);
   const actualFinish = status === "Completed" ? (before.actualFinish ?? today()) : null;
-  const isPaused = status === "Paused";
+  if (status === "Paused" && before.status !== "Paused") {
+    await db.query("insert into dandori.pauses (task_id, began_on) values ($1, $2)", [before.id, today()]);
+  }
+  if (status !== "Paused") {
+    await db.query("update dandori.pauses set ended_on = $2 where task_id = $1 and ended_on is null", [before.id, today()]);
+  }
   const { rows } = await db.query<Task>(
-    `update dandori.tasks set status = $2, actual_start = $3, actual_finish = $4, days_paused = $5, paused_since = $6
-     where id = $1 returning ${taskColumns}`,
-    [
-      before.id,
-      status,
-      actualStart,
-      actualFinish,
-      isPaused ? before.daysPaused : countDaysPaused(before, today()),
-      isPaused ? (before.pausedSince ?? today()) : null,
-    ],
+    `update dandori.tasks set status = $2, actual_start = $3, actual_finish = $4 where id = $1 returning ${taskColumns}`,
+    [before.id, status, actualStart, actualFinish],
   );
   return rows[0]!;
 }

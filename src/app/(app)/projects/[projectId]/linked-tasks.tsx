@@ -9,6 +9,7 @@ import { CloseIcon, EditIcon } from "@/ui/icons";
 import { describeLink } from "@/ui/link-words";
 import { StatusIcon } from "@/ui/status-icon";
 import { useSave } from "../use-save";
+import { openInPage } from "./board/groupings";
 import { parseNumber } from "./editable-field";
 import { TaskSection } from "./task-section";
 import sectionStyles from "./task-section.module.css";
@@ -83,11 +84,14 @@ function LinkList({ title, prompt, links, otherEnd, task, tasks, free, canChange
         <ul className={styles.links}>
           {links.map((link) => {
             const other = tasks.find(({ id }) => id === link[otherEnd])!;
+            const address = addressOf(other.id);
             return (
               <li key={link.id}>
                 <StatusIcon status={other.status} />
                 <span>
-                  <TaskLink address={addressOf(other.id)}>{other.title}</TaskLink>
+                  <Link href={address} prefetch={false} onNavigate={openInPage(address)}>
+                    {other.title}
+                  </Link>
                   <span className={styles.kind}>{describeLink(link)}</span>
                 </span>
                 {canChange && (
@@ -148,20 +152,6 @@ function LinkList({ title, prompt, links, otherEnd, task, tasks, free, canChange
     </TaskSection>
   );
 }
-
-const TaskLink = ({ address, children }: { address: string; children: string }) => (
-  <Link
-    href={address}
-    prefetch={false}
-    onNavigate={(event) => {
-      // The task is already here, so there is nothing to fetch.
-      event.preventDefault();
-      window.history.pushState(null, "", address);
-    }}
-  >
-    {children}
-  </Link>
-);
 
 type LinkFormProps = {
   link: Dependency;

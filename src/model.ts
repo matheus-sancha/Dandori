@@ -98,11 +98,12 @@ export type Task = {
   actualStart: string | null;
   /** The day it reached Completed, for as long as it is Completed. The Lead can correct this one too. */
   actualFinish: string | null;
-  /** How many days it was paused since it started, without the pause it is in. */
-  daysPaused: number;
-  /** The day that pause began. */
-  pausedSince: string | null;
+  /** Oldest first, and also those from before it started. */
+  pauses: Pause[];
 };
+
+/** A time when a task was Paused: the day that began, and the day it went on, or null when it hasn't yet. */
+export type Pause = { from: string; to: string | null };
 
 /** From what moment of the first task the second one counts its days. */
 export const dependencyTypes = ["Finish to Start", "Start to Start"] as const;

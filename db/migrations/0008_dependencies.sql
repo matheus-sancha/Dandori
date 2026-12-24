@@ -19,11 +19,21 @@ create index on dandori.dependencies (successor_id);
 -- A day the task isn't planned to start before.
 alter table dandori.tasks add column earliest_start date;
 
--- How many days a started task was paused, up to the pause it is in, and the day that one began.
-alter table dandori.tasks add column days_paused integer not null default 0 check (days_paused >= 0);
-alter table dandori.tasks add column paused_since date;
--- Pauses weren't counted until now, so this starts with the ones that are still going on.
-update dandori.tasks set paused_since = (
-  select max(at)::date from dandori.activity_entries
-  where task_id = tasks.id and subtask_id is null and changes -> 'status' ->> 'to' = 'Paused'
-) where status = 'Paused';
+-- When a task was paused. Each pause is kept, because which of its days count depends on when the task really started.
+create table dandori.pauses (
+  id bigint generated always as identity primary key,
+  task_id uuid not null references dandori.tasks,
+  began_on date not null,
+  -- The day the task went on. Empty while it is paused.
+  ended_on date
+);
+create index on dandori.pauses (task_id);
+-- The pauses until now are in the activity. A day is the one it was in the default time zone.
+insert into dandori.pauses (task_id, began_on, ended_on)
+select task_id, (at at time zone 'America/Sao_Paulo')::date, (next_at at time zone 'America/Sao_Paulo')::date
+from (
+  select task_id, at, changes, lead(at) over (partition by task_id order by id) as next_at
+  from dandori.activity_entries where subtask_id is null and changes ? 'status'
+) as moves
+where changes -> 'status' ->> 'to' = 'Paused'
+order by at;

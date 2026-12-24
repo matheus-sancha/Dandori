@@ -119,8 +119,7 @@ test("a task needs only a title", async () => {
     subtasks: [],
     actualStart: null,
     actualFinish: null,
-    daysPaused: 0,
-    pausedSince: null,
+    pauses: [],
   });
 });
 
@@ -216,7 +215,7 @@ test("every change writes one entry, with who made it, when and what changed", a
       action: "changed the task",
       changes: { title: { from: "Book the hall", to: "Book a hall" }, duration: { from: 1, to: 2 } },
     },
-    { ...byAda, taskId: task.id, action: "moved the task", changes: { status: { from: "Not Started", to: "Paused" }, pausedSince: { from: null, to: expect.any(String) } } },
+    { ...byAda, taskId: task.id, action: "moved the task", changes: { status: { from: "Not Started", to: "Paused" }, pauses: { from: [], to: [{ from: expect.any(String), to: null }] } } },
   ]);
 });
 
@@ -1225,27 +1224,15 @@ test("the Lead corrects when a task really started and finished, but not to days
   expect(done(await correct({ actualStart: before, actualFinish: yesterday }))).toMatchObject({ actualStart: before, actualFinish: yesterday });
 });
 
-test("the days a started task is paused are counted, over every pause", async () => {
-  const move = async (status: Task["status"]) => {
-    const { daysPaused, pausedSince } = done(await setTaskStatus(ada, { taskId: task.id, status }));
-    return [daysPaused, pausedSince];
-  };
-  const began = (day: string) => database().query("update dandori.tasks set paused_since = $2 where id = $1", [task.id, day]);
-  const today = await daysAgo(0);
-
-  // Before it started there was nothing to pause.
-  expect(await move("Paused")).toEqual([0, today]);
-  await began(await daysAgo(5));
-  expect(await move("On Going")).toEqual([0, null]);
-
-  done(await correctActualDates(ada, { taskId: task.id, actualStart: await daysAgo(9) }));
-  await move("Paused");
-  await began(await daysAgo(3));
-  expect(await move("Paused")).toEqual([0, await daysAgo(3)]);
-  expect(await move("On Going")).toEqual([3, null]);
-  await move("Paused");
-  await began(await daysAgo(1));
-  expect(await move("In Review")).toEqual([4, null]);
+test("every pause is kept, with the day it began and the day the task went on", async () => {
+  const move = async (status: Task["status"]) => done(await setTaskStatus(ada, { taskId: task.id, status })).pauses;
+  const [today, before] = [await daysAgo(0), await daysAgo(5)];
+  expect(await move("Paused")).toEqual([{ from: today, to: null }]);
+  await database().query("update dandori.pauses set began_on = $2 where task_id = $1", [task.id, before]);
+  expect(await move("Paused")).toEqual([{ from: before, to: null }]);
+  expect(await move("On Going")).toEqual([{ from: before, to: today }]);
+  expect(await move("In Review")).toEqual([{ from: before, to: today }]);
+  expect(await move("Paused")).toEqual([{ from: before, to: today }, { from: today, to: null }]);
 });
 
 test("changes to links and dates read as sentences on the task that they move", async () => {

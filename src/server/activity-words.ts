@@ -43,7 +43,7 @@ const correct =
 /** A link, as it is written down on the task that waits. */
 type WrittenLink = Pick<Dependency, "type" | "delay"> & { title: string };
 
-/** How each field's change reads. */
+/** How each field's change reads. A task's pauses follow from its status, so they aren't here. */
 const wordings: Record<string, Wording> = {
   title: fromTo("title", (title) => `"${title}"`),
   notes: () => ["changed the notes"],

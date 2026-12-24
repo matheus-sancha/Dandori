@@ -3,7 +3,7 @@ import type { Dependency, Project, Task } from "@/model";
 /** What decides a task's dates, apart from its links. */
 export type ScheduledTask = Pick<
   Task,
-  "id" | "status" | "duration" | "earliestStart" | "actualStart" | "actualFinish" | "daysPaused" | "pausedSince"
+  "id" | "status" | "duration" | "earliestStart" | "actualStart" | "actualFinish" | "pauses"
 >;
 
 /** A task's first and last day. What really happened replaces what was planned. */
@@ -49,21 +49,15 @@ export function scheduleTasks(
 
 /** The dates of a task that has started, or null when it hasn't. */
 function findActualDates(task: ScheduledTask, today: string): TaskDates | null {
-  const { status, duration, actualStart, actualFinish } = task;
+  const { status, duration, actualStart, actualFinish, pauses } = task;
   // One that was completed without being On Going first started on the day it finished, as far as anyone knows.
   if (actualFinish) return { start: actualStart ?? actualFinish, finish: actualFinish };
   // A task moved back to Not Started keeps the day it once started, but all of its work is ahead again.
   if (!actualStart || status === "Not Started") return null;
-  return { start: actualStart, finish: latest(addDays(actualStart, duration - 1 + countDaysPaused(task, today)), today) };
-}
-
-/** How many days a task was paused, with the pause it is in. Only days after it started count. */
-export function countDaysPaused(
-  { actualStart, daysPaused, pausedSince }: Pick<Task, "actualStart" | "daysPaused" | "pausedSince">,
-  today: string,
-): number {
-  if (!actualStart || !pausedSince) return daysPaused;
-  return daysPaused + Math.max(0, countDays(latest(pausedSince, actualStart), today));
+  // Only the days after it started count.
+  const pausedDays = pauses.map(({ from, to }) => Math.max(0, countDays(latest(from, actualStart), to ?? today)));
+  const daysPaused = pausedDays.reduce((sum, days) => sum + days, 0);
+  return { start: actualStart, finish: latest(addDays(actualStart, duration - 1 + daysPaused), today) };
 }
 
 /** Whether a task waits on another, directly or through the tasks between them. */

@@ -36,6 +36,12 @@ export function writeBoardAddress(path: string, { group = "status", task, tab }:
   return query.size > 0 ? `${path}?${query}` : path;
 }
 
+/** Opens an address of this same page when its link is clicked. What it shows is already here, so nothing is fetched. */
+export const openInPage = (address: string) => (event: { preventDefault: () => void }) => {
+  event.preventDefault();
+  window.history.pushState(null, "", address);
+};
+
 export function listColumns(grouping: Grouping, buckets: Bucket[], members: Member[], viewer: Member): BoardColumn[] {
   if (grouping === "bucket") return [null, ...buckets].map(describeBucket);
   if (grouping === "priority") return priorities.map(describePriority);

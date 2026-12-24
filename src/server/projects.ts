@@ -26,7 +26,8 @@ export const taskColumns = `
      'dueDate', due_date, 'actualFinish', actual_finish) order by created_at, id), '[]')
    from dandori.subtasks where task_id = tasks.id) as subtasks,
   tasks.actual_start::text as "actualStart", tasks.actual_finish::text as "actualFinish",
-  tasks.days_paused as "daysPaused", tasks.paused_since::text as "pausedSince"`;
+  (select coalesce(json_agg(json_build_object('from', began_on, 'to', ended_on) order by id), '[]')
+   from dandori.pauses where task_id = tasks.id) as pauses`;
 
 export const dependencyColumns = `
   dependencies.id, predecessor_id as predecessor, successor_id as successor, dependencies.type, dependencies.delay`;

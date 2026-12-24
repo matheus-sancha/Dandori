@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Dependency } from "../src/model.ts";
-import { countDaysPaused, scheduleTasks, waitsOn, type ScheduledTask } from "../src/schedule.ts";
+import { scheduleTasks, waitsOn, type ScheduledTask } from "../src/schedule.ts";
 
 type Link = [predecessor: string, successor: string, type?: Dependency["type"], delay?: number];
 
@@ -21,9 +21,8 @@ const unstarted = {
   earliestStart: null,
   actualStart: null,
   actualFinish: null,
-  daysPaused: 0,
-  pausedSince: null,
-} as const;
+  pauses: [],
+} satisfies Omit<ScheduledTask, "id">;
 
 const dependencies = (links: Link[]): Dependency[] =>
   links.map(([predecessor, successor, type = "Finish to Start", delay = 0], place) => ({
@@ -108,23 +107,32 @@ test("a Completed task keeps the days it really took", () => {
 });
 
 test("a Paused task holds what waits on it, and finishes a day later for each day it is paused", () => {
-  const paused = { status: "Paused", duration: 5, actualStart: "2026-06-01", pausedSince: "2026-06-03" } as const;
+  const paused = { status: "Paused", duration: 5, actualStart: "2026-06-01", pauses: [{ from: "2026-06-03", to: null }] } satisfies Partial<ScheduledTask>;
   const plan = (task: Partial<ScheduledTask>, today: string) => schedule({ A: task, B: {} }, [["A", "B"]], { today });
   expect(plan(paused, "2026-06-03")).toEqual({ A: "06-01 to 06-05", B: "06-06 to 06-06" });
   expect(plan(paused, "2026-06-04")).toEqual({ A: "06-01 to 06-06", B: "06-07 to 06-07" });
   expect(plan(paused, "2026-06-10")).toEqual({ A: "06-01 to 06-12", B: "06-13 to 06-13" });
   // It was paused twice, and then goes on.
-  expect(plan({ ...paused, daysPaused: 2 }, "2026-06-04")).toMatchObject({ A: "06-01 to 06-08" });
-  expect(plan({ ...paused, status: "On Going", pausedSince: null, daysPaused: 3 }, "2026-06-06")).toMatchObject({ A: "06-01 to 06-08" });
+  const pauses = [{ from: "2026-06-02", to: "2026-06-04" }, { from: "2026-06-06", to: null }];
+  expect(plan({ ...paused, pauses }, "2026-06-07")).toMatchObject({ A: "06-01 to 06-08" });
+  pauses[1]!.to = "2026-06-07";
+  expect(plan({ ...paused, status: "On Going", pauses }, "2026-06-08")).toMatchObject({ A: "06-01 to 06-08" });
   // One that never started is as long as ever when it does.
   expect(plan({ ...paused, actualStart: null }, "2026-06-10")).toEqual({ A: "06-10 to 06-14", B: "06-15 to 06-15" });
 });
 
-test("days before a task started don't count as paused", () => {
-  const paused = { actualStart: "2026-06-05", daysPaused: 1, pausedSince: "2026-06-03" };
-  expect(countDaysPaused(paused, "2026-06-07")).toBe(3);
-  expect(countDaysPaused({ ...paused, actualStart: null, daysPaused: 0 }, "2026-06-07")).toBe(0);
-  expect(countDaysPaused({ ...paused, pausedSince: "2026-06-08" }, "2026-06-07")).toBe(1);
+test("only the paused days after a task started count, also when its start is corrected later", () => {
+  const finish = (actualStart: string, to: string | null) => {
+    const status = to ? "On Going" : "Paused";
+    const task: Partial<ScheduledTask> = { status, duration: 3, actualStart, pauses: [{ from: "2026-06-01", to }] };
+    return schedule({ A: task }, [], { today: "2026-06-04" }).A;
+  };
+  for (const to of ["2026-06-04", null]) {
+    expect(finish("2026-06-01", to)).toBe("06-01 to 06-06");
+    expect(finish("2026-06-03", to)).toBe("06-03 to 06-06");
+    expect(finish("2026-06-04", to)).toBe("06-04 to 06-06");
+  }
+  expect(finish("2026-05-30", "2026-06-04")).toBe("05-30 to 06-04");
 });
 
 test("a Cancelled task has no dates, and nothing waits for it", () => {

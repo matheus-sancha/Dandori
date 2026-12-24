@@ -154,6 +154,15 @@ test("the Lead corrects the days a task started and finished", async () => {
   await card(ada, "Book the hall Unplaced 3 days Finished 04/03/26").waitFor();
 });
 
+test("a task moved back to Not Started says when it starts, not when it once did", async () => {
+  await card(ada, "Book the hall").click();
+  await details(ada).getByLabel("Status").first().selectOption("On Going");
+  await details(ada).getByLabel("Started", { exact: true }).waitFor();
+  await details(ada).getByLabel("Status").first().selectOption("Not Started");
+  await expect.poll(() => fact(ada, "Starts").textContent()).toBe("01/06/98");
+  expect(await fact(ada, "Started").count()).toBe(0);
+});
+
 test("an open subtask that is due outside its task's dates says so", async () => {
   await run(
     `insert into dandori.subtasks (task_id, project_id, title, due_date)
@@ -165,6 +174,11 @@ test("an open subtask that is due outside its task's dates says so", async () =>
   const warning = details(ada).getByText("Outside the task’s dates");
   await warning.waitFor();
   await fill(ada, "Duration in days", "4");
+  await warning.waitFor({ state: "detached" });
+
+  await fill(ada, "Duration in days", "3");
+  await warning.waitFor();
+  await details(ada).getByRole("button", { name: "Complete Pay the deposit" }).click();
   await warning.waitFor({ state: "detached" });
 });
 

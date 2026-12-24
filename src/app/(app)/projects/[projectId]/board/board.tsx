@@ -36,6 +36,7 @@ import { BucketDialog, NewBucket } from "./buckets";
 import {
   groupings,
   listColumns,
+  openInPage,
   readGrouping,
   readTaskTab,
   writeBoardAddress,
@@ -296,11 +297,7 @@ function Card({ task, address, dueDate, assignees, notes, flag, canMove, onDrag 
       draggable={canMove}
       onDragStart={() => onDrag(true)}
       onDragEnd={() => onDrag(false)}
-      onNavigate={(event) => {
-        // The task is already here, so there is nothing to fetch.
-        event.preventDefault();
-        window.history.pushState(null, "", address);
-      }}
+      onNavigate={openInPage(address)}
     >
       {task.tags.length > 0 && (
         <span className={styles.tags}>
