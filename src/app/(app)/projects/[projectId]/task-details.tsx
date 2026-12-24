@@ -7,6 +7,7 @@ import {
   taskStatuses,
   type ActivitySummary,
   type Bucket,
+  type Dependency,
   type Member,
   type Outcome,
   type Priority,
@@ -15,6 +16,7 @@ import {
   type TaskStatus,
 } from "@/model";
 import { may } from "@/rights";
+import type { TaskDates } from "@/schedule";
 import { listCountedSubtasks } from "@/subtasks";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
@@ -23,12 +25,24 @@ import { CloseIcon } from "@/ui/icons";
 import { PriorityIcon } from "@/ui/priority-icon";
 import { Refusal } from "@/ui/refusal";
 import { Tabs } from "@/ui/tabs";
-import { addSubtask, claimTask, postNote, updateSubtask, updateTag, updateTask } from "../actions";
+import {
+  addDependency,
+  addSubtask,
+  claimTask,
+  correctActualDates,
+  postNote,
+  removeDependency,
+  updateDependency,
+  updateSubtask,
+  updateTag,
+  updateTask,
+} from "../actions";
 import { attempt } from "../attempt";
 import { Assignees } from "./assignees";
 import { Attachments } from "./attachments";
 import type { TaskTab } from "./board/groupings";
 import { EditableField, parseNumber } from "./editable-field";
+import { LinkedTasks } from "./linked-tasks";
 import { StatusCircle } from "./status-circle";
 import { Subtasks } from "./subtasks";
 import { Tags } from "./tags";
@@ -38,7 +52,11 @@ import styles from "./task-details.module.css";
 type TaskDetailsProps = {
   task: Task;
   projectName: string;
-  dueDate: string | null;
+  /** When it starts and finishes. A Cancelled task has no dates. */
+  dates?: TaskDates;
+  /** Every task of the project and the links between them. */
+  tasks: Task[];
+  dependencies: Dependency[];
   activity: ActivitySummary;
   flags: Flag[];
   today: string;
@@ -46,6 +64,8 @@ type TaskDetailsProps = {
   tab: TaskTab;
   addressOf: (tab: TaskTab) => string;
   onOpenTab: (address: string) => void;
+  /** Where the address of another task leads. */
+  addressOfTask: (task: string) => string;
   members: Member[];
   buckets: Bucket[];
   allTags: Tag[];
@@ -72,13 +92,16 @@ type TaskDetailsProps = {
 export function TaskDetails({
   task,
   projectName,
-  dueDate,
+  dates,
+  tasks,
+  dependencies,
   activity,
   flags,
   today,
   tab,
   addressOf,
   onOpenTab,
+  addressOfTask,
   members,
   buckets,
   allTags,
@@ -108,6 +131,9 @@ export function TaskDetails({
   ];
   const isCompleted = task.status === "Completed";
   const canChange = may(viewer, "change a task", task);
+  const canPlan = may(viewer, "change the plan");
+  const canCorrect = canPlan && task.status !== "Not Started";
+  const hasStarted = task.actualStart !== null && task.status !== "Not Started";
   const canComplete = canChange && !isCompleted && task.status !== "Cancelled";
   const canSetProgress = canChange && !isCompleted && listCountedSubtasks(task).length === 0;
   const settle = async (change: Promise<Outcome<unknown>>) => {
@@ -118,6 +144,7 @@ export function TaskDetails({
     return reason;
   };
   const save = (fields: Parameters<typeof updateTask>[1]) => settle(updateTask(task, fields));
+  const correct = (dates: Parameters<typeof correctActualDates>[1]) => settle(correctActualDates(task, dates));
   return (
     <dialog
       ref={panel}
@@ -224,6 +251,12 @@ export function TaskDetails({
                   value={String(task.duration)}
                   save={(duration) => save({ duration: parseNumber(duration) })}
                 />
+                <EditableField
+                  label="Earliest start"
+                  kind="date"
+                  value={task.earliestStart ?? ""}
+                  save={(earliestStart) => save({ earliestStart: earliestStart || null })}
+                />
                 {canSetProgress && (
                   <EditableField
                     label="Progress in %"
@@ -233,6 +266,17 @@ export function TaskDetails({
                   />
                 )}
               </>
+            )}
+            {canCorrect && (
+              <EditableField
+                label="Started"
+                kind="date"
+                value={task.actualStart ?? ""}
+                save={(actualStart) => correct({ actualStart })}
+              />
+            )}
+            {canCorrect && task.actualFinish && (
+              <EditableField label="Finished" kind="date" value={task.actualFinish} save={(actualFinish) => correct({ actualFinish })} />
             )}
             <dl className={styles.facts}>
               {!canChange && (
@@ -244,12 +288,14 @@ export function TaskDetails({
                     {task.priority}
                   </Fact>
                   <Fact name="Duration">{task.duration === 1 ? "1 day" : `${task.duration} days`}</Fact>
+                  {task.earliestStart && <Fact name="Earliest start">{formatDay(task.earliestStart)}</Fact>}
                 </>
               )}
               {!canSetProgress && <Fact name="Progress">{task.progress}%</Fact>}
-              {dueDate && !task.actualFinish && <Fact name="Due">{formatDay(dueDate)}</Fact>}
-              {task.actualStart && <Fact name="Started">{formatDay(task.actualStart)}</Fact>}
-              {task.actualFinish && <Fact name="Finished">{formatDay(task.actualFinish)}</Fact>}
+              {dates && !hasStarted && !task.actualFinish && <Fact name="Starts">{formatDay(dates.start)}</Fact>}
+              {!canCorrect && hasStarted && <Fact name="Started">{formatDay(task.actualStart!)}</Fact>}
+              {dates && !task.actualFinish && <Fact name="Due">{formatDay(dates.finish)}</Fact>}
+              {!canCorrect && task.actualFinish && <Fact name="Finished">{formatDay(task.actualFinish)}</Fact>}
             </dl>
           </div>
           {canChange ? (
@@ -263,8 +309,19 @@ export function TaskDetails({
             task={task}
             members={members}
             viewer={viewer}
+            dates={dates}
             add={(title, assignee) => settle(addSubtask(task, { title, assignees: assignee ? [assignee] : [] }))}
             change={(subtask, fields) => settle(updateSubtask(task, subtask, fields))}
+          />
+          <LinkedTasks
+            task={task}
+            tasks={tasks}
+            dependencies={dependencies}
+            canChange={canPlan}
+            addressOf={addressOfTask}
+            add={(link) => settle(addDependency(task.projectId, link))}
+            change={(link, fields) => settle(updateDependency(task.projectId, link, fields))}
+            remove={(link) => settle(removeDependency(task.projectId, link))}
           />
           <Attachments
             task={task}

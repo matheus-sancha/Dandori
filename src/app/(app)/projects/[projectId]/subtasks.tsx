@@ -1,8 +1,10 @@
 "use client";
 
 import { useOptimistic } from "react";
+import { isDueOutside } from "@/flags";
 import { subtaskStatuses, type Member, type Subtask, type SubtaskStatus, type Task } from "@/model";
 import { may, mayChangeSubtask } from "@/rights";
+import type { TaskDates } from "@/schedule";
 import { listOpenSubtasks } from "@/subtasks";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
@@ -23,13 +25,15 @@ type SubtasksProps = {
   task: Task;
   members: Member[];
   viewer: Member;
+  /** The task's own. */
+  dates?: TaskDates;
   /** Each answers why it was refused, or null when it was saved. */
   add: (title: string, assignee?: string) => Promise<string | null>;
   change: (subtask: string, fields: Parameters<typeof updateSubtask>[2]) => Promise<string | null>;
 };
 
 /** The parts a task is split into. Each opens to change it, for whoever may. */
-export function Subtasks({ task, members, viewer, add, change }: SubtasksProps) {
+export function Subtasks({ task, members, viewer, dates, add, change }: SubtasksProps) {
   const { isSaving, refusal, save, clearRefusal } = useSave();
   const canAdd = may(viewer, "add tasks");
   // Whoever can't open the new subtask to say who does it, says so while adding it.
@@ -39,16 +43,20 @@ export function Subtasks({ task, members, viewer, add, change }: SubtasksProps) 
     <TaskSection title="Subtasks" refusal={refusal} onCloseRefusal={clearRefusal}>
       {task.subtasks.length > 0 && (
         <ul className={styles.list}>
-          {task.subtasks.map((subtask) => (
-            <SubtaskItem
-              key={subtask.id}
-              subtask={subtask}
-              isOpen={listOpenSubtasks(task).includes(subtask)}
-              members={members}
-              canChange={mayChangeSubtask(viewer, task, subtask)}
-              change={(fields) => change(subtask.id, fields)}
-            />
-          ))}
+          {task.subtasks.map((subtask) => {
+            const isOpen = listOpenSubtasks(task).includes(subtask);
+            return (
+              <SubtaskItem
+                key={subtask.id}
+                subtask={subtask}
+                isOpen={isOpen}
+                isOutside={isOpen && isDueOutside(subtask, dates)}
+                members={members}
+                canChange={mayChangeSubtask(viewer, task, subtask)}
+                change={(fields) => change(subtask.id, fields)}
+              />
+            );
+          })}
         </ul>
       )}
       {canAdd && (
@@ -87,12 +95,14 @@ export function Subtasks({ task, members, viewer, add, change }: SubtasksProps) 
 type SubtaskItemProps = {
   subtask: Subtask;
   isOpen: boolean;
+  /** Whether it is due outside its task's dates. */
+  isOutside: boolean;
   members: Member[];
   canChange: boolean;
   change: (fields: Parameters<typeof updateSubtask>[2]) => Promise<string | null>;
 };
 
-function SubtaskItem({ subtask, isOpen, members, canChange, change }: SubtaskItemProps) {
+function SubtaskItem({ subtask, isOpen, isOutside, members, canChange, change }: SubtaskItemProps) {
   const { refusal, save, clearRefusal } = useSave();
   const [status, showStatus] = useOptimistic(subtask.status);
   const move = (status: SubtaskStatus) =>
@@ -100,7 +110,7 @@ function SubtaskItem({ subtask, isOpen, members, canChange, change }: SubtaskIte
       showStatus(status);
       return change({ status });
     });
-  const summary = <Summary subtask={{ ...subtask, status }} assignees={findAssignees(subtask, members)} />;
+  const summary = <Summary subtask={{ ...subtask, status }} isOutside={isOutside} assignees={findAssignees(subtask, members)} />;
   return (
     <li className={styles.subtask} data-status={status}>
       <StatusCircle
@@ -156,7 +166,7 @@ function SubtaskItem({ subtask, isOpen, members, canChange, change }: SubtaskIte
   );
 }
 
-function Summary({ subtask, assignees }: { subtask: Subtask; assignees: Member[] }) {
+function Summary({ subtask, isOutside, assignees }: { subtask: Subtask; isOutside: boolean; assignees: Member[] }) {
   const { title, status, progress, dueDate, actualFinish } = subtask;
   const [date, dateName] = actualFinish ? [actualFinish, "Finished"] : [dueDate, "Due"];
   return (
@@ -174,6 +184,7 @@ function Summary({ subtask, assignees }: { subtask: Subtask; assignees: Member[]
               {formatDay(date)}
             </span>
           )}
+          {isOutside && <span className={styles.outside}>Outside the task’s dates</span>}
         </span>
       </span>
       {assignees.map(({ id, name }) => (

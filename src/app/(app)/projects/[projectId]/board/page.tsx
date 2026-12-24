@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { summarizeActivity } from "@/server/activity";
 import { today } from "@/server/config";
 import { requirePerson } from "@/server/people";
-import { listBuckets, listTasks, openProject } from "@/server/projects";
+import { listBuckets, listDependencies, listTasks, openProject } from "@/server/projects";
 import { listTags } from "@/server/tags";
 import { ProjectPage } from "../project-page";
 import { Board } from "./board";
@@ -19,8 +19,9 @@ export default async function ProjectBoard({ params, searchParams }: PageProps<"
   const opened = await openProject(person, projectId);
   if (!opened) notFound();
   const { project, members, viewer } = opened;
-  const [tasks, activity, buckets, tags] = await Promise.all([
+  const [tasks, dependencies, activity, buckets, tags] = await Promise.all([
     listTasks(person, project.id),
+    listDependencies(person, project.id),
     summarizeActivity(person, project.id),
     listBuckets(person, project.id),
     listTags(),
@@ -30,6 +31,7 @@ export default async function ProjectBoard({ params, searchParams }: PageProps<"
       <Board
         project={project}
         tasks={tasks}
+        dependencies={dependencies}
         activity={activity}
         buckets={buckets}
         allTags={tags}

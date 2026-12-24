@@ -69,6 +69,29 @@ export async function setTaskStatus({ projectId, id }: TaskAddress, status: Task
   return show(await commands.setTaskStatus(await requireBoardUser(projectId), { taskId: id, status }));
 }
 
+export async function correctActualDates(
+  { projectId, id }: TaskAddress,
+  dates: Omit<Parameters<typeof commands.correctActualDates>[1], "taskId">,
+) {
+  return show(await commands.correctActualDates(await requireBoardUser(projectId), { taskId: id, ...dates }));
+}
+
+export async function addDependency(projectId: string, link: Parameters<typeof commands.addDependency>[1]) {
+  return show(await commands.addDependency(await requireBoardUser(projectId), link));
+}
+
+export async function updateDependency(
+  projectId: string,
+  dependencyId: string,
+  fields: Omit<Parameters<typeof commands.updateDependency>[1], "dependencyId">,
+) {
+  return show(await commands.updateDependency(await requireBoardUser(projectId), { dependencyId, ...fields }));
+}
+
+export async function removeDependency(projectId: string, dependencyId: string) {
+  return show(await commands.removeDependency(await requireBoardUser(projectId), { dependencyId }));
+}
+
 export async function postNote({ projectId, id }: TaskAddress, fields: Omit<Parameters<typeof commands.postNote>[1], "taskId">) {
   return show(await commands.postNote(await requireBoardUser(projectId), { taskId: id, ...fields }));
 }

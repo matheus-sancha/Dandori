@@ -78,6 +78,8 @@ export type Task = {
   notes: string;
   /** In whole calendar days. */
   duration: number;
+  /** A day it isn't planned to start before. */
+  earliestStart: string | null;
   status: TaskStatus;
   /**
    * A percentage. A Completed task is always at 100. Before that it is the mean of the subtasks, rounded down and
@@ -92,10 +94,31 @@ export type Task = {
   tags: Tag[];
   attachments: Attachment[];
   subtasks: Subtask[];
-  /** The day it first entered On Going. */
+  /** The day it first entered On Going, unless the Lead corrected it. */
   actualStart: string | null;
-  /** The day it reached Completed, for as long as it is Completed. */
+  /** The day it reached Completed, for as long as it is Completed. The Lead can correct this one too. */
   actualFinish: string | null;
+  /** Oldest first, and also those from before it started. */
+  pauses: Pause[];
+};
+
+/** A time when a task was Paused: the day that began, and the day it went on, or null when it hasn't yet. */
+export type Pause = { from: string; to: string | null };
+
+/** From what moment of the first task the second one counts its days. */
+export const dependencyTypes = ["Finish to Start", "Start to Start"] as const;
+export type DependencyType = (typeof dependencyTypes)[number];
+
+/** A link between two tasks of one project, where one waits on the other. */
+export type Dependency = {
+  id: string;
+  /** The id of the task that comes first. */
+  predecessor: string;
+  /** The id of the task that waits on it. */
+  successor: string;
+  type: DependencyType;
+  /** In whole days. Below 0 it is how many days early the successor may start. */
+  delay: number;
 };
 
 /** A subtask isn't reviewed on its own. */

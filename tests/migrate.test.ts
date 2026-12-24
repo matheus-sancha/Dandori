@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -41,6 +41,35 @@ test("two runs at the same time apply each migration once", async () => {
   await add("0001_table.sql", "create table dandori.things (id int)");
   const runs = await Promise.all([migrate(database.url, folder), migrate(database.url, folder)]);
   expect(runs.flat()).toEqual(["0001_table.sql"]);
+});
+
+test("pauses from before they were kept come from the activity, on the day it was in Dandori", async () => {
+  const migrations = new URL("../db/migrations/", import.meta.url);
+  await cp(migrations, folder, { recursive: true });
+  await rm(new URL("0008_dependencies.sql", folder));
+  await migrate(database.url, folder);
+  const ids = { person: crypto.randomUUID(), project: crypto.randomUUID(), task: crypto.randomUUID() };
+  await query(database.url, "insert into dandori.people (id, github_login, name) values ($1, 'ada-l', 'Ada')", [ids.person]);
+  await query(database.url, "insert into dandori.projects (id, name, start_date) values ($1, 'Spring fair', '2026-12-01')", [ids.project]);
+  await query(database.url, "insert into dandori.tasks (id, project_id, title, status) values ($1, $2, 'Book the hall', 'Paused')", [
+    ids.task,
+    ids.project,
+  ]);
+  // The first and the last one are late in the evening in São Paulo, when it is already the next day in UTC.
+  for (const [at, status] of [["2026-12-11T01:30Z", "Paused"], ["2026-12-13T15:00Z", "On Going"], ["2026-12-21T01:30Z", "Paused"]]) {
+    await query(
+      database.url,
+      `insert into dandori.activity_entries (project_id, task_id, author_id, at, action, changes)
+       values ($1, $2, $3, $4, 'moved the task', $5)`,
+      [ids.project, ids.task, ids.person, at, { status: { from: "", to: status } }],
+    );
+  }
+
+  expect(await migrate(database.url, migrations)).toContain("0008_dependencies.sql");
+  expect(await query(database.url, "select began_on::text, ended_on::text from dandori.pauses order by id")).toEqual([
+    { began_on: "2026-12-10", ended_on: "2026-12-13" },
+    { began_on: "2026-12-20", ended_on: null },
+  ]);
 });
 
 test("a Supabase database has to prove who it is, and one on your computer doesn't", () => {

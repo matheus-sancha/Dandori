@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import type { Bucket, Member, Project, Task } from "@/model";
+import type { Bucket, Dependency, Member, Project, Task } from "@/model";
 import { isAllowed } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
@@ -10,7 +10,8 @@ export const projectColumns = `projects.id, projects.name, projects.start_date::
 const subtaskProgress = "case when subtasks.status = 'Completed' then 100 else subtasks.progress end";
 
 export const taskColumns = `
-  tasks.id, tasks.project_id as "projectId", tasks.title, tasks.notes, tasks.duration, tasks.status,
+  tasks.id, tasks.project_id as "projectId", tasks.title, tasks.notes, tasks.duration,
+  tasks.earliest_start::text as "earliestStart", tasks.status,
   case when tasks.status = 'Completed' then 100 else coalesce(
     (select floor(avg(${subtaskProgress}))::integer from dandori.subtasks where task_id = tasks.id and status <> 'Cancelled'),
     tasks.progress) end as progress, tasks.priority,
@@ -24,7 +25,12 @@ export const taskColumns = `
      'assignees', array(select person_id from dandori.subtask_assignees where subtask_id = subtasks.id order by assigned_at, person_id),
      'dueDate', due_date, 'actualFinish', actual_finish) order by created_at, id), '[]')
    from dandori.subtasks where task_id = tasks.id) as subtasks,
-  tasks.actual_start::text as "actualStart", tasks.actual_finish::text as "actualFinish"`;
+  tasks.actual_start::text as "actualStart", tasks.actual_finish::text as "actualFinish",
+  (select coalesce(json_agg(json_build_object('from', began_on, 'to', ended_on) order by id), '[]')
+   from dandori.pauses where task_id = tasks.id) as pauses`;
+
+export const dependencyColumns = `
+  dependencies.id, predecessor_id as predecessor, successor_id as successor, dependencies.type, dependencies.delay`;
 
 const personColumns = `people.id, people.kind, people.name, people.github_login as "githubLogin"`;
 
@@ -93,6 +99,21 @@ export async function listBuckets(person: Person, projectId: string, db: Pick<Po
     `select buckets.id, buckets.name from dandori.buckets
      join dandori.memberships on memberships.project_id = buckets.project_id
      where buckets.project_id = $1 and memberships.person_id = $2 order by buckets.position`,
+    [projectId, person.id],
+  );
+  return rows;
+}
+
+/** The links between a project's tasks, oldest first. There are none for someone who isn't a member of it. */
+export async function listDependencies(
+  person: Person,
+  projectId: string,
+  db: Pick<PoolClient, "query"> = database(),
+): Promise<Dependency[]> {
+  const { rows } = await db.query<Dependency>(
+    `select ${dependencyColumns} from dandori.dependencies
+     join dandori.memberships on memberships.project_id = dependencies.project_id
+     where dependencies.project_id = $1 and memberships.person_id = $2 order by dependencies.created_at, dependencies.id`,
     [projectId, person.id],
   );
   return rows;

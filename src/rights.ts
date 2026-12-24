@@ -4,6 +4,8 @@ import type { Member, Subtask, Task } from "@/model";
 export type Action =
   /** Its settings, its members and its buckets. */
   | "manage the project"
+  /** The links between its tasks, and the days they really started and finished. */
+  | "change the plan"
   /** And subtasks, also to a task of someone else. */
   | "add tasks"
   /** On any task's activity. */
@@ -21,7 +23,7 @@ export function may(member: Pick<Member, "id" | "role">, action: Action, task?: 
   if (member.role === "Lead") return true;
   if (member.role === "Sponsor") return false;
   if (action === "change a task") return task !== undefined && task.assignees.includes(member.id);
-  return action !== "manage the project";
+  return action !== "manage the project" && action !== "change the plan";
 }
 
 /** Whether a member can take a task for themselves, which works while nobody holds it. */

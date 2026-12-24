@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import {
+  dependencyTypes,
   priorities,
   roles,
   subtaskStatuses,
@@ -8,6 +9,7 @@ import {
   taskStatuses,
   type Attachment,
   type Bucket,
+  type Dependency,
   type Member,
   type Outcome,
   type Project,
@@ -17,11 +19,12 @@ import {
   type TaskStatus,
 } from "@/model";
 import { may, mayChangeSubtask, type Action } from "@/rights";
+import { waitsOn } from "@/schedule";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { isAllowed, today } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
-import { listBuckets, listMembers, projectColumns, taskColumns } from "./projects";
+import { dependencyColumns, listBuckets, listDependencies, listMembers, projectColumns, taskColumns } from "./projects";
 
 /*
  * Every change to a project goes through this file, whoever asks for it and from wherever. Each command checks the
@@ -46,6 +49,19 @@ const duration = z
   .min(1, wholeDays)
   .max(10_000, "The duration can't be more than 10,000 days.")
   .describe("Whole calendar days");
+const earliestStart = z.iso.date("Give the earliest start as a day, such as 2026-01-31.").describe("YYYY-MM-DD");
+const actualDate = z.iso.date("Give the day as a date, such as 2026-01-31.").describe("YYYY-MM-DD");
+const noSuchDependency = "There is no such link, or you aren't a member of its project.";
+const dependencyId = z.uuid(noSuchDependency);
+const dependencyType = z.enum(dependencyTypes, `A link can be ${dependencyTypes.join(" or ")}.`);
+const wholeDelay = "The delay has to be a whole number of days, such as 2, 0 or -1.";
+const farDelay = "The delay can't be more than 10,000 days.";
+const delay = z
+  .number(wholeDelay)
+  .int(wholeDelay)
+  .min(-10_000, farDelay)
+  .max(10_000, farDelay)
+  .describe("Whole calendar days. Below 0 the successor may start that many days early");
 const percentage = "The progress has to be a whole number from 0 to 100.";
 const progress = z.number(percentage).int(percentage).min(0, percentage).max(100, percentage).describe("A percentage");
 const priority = z.enum(priorities, `A task's priority can be ${priorities.join(", ")}.`);
@@ -96,11 +112,12 @@ export const updateTagInput = z.object({
 export const createTaskInput = z.object({
   projectId,
   title,
-  ...z.object({ notes, duration, priority, assignees, bucket: bucketId, tags, attachments: z.array(attachment) }).partial().shape,
+  ...z.object({ notes, duration, earliestStart, priority, assignees, bucket: bucketId, tags, attachments: z.array(attachment) }).partial().shape,
 });
 export const updateTaskInput = z.object({
   taskId,
   ...z.object({ title, notes, duration, progress, priority }).partial().shape,
+  earliestStart: earliestStart.nullable().optional(),
   bucket: bucketId.nullable().optional(),
   // What to add and what to take off, not the whole list, so that two people who change it don't undo each other.
   ...z.object({ assign: assignees, unassign: assignees, tag: tags, untag: tags }).partial().shape,
@@ -109,6 +126,15 @@ export const updateTaskInput = z.object({
 });
 export const claimTaskInput = z.object({ taskId });
 export const setTaskStatusInput = z.object({ taskId, status: z.enum(taskStatuses, "There is no such status.") });
+export const correctActualDatesInput = z.object({ taskId, ...z.object({ actualStart: actualDate, actualFinish: actualDate }).partial().shape });
+export const addDependencyInput = z.object({
+  predecessor: taskId.describe("The task that comes first"),
+  successor: taskId.describe("The task that waits on it"),
+  type: dependencyType.default("Finish to Start"),
+  delay: delay.default(0),
+});
+export const updateDependencyInput = z.object({ dependencyId, type: dependencyType.optional(), delay: delay.optional() });
+export const removeDependencyInput = z.object({ dependencyId });
 export const postNoteInput = z.object({
   taskId,
   text: z.string().trim().min(1, "Write something in the note.").max(5_000, "Keep the note under 5,000 characters."),
@@ -318,12 +344,12 @@ export function updateTag(author: Person, input: z.input<typeof updateTagInput>)
 /** Adds a task. Whoever adds it may fill it in at once, also when it isn't theirs to change afterwards. */
 export function createTask(author: Person, input: z.input<typeof createTaskInput>): Promise<Outcome<Task>> {
   return change(author, createTaskInput, input, async (db, { projectId, ...fields }) => {
-    const { title, notes, duration, priority, assignees = [], bucket, tags = [], attachments = [] } = fields;
+    const { title, notes, duration, earliestStart, priority, assignees = [], bucket, tags = [], attachments = [] } = fields;
     await enterProject(db, author, projectId, "add tasks");
     const { rows } = await db.query<{ id: string }>(
-      `insert into dandori.tasks (project_id, title, notes, duration, priority)
-       values ($1, $2, coalesce($3, ''), coalesce($4, 1), coalesce($5, 'Medium')) returning id`,
-      [projectId, title, notes, duration, priority],
+      `insert into dandori.tasks (project_id, title, notes, duration, priority, earliest_start)
+       values ($1, $2, coalesce($3, ''), coalesce($4, 1), coalesce($5, 'Medium'), $6) returning id`,
+      [projectId, title, notes, duration, priority, earliestStart],
     );
     const { id } = rows[0]!;
     await setAssignees(db, author, "task", { id, projectId, assignees: [] }, assignees);
@@ -341,6 +367,7 @@ export function updateTask(author: Person, input: z.input<typeof updateTaskInput
     const { title, notes, duration, progress, priority, bucket } = fields;
     const { assign = [], unassign = [], tag = [], untag = [], attach = [], detach = [] } = fields;
     const before = await enterTask(db, author, taskId, "change a task");
+    const { earliestStart = before.earliestStart } = fields;
     if (progress !== undefined && before.status === "Completed") {
       throw new Refusal("A Completed task is always at 100%. Move it to another status to change its progress.");
     }
@@ -350,9 +377,9 @@ export function updateTask(author: Person, input: z.input<typeof updateTaskInput
     await db.query(
       `update dandori.tasks set title = coalesce($2, title), notes = coalesce($3, notes),
          duration = coalesce($4, duration), progress = coalesce($5, progress),
-         priority = coalesce($6, priority)
+         priority = coalesce($6, priority), earliest_start = $7
        where id = $1`,
-      [taskId, title, notes, duration, progress, priority],
+      [taskId, title, notes, duration, progress, priority, earliestStart],
     );
     await setAssignees(db, author, "task", before, [...before.assignees.filter((id) => !unassign.includes(id)), ...assign]);
     if (bucket !== undefined) await setBucket(db, author, before, bucket);
@@ -391,6 +418,71 @@ export function setTaskStatus(author: Person, input: z.input<typeof setTaskStatu
     if (isWorkDone(status)) refuseOpenSubtasks(before);
     const task = await moveTask(db, before, status);
     return { value: task, entries: [describeTaskChange("moved the task", before, task)] };
+  });
+}
+
+/** Corrects the days a task really started and finished, when its status was changed on another day. */
+export function correctActualDates(author: Person, input: z.input<typeof correctActualDatesInput>): Promise<Outcome<Task>> {
+  return change(author, correctActualDatesInput, input, async (db, { taskId, ...dates }) => {
+    const before = await enterTask(db, author, taskId, "change the plan");
+    const { actualStart = before.actualStart, actualFinish = before.actualFinish } = dates;
+    if (before.status === "Not Started") throw new Refusal("This task hasn't started. Move it to On Going first.");
+    if (dates.actualFinish && before.status !== "Completed") throw new Refusal("This task isn't finished. Move it to Completed first.");
+    if ([actualStart, actualFinish].some((day) => day !== null && day > today())) {
+      throw new Refusal("A task can't have started or finished on a day that is still to come.");
+    }
+    if (actualStart && actualFinish && actualStart > actualFinish) throw new Refusal("A task can't finish before it started.");
+    await db.query("update dandori.tasks set actual_start = $2, actual_finish = $3 where id = $1", [taskId, actualStart, actualFinish]);
+    const task = await readTask(db, taskId);
+    return { value: task, entries: [describeTaskChange("corrected the dates", before, task)] };
+  });
+}
+
+/** Makes one task wait on another. A link's changes are written on the task that waits, because its dates follow from it. */
+export function addDependency(author: Person, input: z.input<typeof addDependencyInput>): Promise<Outcome<Dependency>> {
+  return change(author, addDependencyInput, input, async (db, { predecessor, successor, type, delay }) => {
+    const projectId = await findProjectOf(db, author, successor);
+    const isSameProject = (await findProjectOf(db, author, predecessor)) === projectId;
+    await enterProject(db, author, projectId, "change the plan");
+    if (!isSameProject) throw new Refusal("A task can only be linked to tasks of its own project.");
+    if (predecessor === successor) throw new Refusal("A task can't wait on itself.");
+    const dependencies = await listDependencies(author, projectId, db);
+    if (dependencies.some((link) => [link.predecessor, link.successor].every((id) => id === predecessor || id === successor))) {
+      throw new Refusal("These two tasks are already linked. Change that link instead.");
+    }
+    if (waitsOn(predecessor, successor, dependencies)) {
+      const [first, second] = [await readTask(db, predecessor), await readTask(db, successor)];
+      throw new Refusal(`That would close a loop, because "${first.title}" already waits on "${second.title}" through other tasks.`);
+    }
+    const { rows } = await db.query<Dependency>(
+      `insert into dandori.dependencies (project_id, predecessor_id, successor_id, type, delay)
+       values ($1, $2, $3, $4, $5) returning ${dependencyColumns}`,
+      [projectId, predecessor, successor, type, delay],
+    );
+    const dependency = rows[0]!;
+    return { value: dependency, entries: [await describeDependencyChange(db, projectId, "added a link", null, dependency)] };
+  });
+}
+
+/** Gives a link another type, another delay, or both. */
+export function updateDependency(author: Person, input: z.input<typeof updateDependencyInput>): Promise<Outcome<Dependency>> {
+  return change(author, updateDependencyInput, input, async (db, { dependencyId, type, delay }) => {
+    const { projectId, dependency: before } = await enterDependency(db, author, dependencyId);
+    const { rows } = await db.query<Dependency>(
+      `update dandori.dependencies set type = coalesce($2, type), delay = coalesce($3, delay) where id = $1 returning ${dependencyColumns}`,
+      [dependencyId, type, delay],
+    );
+    const dependency = rows[0]!;
+    return { value: dependency, entries: [await describeDependencyChange(db, projectId, "changed a link", before, dependency)] };
+  });
+}
+
+/** Removes a link, and answers what it was. */
+export function removeDependency(author: Person, input: z.input<typeof removeDependencyInput>): Promise<Outcome<Dependency>> {
+  return change(author, removeDependencyInput, input, async (db, { dependencyId }) => {
+    const { projectId, dependency } = await enterDependency(db, author, dependencyId);
+    await db.query("delete from dandori.dependencies where id = $1", [dependencyId]);
+    return { value: dependency, entries: [await describeDependencyChange(db, projectId, "removed a link", dependency, null)] };
   });
 }
 
@@ -533,8 +625,23 @@ const describeBucketChange = (projectId: string, before: Bucket[], after: Bucket
   changes: differences({ buckets: before.map(({ name }) => name) }, { buckets: after.map(({ name }) => name) }),
 });
 
+/** The link is named by the title of the task that comes first. Without a `before` it is new, and without an `after` it is gone. */
+async function describeDependencyChange(
+  db: PoolClient,
+  projectId: string,
+  action: string,
+  before: Dependency | null,
+  after: Dependency | null,
+): Promise<NewEntry> {
+  const { predecessor, successor } = (after ?? before)!;
+  const { title } = await readTask(db, predecessor);
+  const write = (link: Dependency | null) => ({ waitsOn: link && { title, type: link.type, delay: link.delay } });
+  return { projectId, taskId: successor, action, changes: differences(write(before), write(after)) };
+}
+
 const refusals: Record<Action, string> = {
   "manage the project": "Only the project's Lead can change its settings, members and buckets.",
+  "change the plan": "Only the project's Lead can link tasks and correct the days they started and finished.",
   "change tags": "The Sponsor can see a project but not change tags.",
   "add tasks": "The Sponsor can see a project but not add tasks to it.",
   "post notes": "The Sponsor can see a project but not post notes on its tasks.",
@@ -552,9 +659,10 @@ async function enterProject(
   db: PoolClient,
   person: Person,
   id: string,
-  action: "manage the project" | "add tasks" | "change tags",
+  action: "manage the project" | "change the plan" | "add tasks" | "change tags",
 ): Promise<Project> {
-  const { project, role } = await lockProject(db, person, id, action === "manage the project" ? "update" : "share");
+  const isAlone = action === "manage the project" || action === "change the plan";
+  const { project, role } = await lockProject(db, person, id, isAlone ? "update" : "share");
   if (!may({ id: person.id, role }, action)) throw new Refusal(refusals[action]);
   return project;
 }
@@ -574,16 +682,38 @@ async function lockProject(db: PoolClient, person: Person, id: string, strength:
 
 /** The task as it is now, kept from changing until this command is done. Refuses whoever may not do `action` with it. */
 async function enterTask(db: PoolClient, person: Person, id: string, action: Exclude<Action, "manage the project" | "change tags">): Promise<Task> {
+  const { task, role } = await lockTask(db, person, await findProjectOf(db, person, id), id);
+  if (!may({ id: person.id, role }, action, task)) throw new Refusal(refusals[action]);
+  return task;
+}
+
+/** The id of the project a task is in, which never changes. */
+async function findProjectOf(db: PoolClient, person: Person, taskId: string): Promise<string> {
   const { rows } = await db.query<Pick<Task, "projectId">>(
     `select tasks.project_id as "projectId" from dandori.tasks
      join dandori.memberships on memberships.project_id = tasks.project_id
      where tasks.id = $1 and memberships.person_id = $2`,
-    [id, person.id],
+    [taskId, person.id],
   );
   if (!rows[0]) throw new Refusal(noSuchTask);
-  const { task, role } = await lockTask(db, person, rows[0].projectId, id);
-  if (!may({ id: person.id, role }, action, task)) throw new Refusal(refusals[action]);
-  return task;
+  return rows[0].projectId;
+}
+
+/** A link to change, with its whole project locked, because every task after it moves along. */
+async function enterDependency(db: PoolClient, person: Person, id: string): Promise<{ projectId: string; dependency: Dependency }> {
+  const { rows } = await db.query<{ projectId: string }>(
+    `select dependencies.project_id as "projectId" from dandori.dependencies
+     join dandori.memberships on memberships.project_id = dependencies.project_id
+     where dependencies.id = $1 and memberships.person_id = $2`,
+    [id, person.id],
+  );
+  if (!rows[0]) throw new Refusal(noSuchDependency);
+  const { projectId } = rows[0];
+  await enterProject(db, person, projectId, "change the plan");
+  const dependency = (await listDependencies(person, projectId, db)).find((dependency) => dependency.id === id);
+  // Someone else removed it a moment ago.
+  if (!dependency) throw new Refusal(noSuchDependency);
+  return { projectId, dependency };
 }
 
 /** A subtask to change, and its task. The whole task is locked, because its progress and status depend on every subtask. */
@@ -632,6 +762,12 @@ async function listTasksOf(db: PoolClient, projectId: string, memberId: string):
 async function moveTask(db: PoolClient, before: Task, status: TaskStatus): Promise<Task> {
   const actualStart = before.actualStart ?? (status === "On Going" ? today() : null);
   const actualFinish = status === "Completed" ? (before.actualFinish ?? today()) : null;
+  if (status === "Paused" && before.status !== "Paused") {
+    await db.query("insert into dandori.pauses (task_id, began_on) values ($1, $2)", [before.id, today()]);
+  }
+  if (status !== "Paused") {
+    await db.query("update dandori.pauses set ended_on = $2 where task_id = $1 and ended_on is null", [before.id, today()]);
+  }
   const { rows } = await db.query<Task>(
     `update dandori.tasks set status = $2, actual_start = $3, actual_finish = $4 where id = $1 returning ${taskColumns}`,
     [before.id, status, actualStart, actualFinish],

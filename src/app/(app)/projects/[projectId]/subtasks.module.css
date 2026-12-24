@@ -83,6 +83,10 @@
   gap: 4px;
 }
 
+.outside {
+  color: var(--warning);
+}
+
 .date svg {
   width: 16px;
   height: 16px;

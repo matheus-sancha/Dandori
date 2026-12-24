@@ -1,0 +1,82 @@
+.sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.none,
+.kind,
+.form p {
+  color: var(--text-soft);
+}
+
+.kind,
+.form p {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.kind {
+  display: block;
+}
+
+.links {
+  display: grid;
+  gap: 8px;
+}
+
+.links li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: start;
+  column-gap: 8px;
+}
+
+.links a {
+  color: var(--accent);
+}
+
+.links li > button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: -8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.links li > button:hover {
+  background: var(--surface-hover);
+}
+
+.links li > button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.form {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+}
+
+@media (max-width: 700px) {
+  .sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .links li > button {
+    width: 40px;
+    height: 40px;
+  }
+}

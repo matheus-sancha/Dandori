@@ -21,8 +21,8 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 | `src/ui/` | The shared look: `theme.css` holds the colours and sizes, and the components use them |
 | `src/model.ts` | The shape of projects and tasks, for the server and the screens |
 | `src/rights.ts` | What each role may do, for the commands that refuse it and the screens that don't offer it |
-| `src/schedule.ts` | Works out the dates of tasks from what is known about them, with no database |
-| `src/flags.ts` | Works out what about a task needs attention: Blocked and Quiet |
+| `src/schedule.ts` | The Scheduler: works out the dates of a project's tasks from their links and what really happened, with no database. Dates are never stored |
+| `src/flags.ts` | Works out what about a task needs attention: Blocked, Quiet and Unplaced, and a subtask that is due outside its task's dates |
 | `src/subtasks.ts` | Which subtasks are open and which count, for the commands and the screens |
 | `src/server/` | Code that runs only on the server. `people.ts` says who is asking, `commands.ts` makes every change to a project, `projects.ts` reads them, `activity.ts` reads what happened to tasks, with `activity-words.ts` to say it in words, and `tags.ts` reads the tags that all projects share |
 | `src/mcp/tools.ts` | The tools agents can call |
@@ -35,7 +35,7 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 - Ask `people.ts` who someone is. Never read it from `user_metadata`, which people can edit themselves.
 - Change a project or a task only through a command in `commands.ts`, which checks the rules and writes the activity entry. Every read in `projects.ts` and `activity.ts` takes the person and leaves out what they aren't a member of.
 - A new field of a task or a subtask also needs its words in `activity-words.ts`, or its changes only say that the task changed.
-- Start a command on a project, task or subtask that exists with `enterProject`, `enterTask` or `enterSubtask`. They lock what it changes and check the rights.
+- Start a command on a project, task or subtask that exists with `enterProject`, `enterTask` or `enterSubtask`, and one on a link between tasks with `enterDependency`. They lock what it changes and check the rights.
 - Take colours from `theme.css`, and name a new one there with its light and dark value. Only the accent block may hold the accent.
 - Redirect people only to addresses that pass through `safeReturnPath` or come from Supabase. A link that someone added to a task is always `http` or `https`, which `commands.ts` checks.
 - When a setting, a command or a set-up step changes, update `README.md` in the same pull request.
