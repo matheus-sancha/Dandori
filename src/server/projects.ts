@@ -58,19 +58,18 @@ export async function openProject(person: Person, id: string) {
   return viewer ? { project, members, viewer } : null;
 }
 
-/** Who is in a project: the Lead, then the others by name. There is nobody for someone who isn't a member of it. */
-export async function listMembers(person: Person, projectId: string): Promise<Member[]> {
-  const members = await readMembers(database(), projectId);
-  return members.some(({ id }) => id === person.id) ? members : [];
-}
-
-/** The same for a command, which has already checked who is asking. */
-export async function readMembers(db: Pick<PoolClient, "query">, projectId: string): Promise<Member[]> {
+/**
+ * Who is in a project: the Lead, then the others by name. There is nobody for someone who isn't a member of it.
+ * A command passes its own connection, to read what it has locked.
+ */
+export async function listMembers(person: Person, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Member[]> {
   const { rows } = await db.query<Member>(
     `select ${personColumns}, memberships.role from dandori.memberships
      join dandori.people on people.id = memberships.person_id
-     where memberships.project_id = $1 order by memberships.role <> 'Lead', people.name, people.id`,
-    [projectId],
+     where memberships.project_id = $1
+       and exists (select from dandori.memberships where project_id = $1 and person_id = $2)
+     order by memberships.role <> 'Lead', people.name, people.id`,
+    [projectId, person.id],
   );
   return rows;
 }

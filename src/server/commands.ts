@@ -5,7 +5,7 @@ import { may, type Action } from "@/rights";
 import { isAllowed, today } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
-import { projectColumns, readMembers, taskColumns } from "./projects";
+import { listMembers, projectColumns, taskColumns } from "./projects";
 
 /*
  * Every change to a project goes through this file, whoever asks for it and from wherever. Each command checks the
@@ -92,14 +92,14 @@ export function addMember(author: Person, input: z.input<typeof addMemberInput>)
     if (!rows[0] || !isAllowed(rows[0].githubLogin)) {
       throw new Refusal("Only someone who may use Dandori and has signed in once can be added.");
     }
-    const members = await readMembers(db, projectId);
+    const members = await listMembers(author, projectId, db);
     const known = members.find(({ id }) => id === memberId);
     if (known) throw new Refusal(`${known.name} is already in this project.`);
     if (role === "Lead") throw new Refusal("A project has one Lead. Add them as a Member first, and then make them the Lead.");
     if (role === "Sponsor") refuseSecondSponsor(members);
 
     await db.query("insert into dandori.memberships (project_id, person_id, role) values ($1, $2, $3)", [projectId, memberId, role]);
-    const member = (await readMembers(db, projectId)).find(({ id }) => id === memberId)!;
+    const member = (await listMembers(author, projectId, db)).find(({ id }) => id === memberId)!;
     return { value: member, entries: [describeRoleChange(projectId, "added a member", member, null, role)] };
   });
 }
@@ -108,13 +108,13 @@ export function addMember(author: Person, input: z.input<typeof addMemberInput>)
 export function changeRole(author: Person, input: z.input<typeof changeRoleInput>): Promise<Outcome<Member>> {
   return change(author, changeRoleInput, input, async (db, { projectId, memberId, role }) => {
     await enterProject(db, author, projectId, "manage the project");
-    const members = await readMembers(db, projectId);
+    const members = await listMembers(author, projectId, db);
     const member = findMember(members, memberId);
     const lead = members.find(({ role }) => role === "Lead")!;
     if (member.role === role) return { value: member, entries: [] };
     if (member === lead) throw new Refusal("A project always has a Lead. Make someone else the Lead first.");
     if (role === "Lead" && member.kind === "agent") throw new Refusal("An agent can't be the Lead. The Lead is always a person.");
-    if (role === "Lead" && member.kind === "person" && !isAllowed(member.githubLogin)) {
+    if (role === "Lead" && !isAllowed(member.githubLogin)) {
       throw new Refusal(`${member.name} may no longer use Dandori, so they can't be the Lead.`);
     }
     if (role === "Sponsor") {
@@ -138,7 +138,7 @@ export function changeRole(author: Person, input: z.input<typeof changeRoleInput
 export function removeMember(author: Person, input: z.input<typeof removeMemberInput>): Promise<Outcome<Member>> {
   return change(author, removeMemberInput, input, async (db, { projectId, memberId }) => {
     await enterProject(db, author, projectId, "manage the project");
-    const member = findMember(await readMembers(db, projectId), memberId);
+    const member = findMember(await listMembers(author, projectId, db), memberId);
     if (member.role === "Lead") throw new Refusal("A project always has a Lead. Make someone else the Lead first.");
 
     const tasks = await listTasksOf(db, projectId, memberId);
@@ -160,7 +160,7 @@ export function createTask(author: Person, input: z.input<typeof createTaskInput
       [projectId, title, notes, duration],
     );
     const { id } = rows[0]!;
-    if (assignees) await setAssignees(db, { id, projectId, assignees: [] }, assignees);
+    if (assignees) await setAssignees(db, author, { id, projectId, assignees: [] }, assignees);
     const task = await readTask(db, id);
     const given = Object.fromEntries(Object.entries({ title, notes, duration, assignees }).filter(([, value]) => value !== undefined));
     return { value: task, entries: [{ projectId, taskId: id, action: "added the task", changes: differences({}, given) }] };
@@ -179,7 +179,7 @@ export function updateTask(author: Person, input: z.input<typeof updateTaskInput
        where id = $1`,
       [taskId, title, notes, duration, progress],
     );
-    await setAssignees(db, before, [...before.assignees.filter((id) => !unassign.includes(id)), ...assign]);
+    await setAssignees(db, author, before, [...before.assignees.filter((id) => !unassign.includes(id)), ...assign]);
     const task = await readTask(db, taskId);
     return { value: task, entries: [describeTaskChange("changed the task", before, task)] };
   });
@@ -191,10 +191,10 @@ export function claimTask(author: Person, input: z.input<typeof claimTaskInput>)
     const before = await enterTask(db, author, taskId, "take a task");
     if (before.assignees.includes(author.id)) throw new Refusal("This task is already yours.");
     if (before.assignees.length > 0) {
-      const holders = (await readMembers(db, before.projectId)).filter(({ id }) => before.assignees.includes(id));
+      const holders = (await listMembers(author, before.projectId, db)).filter(({ id }) => before.assignees.includes(id));
       throw new Refusal(`This task is already taken by ${nameAll(holders)}.`);
     }
-    await setAssignees(db, before, [author.id]);
+    await setAssignees(db, author, before, [author.id]);
     const task = await readTask(db, taskId);
     return { value: task, entries: [describeTaskChange("took the task", before, task)] };
   });
@@ -340,8 +340,8 @@ async function listTasksOf(db: PoolClient, projectId: string, memberId: string):
 }
 
 /** Makes these members, and nobody else, the ones a task is assigned to. */
-async function setAssignees(db: PoolClient, task: Pick<Task, "id" | "projectId" | "assignees">, assignees: string[]) {
-  const members = await readMembers(db, task.projectId);
+async function setAssignees(db: PoolClient, author: Person, task: Pick<Task, "id" | "projectId" | "assignees">, assignees: string[]) {
+  const members = await listMembers(author, task.projectId, db);
   for (const assignee of assignees) {
     const member = members.find(({ id }) => id === assignee);
     if (!member) throw new Refusal("A task can only be assigned to members of its project.");
