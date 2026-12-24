@@ -79,3 +79,17 @@ test.each(["light", "dark"] as const)("replacing the accent leaves none of the o
     await expectAccentToBeReplaceable(tab);
   }
 });
+
+test("the browser tab and a phone's home screen get Dandori's icon, even before signing in", async () => {
+  const page = await openPage({ storageState: undefined });
+  await page.goto("/login");
+  for (const [rel, type] of [
+    ["icon", "image/svg+xml"],
+    ["apple-touch-icon", "image/png"],
+  ] as const) {
+    const address = await page.locator(`link[rel="${rel}"]`).getAttribute("href");
+    const icon = await page.request.get(address!);
+    expect(icon.status()).toBe(200);
+    expect(icon.headers()["content-type"]).toContain(type);
+  }
+});

@@ -7,10 +7,6 @@
   padding: 24px 16px;
 }
 
-.brand {
-  font-weight: 600;
-}
-
 .card {
   display: grid;
   gap: 12px;
