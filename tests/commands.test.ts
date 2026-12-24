@@ -1328,8 +1328,22 @@ test("of two tasks that are completed at the same moment, the last one reaches t
   await linkTasks(task, milestone);
   await linkTasks(food, milestone);
   await Promise.all([1, 2].map(() => database().query("select pg_sleep(0.1)")));
-  await Promise.all([move(task, "Completed"), move(food, "Completed")]);
-  expect(await readStatus(milestone)).toBe("Completed");
+  for (let round = 0; round < 10; round++) {
+    await Promise.all([move(task, "Completed"), move(food, "Completed")]);
+    expect(await readStatus(milestone)).toBe("Completed");
+    await Promise.all([move(task, "On Going"), move(food, "On Going")]);
+  }
+});
+
+test("a milestone waits for tasks to finish, so a Start to Start link leads out of it and never into it", async () => {
+  const milestone = await addMilestone();
+  const refused = { ok: false, reason: "A milestone waits for a task to finish, so a link into it is always Finish to Start." };
+  expect(await addDependency(ada, { predecessor: task.id, successor: milestone.id, type: "Start to Start" })).toEqual(refused);
+  const link = await linkTasks(task, milestone);
+  expect(await updateDependency(ada, { dependencyId: link.id, type: "Start to Start" })).toEqual(refused);
+  expect(done(await updateDependency(ada, { dependencyId: link.id, delay: 2 }))).toMatchObject({ type: "Finish to Start", delay: 2 });
+  const food = await addTask("Order the food");
+  done(await addDependency(ada, { predecessor: milestone.id, successor: food.id, type: "Start to Start" }));
 });
 
 test("nobody completes a milestone by hand, also with nothing before it, but the Lead can cancel it and plan it again", async () => {

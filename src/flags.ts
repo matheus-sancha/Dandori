@@ -31,3 +31,6 @@ export function listFlags(task: FlaggedTask, quietDays: number, today: string): 
 /** Whether a subtask is due on a day when nobody is planned to work on its task. A Cancelled task has no dates. */
 export const isDueOutside = ({ dueDate }: Pick<Subtask, "dueDate">, dates: TaskDates | undefined): boolean =>
   dueDate !== null && dates !== undefined && (dueDate < dates.start || dueDate > dates.finish);
+
+/** For what is said about a late task beside its flags, such as its date in red. */
+export const findLate = (flags: Flag[]): Flag | undefined => flags.find(({ name }) => name === "Late");

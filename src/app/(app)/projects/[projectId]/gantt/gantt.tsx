@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffectEvent, useLayoutEffect, useRef } from "react";
-import type { Flag } from "@/flags";
+import { findLate, type Flag } from "@/flags";
 import { isMilestone, type Member, type Task } from "@/model";
 import { findCriticalPath, type TaskDates } from "@/schedule";
 import { ButtonLink } from "@/ui/button";
@@ -71,7 +71,7 @@ export function Gantt(view: ProjectView) {
       <Tools shown={shown} onChange={(change) => window.history.replaceState(null, "", writeGanttAddress(pathname, { ...shown, ...change }))} />
       <Chart
         rows={rows.map(({ task, dates }) => {
-          const late = flagsOf(task).find(({ name }) => name === "Late");
+          const late = findLate(flagsOf(task));
           return {
             task,
             dates,

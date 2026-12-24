@@ -48,11 +48,11 @@ export function scheduleTasks(
 
 /**
  * The first day a link lets its successor start, given the dates of the task it waits on. A task starts the day after
- * that one finishes, and a milestone falls on the day itself.
+ * that one finishes, and a milestone falls on the day itself, because it stands for what is finished by then.
  */
 function requireStart({ type, delay }: Dependency, { start, finish }: TaskDates, successor: ScheduledTask): string {
-  if (type === "Start to Start") return addDays(start, delay);
-  return addDays(finish, isMilestone(successor) ? delay : 1 + delay);
+  if (isMilestone(successor)) return addDays(finish, delay);
+  return type === "Finish to Start" ? addDays(finish, 1 + delay) : addDays(start, delay);
 }
 
 /** The earliest of the days a task has to be finished by, when it finishes after that, or null when it is on time. */

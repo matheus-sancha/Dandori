@@ -524,6 +524,7 @@ export function addDependency(author: Person, input: z.input<typeof addDependenc
     await enterProject(db, author, projectId, "change the plan");
     if (!isSameProject) throw new Refusal("A task can only be linked to tasks of its own project.");
     if (predecessor === successor) throw new Refusal("A task can't wait on itself.");
+    await refuseStartOfMilestone(db, successor, type);
     const dependencies = await listDependencies(author, projectId, db);
     if (dependencies.some((link) => [link.predecessor, link.successor].every((id) => id === predecessor || id === successor))) {
       throw new Refusal("These two tasks are already linked. Change that link instead.");
@@ -547,6 +548,7 @@ export function addDependency(author: Person, input: z.input<typeof addDependenc
 export function updateDependency(author: Person, input: z.input<typeof updateDependencyInput>): Promise<Outcome<Dependency>> {
   return change(author, updateDependencyInput, input, async (db, { dependencyId, type, delay }) => {
     const { projectId, dependency: before } = await enterDependency(db, author, dependencyId);
+    await refuseStartOfMilestone(db, before.successor, type);
     const { rows } = await db.query<Dependency>(
       `update dandori.dependencies set type = coalesce($2, type), delay = coalesce($3, delay) where id = $1 returning ${dependencyColumns}`,
       [dependencyId, type, delay],
@@ -934,6 +936,13 @@ function refuseOpenSubtasks(task: Task) {
 function refuseMilestone(task: Task) {
   if (isMilestone(task)) {
     throw new Refusal("A milestone isn't work, so it has no assignees, reviewer, subtasks, duration, progress or earliest start.");
+  }
+}
+
+/** For a link into a task. A milestone waits until the work before it finishes, whenever that starts. */
+async function refuseStartOfMilestone(db: PoolClient, successor: string, type: Dependency["type"] | undefined) {
+  if (type === "Start to Start" && isMilestone(await readTask(db, successor))) {
+    throw new Refusal("A milestone waits for a task to finish, so a link into it is always Finish to Start.");
   }
 }
 

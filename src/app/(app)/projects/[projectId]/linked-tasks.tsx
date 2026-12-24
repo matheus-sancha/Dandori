@@ -176,15 +176,17 @@ function LinkForm({ link, first, second, save: change, onDone }: LinkFormProps) 
         save(() => change({ type, delay: parseNumber(delay) }), onDone);
       }}
     >
-      <Field label="Type">
-        <select value={type} autoFocus onChange={(event) => setType(event.target.value as DependencyType)}>
-          {dependencyTypes.map((type) => (
-            <option key={type}>{type}</option>
-          ))}
-        </select>
-      </Field>
+      {!isMilestone(second) && (
+        <Field label="Type">
+          <select value={type} autoFocus onChange={(event) => setType(event.target.value as DependencyType)}>
+            {dependencyTypes.map((type) => (
+              <option key={type}>{type}</option>
+            ))}
+          </select>
+        </Field>
+      )}
       <Field label="Delay in days" refusal={{ reason: refusal, onClose: clearRefusal }}>
-        <input type="number" value={delay} onChange={(event) => setDelay(event.target.value)} />
+        <input type="number" value={delay} autoFocus={isMilestone(second)} onChange={(event) => setDelay(event.target.value)} />
       </Field>
       <p>
         Without a delay, {explainLink(type, first, second)} With one below 0 it can {isMilestone(second) ? "fall" : "start"} earlier.
@@ -202,7 +204,7 @@ function LinkForm({ link, first, second, save: change, onDone }: LinkFormProps) 
 }
 
 function explainLink(type: DependencyType, first: Task, second: Task): string {
-  if (isMilestone(second)) return `“${second.title}” falls on the day “${first.title}” ${type === "Finish to Start" ? "finishes" : "starts"}.`;
+  if (isMilestone(second)) return `“${second.title}” falls on the day “${first.title}” finishes.`;
   if (type === "Finish to Start") return `“${second.title}” starts the day after “${first.title}” finishes.`;
   return `“${second.title}” starts on the same day as “${first.title}”.`;
 }

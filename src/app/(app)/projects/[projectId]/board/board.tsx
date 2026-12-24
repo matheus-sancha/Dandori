@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useEffectEvent, useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
-import type { Flag } from "@/flags";
+import { findLate, type Flag } from "@/flags";
 import { isMilestone, type Member, type Task } from "@/model";
 import { may, mayTake } from "@/rights";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
@@ -266,7 +266,7 @@ function Card({ task, address, dueDate, assignees, notes, flags, canMove, onDrag
           </span>
         )}
         {dueDate && (
-          <span className={styles.date} data-late={flags.some(({ name }) => name === "Late")}>
+          <span className={styles.date} data-late={findLate(flags) !== undefined}>
             <span role="img" aria-label={dateName} title={dateName}>
               <CalendarIcon />
             </span>

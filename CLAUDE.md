@@ -36,7 +36,7 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 - Change a project or a task only through a command in `commands.ts`, which checks the rules and writes the activity entry. Every read in `projects.ts` and `activity.ts` takes the person and leaves out what they aren't a member of.
 - A new field of a task or a subtask also needs its words in `activity-words.ts`, or its changes only say that the task changed.
 - Start a command on a project, task or subtask that exists with `enterProject`, `enterTask` or `enterSubtask`, one on a link between tasks with `enterDependency`, and one on a goal with `enterGoal`. They lock what it changes and check the rights.
-- End a command that changes a status or the links between tasks with `settleMilestones`, which completes and reopens the milestones that it affects.
+- End a command that can finish or reopen a task, or that adds or removes a link between tasks, with `settleMilestones`, which completes and reopens the milestones that it affects.
 - Take colours from `theme.css`, and name a new one there with its light and dark value. Only the accent block may hold the accent.
 - Redirect people only to addresses that pass through `safeReturnPath` or come from Supabase. A link that someone added to a task is always `http` or `https`, which `commands.ts` checks.
 - When a setting, a command or a set-up step changes, update `README.md` in the same pull request.

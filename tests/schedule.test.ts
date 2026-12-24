@@ -157,8 +157,8 @@ test.each<[Dependency["type"], number, string]>([
   ["Finish to Start", 0, "06-03"],
   ["Finish to Start", 2, "06-05"],
   ["Finish to Start", -1, "06-02"],
-  ["Start to Start", 0, "06-01"],
-  ["Start to Start", 1, "06-02"],
+  // The commands refuse this one, and it changes nothing about what a milestone is.
+  ["Start to Start", 0, "06-03"],
 ])("a milestone after a task from June 1 to 3, %s with a delay of %i falls on %s", (type, delay, day) => {
   expect(schedule({ M: milestone, A: { duration: 3 } }, [["A", "M", type, delay]])).toMatchObject({ M: `${day} to ${day}` });
 });

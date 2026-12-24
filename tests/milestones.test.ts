@@ -88,10 +88,16 @@ test("the Lead adds a milestone and a goal, and both show the day it falls on an
   await section(ada, "Goals").getByText("Raise enough for the playground").waitFor();
   await section(ada, "Waits on").getByLabel("Add a task it waits on").selectOption("Book the hall");
   await expect.poll(() => fact(ada, "Falls on").textContent()).toBe("03/06/98");
+  await section(ada, "Waits on").getByRole("button", { name: "Change the link with Book the hall" }).click();
+  // It always waits for the hall to finish, so only the delay can change.
+  expect(await section(ada, "Waits on").getByLabel("Type").count()).toBe(0);
+  await section(ada, "Waits on").getByLabel("Delay in days").fill("1");
+  await section(ada, "Waits on").getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => fact(ada, "Falls on").textContent()).toBe("04/06/98");
   await section(ada, "Waits on").getByRole("link", { name: "Book the hall" }).click();
   await details(ada, "Book the hall").waitFor();
   await close(ada);
-  for (const list of ["Milestones", "Goals"] as const) await row(ada, list, "Doors open").filter({ hasText: "03/06/98" }).waitFor();
+  for (const list of ["Milestones", "Goals"] as const) await row(ada, list, "Doors open").filter({ hasText: "04/06/98" }).waitFor();
 
   await row(ada, "Milestones", "Doors open").getByRole("link").click();
   await section(ada, "Waits on").getByRole("link", { name: "Book the hall" }).click();

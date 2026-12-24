@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { useState } from "react";
+import { findLate } from "@/flags";
 import type { Goal } from "@/model";
 import { Button } from "@/ui/button";
 import { ConfirmButton } from "@/ui/confirm-button";
@@ -33,7 +34,7 @@ export function Goals({ projectId, goals, planned, canChange }: GoalsProps) {
         <ul>
           {goals.map((goal) => {
             const { milestone, day, flags, address } = planned.find(({ milestone }) => milestone.id === goal.milestone)!;
-            const late = flags.find(({ name }) => name === "Late");
+            const late = findLate(flags);
             return (
               <li key={goal.id}>
                 <TaskIcon task={milestone} />
