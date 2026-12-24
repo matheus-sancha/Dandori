@@ -1,13 +1,13 @@
 import { z } from "zod";
-import type { ActivityEntry, ActivityPage, TaskActivity } from "@/model";
+import type { ActivityEntry, ActivityPage, ActivitySummary } from "@/model";
 import { describeChange, listPeopleIn, type SavedChange } from "./activity-words";
 import { timeZone } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
 
 /** What each task's activity comes down to, by the task's id. There is nothing for someone who isn't a member of the project. */
-export async function summarizeActivity(person: Person, projectId: string): Promise<Record<string, TaskActivity>> {
-  const { rows } = await database().query<TaskActivity & { taskId: string }>(
+export async function summarizeActivity(person: Person, projectId: string): Promise<Record<string, ActivitySummary>> {
+  const { rows } = await database().query<ActivitySummary & { taskId: string }>(
     `select tasks.id as "taskId", count(note)::integer as notes, coalesce(max(entries.id), 0)::text as "lastEntry",
        to_char(coalesce(max(at), tasks.created_at) at time zone $3, 'YYYY-MM-DD') as "lastDay",
        -- A note and a move to another status each decide whether the task is blocked, and the last one counts.

@@ -202,7 +202,7 @@ test("a long activity opens at its end, and older entries come in above without 
   expect(await inChat("Note 10").count()).toBe(0);
 
   await inChat("Note 11").scrollIntoViewIfNeeded();
-  await chat(ada).getByRole("button", { name: "Show older activity" }).click();
+  await chat(ada).getByRole("button", { name: "Show older activity" }).dblclick();
   await chat(ada).getByText("Ada Lovelace added the task").waitFor({ state: "attached" });
   expect(await isInView("Note 11")).toBe(true);
   expect(await chat(ada).getByRole("button", { name: "Show older activity" }).count()).toBe(0);

@@ -5,13 +5,13 @@ import type { Flag } from "@/flags";
 import {
   priorities,
   taskStatuses,
+  type ActivitySummary,
   type Bucket,
   type Member,
   type Outcome,
   type Priority,
   type Tag,
   type Task,
-  type TaskActivity as Activity,
   type TaskStatus,
 } from "@/model";
 import { may } from "@/rights";
@@ -39,7 +39,7 @@ type TaskDetailsProps = {
   task: Task;
   projectName: string;
   dueDate: string | null;
-  activity: Activity;
+  activity: ActivitySummary;
   flags: Flag[];
   today: string;
   /** The side of it that is open, and where the address of each side leads. */

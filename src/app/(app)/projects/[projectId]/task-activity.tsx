@@ -59,10 +59,14 @@ export function TaskActivity({ task, lastEntry, viewer, today, draft, onDraft, p
   }, [activity]);
 
   async function showOlder({ entries }: ActivityPage) {
+    const oldest = entries.at(-1)!.id;
     try {
-      const older = await readActivity({ projectId, id }, entries.at(-1)!.id);
+      const older = await readActivity({ projectId, id }, oldest);
       if (chat.current) fromEnd.current = chat.current.scrollHeight - chat.current.scrollTop;
-      setActivity((shown) => shown && { entries: [...shown.entries, ...older.entries], hasOlder: older.hasOlder });
+      // A second click asks for the same entries, which are there by the time it is answered.
+      setActivity((shown) =>
+        shown?.entries.at(-1)?.id === oldest ? { entries: [...shown.entries, ...older.entries], hasOlder: older.hasOlder } : shown,
+      );
     } catch {
       setHasFailed(true);
     }

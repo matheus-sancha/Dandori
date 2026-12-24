@@ -15,8 +15,8 @@ export function describeChange({ action, changes, subtaskTitle }: SavedChange, n
   if (action === "added the subtask") return `${action} "${changes.title?.to}"`;
   if (action === "added the task" || action === "took the task") return action;
   const phrases = Object.entries(changes).flatMap(([field, { from, to }]) => {
-    // Completing a task also takes it to 100%, which goes without saying.
-    if (field === "progress" && changes.status) return [];
+    // Work that is completed is at 100%, and work that no longer is goes back to what it was. Both go without saying.
+    if (field === "progress" && [changes.status?.from, changes.status?.to].includes("Completed")) return [];
     return wordings[field]?.(from, to, names) ?? [];
   });
   const text = phrases.length > 0 ? listInWords(phrases) : action;

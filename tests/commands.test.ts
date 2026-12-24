@@ -1078,6 +1078,8 @@ test("each change of a task reads as a sentence", async () => {
   expect(await said()).toBe('added the subtask "Ask for the key"');
   done(await updateSubtask(ada, { subtaskId: subtasks[0]!.id, dueDate: "2026-03-07" }));
   expect(await said()).toBe('set the due date to 07/03/26 on the subtask "Ask for the key"');
+  done(await updateSubtask(ada, { subtaskId: subtasks[0]!.id, status: "Paused", progress: 60 }));
+  expect(await said()).toBe('changed the status from Not Started to Paused and changed the progress from 0% to 60% on the subtask "Ask for the key"');
   done(await updateSubtask(ada, { subtaskId: subtasks[0]!.id, dueDate: null }));
   expect(await said()).toBe('removed the due date on the subtask "Ask for the key"');
 

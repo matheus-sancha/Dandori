@@ -1,4 +1,4 @@
-import type { Task, TaskActivity } from "@/model";
+import type { Task, ActivitySummary } from "@/model";
 
 /** Something about a task that needs attention. */
 export type Flag = { name: "Blocked" | "Quiet"; label: string };
@@ -6,7 +6,7 @@ export type Flag = { name: "Blocked" | "Quiet"; label: string };
 /** A task's flags, most pressing first. Where only one fits, it is the first. */
 export function listFlags(
   { status }: Pick<Task, "status">,
-  { blockedBy, lastDay }: Pick<TaskActivity, "blockedBy" | "lastDay">,
+  { blockedBy, lastDay }: Pick<ActivitySummary, "blockedBy" | "lastDay">,
   quietDays: number,
   today: string,
 ): Flag[] {

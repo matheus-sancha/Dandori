@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
 import { listFlags, type Flag } from "@/flags";
-import type { Bucket, Member, Outcome, Project, Tag, Task, TaskActivity } from "@/model";
+import type { Bucket, Member, Outcome, Project, Tag, Task, ActivitySummary } from "@/model";
 import { may, mayTake } from "@/rights";
 import { findDueDate } from "@/schedule";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
@@ -49,7 +49,7 @@ type BoardProps = {
   project: Project;
   tasks: Task[];
   /** By the task's id. */
-  activity: Record<string, TaskActivity>;
+  activity: Record<string, ActivitySummary>;
   buckets: Bucket[];
   allTags: Tag[];
   members: Member[];

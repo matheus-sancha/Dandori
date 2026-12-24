@@ -117,7 +117,7 @@ export type Subtask = {
 };
 
 /** What a task's activity comes down to. */
-export type TaskActivity = {
+export type ActivitySummary = {
   /** How many notes were posted. */
   notes: number;
   /** The Blocked note that no later note or move to another status has answered yet. */
