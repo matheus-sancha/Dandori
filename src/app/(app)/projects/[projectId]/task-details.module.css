@@ -141,19 +141,23 @@
   gap: 16px;
 }
 
-.priority {
+/* A field with a picture of its choice in it. */
+.pictured {
+  --field-height: 32px;
+
   position: relative;
 }
 
-.priority > span {
+.pictured > span {
   position: absolute;
   z-index: 1;
-  bottom: 6px;
-  left: 8px;
+  bottom: calc(var(--field-height) / 2);
+  left: 16px;
+  translate: -50% 50%;
   pointer-events: none;
 }
 
-.priority select {
+.pictured:has(> span) select {
   padding-left: 30px;
 }
 
@@ -231,8 +235,8 @@ p.notes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .priority > span {
-    bottom: 10px;
+  .pictured {
+    --field-height: 40px;
   }
 }
 

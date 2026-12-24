@@ -105,8 +105,8 @@ test("a task's activity reads like a chat, with notes as messages and changes as
   await post(grace, "Good, I'll go there.");
   const lines = (await chat(grace).getByRole("listitem").allInnerTexts()).map((line) => line.replace(/\d\d:\d\d/, "12:00"));
   expect(lines).toEqual([
-    "Ada Lovelace added the task, 12:00",
-    "Ada Lovelace changed the status from Not Started to On Going, 12:00",
+    "A\nAda Lovelace added the task, 12:00",
+    "A\nAda Lovelace changed the status from Not Started to On Going, 12:00",
     expect.stringMatching(/^A\s+Ada Lovelace, 12:00\s+I called the hall.\nThey are open on Monday.$/),
     expect.stringMatching(/^Grace Hopper, 12:00\s+Good, I'll go there.$/),
   ]);

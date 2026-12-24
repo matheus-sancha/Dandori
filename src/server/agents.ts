@@ -71,10 +71,10 @@ export async function updateAgent(owner: Person, input: z.input<typeof updateAge
 }
 
 /** Gives an agent a new token and answers it. The one it had stops working, and a revoked agent can work again. */
-export async function replaceToken(owner: Person, agentId: string): Promise<Outcome<{ token: string }>> {
+export async function replaceToken(owner: Person, agentId: string): Promise<Outcome<{ id: string; token: string }>> {
   const token = createToken();
   const outcome = await changeOwn(owner, agentId, "token_hash = $3", [hashToken(token)]);
-  return outcome.ok ? { ok: true, value: { token } } : outcome;
+  return outcome.ok ? { ok: true, value: { id: agentId, token } } : outcome;
 }
 
 /** Stops an agent's token. The agent stays in its projects, with its tasks and its name on what it did. */

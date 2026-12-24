@@ -17,6 +17,7 @@ import {
   type Milestone,
   type Outcome,
   type Participant,
+  type Person,
   type Project,
   type Subtask,
   type Tag,
@@ -192,8 +193,8 @@ export const updateSubtaskInput = z.object({
   ...z.object({ assign: assignees, unassign: assignees }).partial().shape,
 });
 
-/** Creates a project, with its author as the Lead. */
-export function createProject(author: Participant, input: z.input<typeof createProjectInput>): Promise<Outcome<Project>> {
+/** Creates a project, with its author as the Lead, which an agent can't be. */
+export function createProject(author: Person, input: z.input<typeof createProjectInput>): Promise<Outcome<Project>> {
   return change(author, createProjectInput, input, async (db, { name, startDate }) => {
     const { rows } = await db.query<Project>(
       `insert into dandori.projects (name, start_date) values ($1, $2) returning ${projectColumns}`,
@@ -353,7 +354,7 @@ export function removeBucket(author: Participant, input: z.input<typeof removeBu
 export function updateTag(author: Participant, input: z.input<typeof updateTagInput>): Promise<Outcome<Tag>> {
   return change(author, updateTagInput, input, async (db, { projectId, tagId, name, color }) => {
     await enterProject(db, author, projectId, "change tags");
-    if (!(await isPerson(db, author))) throw new Refusal("Only a person can change a tag.");
+    if (author.kind !== "person") throw new Refusal("Only a person can change a tag.");
     // Tags can still be read and put on tasks, but none is created or changed until this command is done.
     await db.query("lock table dandori.tags in share row exclusive mode");
     const { rows: tags } = await db.query<Tag>("select id, name, color from dandori.tags where id = $1 or lower(name) = lower($2)", [
@@ -1146,7 +1147,7 @@ async function addTags(db: PoolClient, author: Participant, taskId: string, name
   for (const name of names.toSorted((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1))) {
     const known = await db.query("select from dandori.tags where lower(name) = lower($1)", [name]);
     if (known.rowCount === 0) {
-      if (!(await isPerson(db, author))) throw new Refusal(`There is no tag "${name}", and only a person can create one.`);
+      if (author.kind !== "person") throw new Refusal(`There is no tag "${name}", and only a person can create one.`);
       // It gets the colour that the fewest tags have, so that colours only repeat when they have to. Someone else may be
       // creating the same tag right now.
       await db.query(
@@ -1165,11 +1166,6 @@ async function addTags(db: PoolClient, author: Participant, taskId: string, name
       [taskId, name],
     );
   }
-}
-
-async function isPerson(db: PoolClient, { id }: Participant): Promise<boolean> {
-  const { rows } = await db.query<Pick<Member, "kind">>("select kind from dandori.people where id = $1", [id]);
-  return rows[0]?.kind === "person";
 }
 
 async function addAttachments(db: PoolClient, taskId: string, attachments: Omit<Attachment, "id">[]) {

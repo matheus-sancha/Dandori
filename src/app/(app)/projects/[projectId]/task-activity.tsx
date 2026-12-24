@@ -98,7 +98,10 @@ export function TaskActivity({ task, lastEntry, viewer, today, draft, onDraft, p
                     <Note key={entry.id} note={entry} isOwn={entry.author.id === viewer.id} />
                   ) : (
                     <li key={entry.id} className={styles.change}>
-                      <span title={nameWithOwner(entry.author)}>{entry.author.name}</span> {entry.text}, {entry.time}
+                      <Avatar who={entry.author} small />
+                      <span>
+                        <span title={nameWithOwner(entry.author)}>{entry.author.name}</span> {entry.text}, {entry.time}
+                      </span>
                     </li>
                   ),
                 )}

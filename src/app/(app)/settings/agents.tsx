@@ -14,7 +14,7 @@ import { createAgent, replaceToken, revokeToken, updateAgent } from "./actions";
 import styles from "./agents.module.css";
 
 /** An agent's new token, for as long as this page shows it. */
-type NewToken = { agentName: string; token: string };
+type NewToken = { agentId: string; agentName: string; token: string };
 
 /** The agents that someone owns, with everything only they can do with them. */
 export function Agents({ agents }: { agents: OwnedAgent[] }) {
@@ -23,10 +23,10 @@ export function Agents({ agents }: { agents: OwnedAgent[] }) {
   const { isSaving, refusal, save, clearRefusal } = useSave();
 
   /** Makes a change that answers a token, and shows that token. */
-  const saveToken = (agentName: string, change: Promise<Outcome<{ token: string }>>) =>
+  const saveToken = (agentName: string, change: Promise<Outcome<{ id: string; token: string }>>) =>
     attempt(
       change.then((outcome) => {
-        if (outcome.ok) setNewToken({ agentName, token: outcome.value.token });
+        if (outcome.ok) setNewToken({ agentId: outcome.value.id, agentName, token: outcome.value.token });
         return outcome;
       }),
     );
@@ -35,7 +35,7 @@ export function Agents({ agents }: { agents: OwnedAgent[] }) {
     <section className={styles.card} aria-label="Agents">
       <h2>Agents</h2>
       <p>An agent works in your projects under its own name. It signs in with a token, which you give to the app it runs in.</p>
-      {newToken && <TokenBox key={newToken.token} {...newToken} onClose={() => setNewToken(null)} />}
+      {newToken && <TokenBox key={newToken.token} agentName={newToken.agentName} token={newToken.token} onClose={() => setNewToken(null)} />}
       <Refusal reason={refusal} onClose={clearRefusal} />
       {agents.length > 0 && (
         <ul aria-label="Your agents">
@@ -74,7 +74,13 @@ export function Agents({ agents }: { agents: OwnedAgent[] }) {
                       fullAction={`Revoke ${agent.name}`}
                       consequence="Its token stops working at once. It keeps its tasks, and its name on what it did."
                       disabled={isSaving}
-                      onConfirm={() => save(() => attempt(revokeToken(agent.id)), () => setNewToken(null))}
+                      onConfirm={() =>
+                        save(
+                          () => attempt(revokeToken(agent.id)),
+                          // Another agent's token stays, because it can't be shown again.
+                          () => setNewToken((shown) => (shown?.agentId === agent.id ? null : shown)),
+                        )
+                      }
                     />
                   )}
                 </div>
@@ -88,7 +94,7 @@ export function Agents({ agents }: { agents: OwnedAgent[] }) {
   );
 }
 
-function TokenBox({ agentName, token, onClose }: NewToken & { onClose: () => void }) {
+function TokenBox({ agentName, token, onClose }: Omit<NewToken, "agentId"> & { onClose: () => void }) {
   const [isCopied, setIsCopied] = useState(false);
   return (
     <div className={styles.token} role="group" aria-label={`Token of ${agentName}`}>

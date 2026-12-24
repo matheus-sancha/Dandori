@@ -20,7 +20,7 @@ import {
 import { may } from "@/rights";
 import { hasStarted, type TaskDates } from "@/schedule";
 import { listCountedSubtasks } from "@/subtasks";
-import { Avatar } from "@/ui/avatar";
+import { Avatar, nameWithOwner } from "@/ui/avatar";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
 import { FlagLabel } from "@/ui/flag-label";
@@ -286,18 +286,21 @@ export function TaskDetails({
                     </select>
                   </Field>
                   {canPickReviewer && possibleReviewers.length > 0 && (
-                    <Field label="Reviewer">
-                      <select value={task.reviewer ?? ""} onChange={(event) => onChangeReviewer(event.target.value || null)}>
-                        <option value="">No reviewer</option>
-                        {possibleReviewers.map(({ id, name }) => (
-                          <option key={id} value={id}>
-                            {name}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
+                    <div className={styles.pictured} title={reviewer && nameWithOwner(reviewer)}>
+                      {reviewer && <Avatar who={reviewer} small />}
+                      <Field label="Reviewer">
+                        <select value={task.reviewer ?? ""} onChange={(event) => onChangeReviewer(event.target.value || null)}>
+                          <option value="">No reviewer</option>
+                          {possibleReviewers.map(({ id, name }) => (
+                            <option key={id} value={id}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    </div>
                   )}
-                  <div className={styles.priority}>
+                  <div className={styles.pictured}>
                     <PriorityIcon priority={task.priority} />
                     <Field label="Priority">
                       <select value={task.priority} onChange={(event) => onChangePriority(event.target.value as Priority)}>

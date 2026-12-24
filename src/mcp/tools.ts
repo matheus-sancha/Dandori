@@ -46,7 +46,7 @@ export function registerTools(server: McpServer, caller: Participant): void {
     {
       title: "List tasks",
       description:
-        "Lists tasks with their status, planned dates, assignees and flags, oldest first. Use get_task for a task's notes, subtasks, links and activity.",
+        "Lists tasks with their status, planned dates, assignees and flags, by project and then oldest first. Use get_task for a task's notes, subtasks, links and activity.",
       inputSchema: z.object({
         projectId: projectId.optional().describe("Leave it out for the tasks of all your projects"),
         assignedTo: z

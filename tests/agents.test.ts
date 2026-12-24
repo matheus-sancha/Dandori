@@ -15,6 +15,7 @@ import {
   createProject,
   createTask,
   postNote,
+  setReviewer,
 } from "../src/server/commands.ts";
 import { database } from "../src/server/database.ts";
 import { listMembers, listPeopleToAdd, listTasks } from "../src/server/projects.ts";
@@ -91,14 +92,19 @@ function call(token: string | null) {
 }
 
 /** Calls a tool over HTTP with an agent's token. */
-async function ask(name: string, input: Record<string, unknown> = {}, as = token) {
+async function callTool(name: string, input: Record<string, unknown> = {}, as = token) {
   const client = new Client({ name: "test", version: "1" });
   await client.connect(
     new StreamableHTTPClientTransport(new URL(`${app.url}/api/mcp`), { requestInit: { headers: { Authorization: `Bearer ${as}` } } }),
   );
   const { isError, content } = await client.callTool({ name, arguments: input });
   await client.close();
-  const { text } = content[0] as { text: string };
+  return { isError, text: (content[0] as { text: string }).text };
+}
+
+/** Calls a tool that answers data, and reads it. */
+async function ask(...toolCall: Parameters<typeof callTool>) {
+  const { isError, text } = await callTool(...toolCall);
   return isError ? { refused: text } : JSON.parse(text);
 }
 
@@ -117,6 +123,7 @@ test("a token is kept only as a hash", async () => {
 
 test("a call with an agent's token acts as that agent, and one without a token is told where to sign in", async () => {
   expect((await call(token)).status).toBe(200);
+  expect((await callTool("whoami")).text).toBe("Engineer");
   expect((await ask("get_project", { projectId: project.id })).you).toEqual({ id: engineer.id, role: "Member" });
 
   const missing = await call(null);
@@ -304,6 +311,7 @@ test("an agent reads a project and a task in full, with the dates and flags that
 });
 
 test("someone creates an agent, copies its token, replaces it, changes the agent and revokes it", async () => {
+  done(await createAgent(ada, { name: "Keeper", icon: "Planner" }));
   await using opened = await openPage();
   const { page } = opened;
   await page.goto("/projects");
@@ -345,11 +353,20 @@ test("someone creates an agent, copies its token, replaces it, changes the agent
   await page.getByRole("form", { name: "Change Scout" }).getByRole("button", { name: "Save" }).click();
   await row("Ranger").getByText("Can sign in with its token").waitFor();
 
+  // Another agent's new token stays until it has been copied.
+  await page.getByRole("button", { name: "Give Keeper a new token" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "New token" }).click();
+  const otherToken = page.getByRole("textbox", { name: "Token of Keeper" });
+  await otherToken.waitFor();
   await page.getByRole("button", { name: "Revoke Ranger" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
   await row("Ranger").getByText("Revoked, so it can’t sign in").waitFor();
   expect(await getAgent(second)).toBeNull();
   expect(await page.getByRole("button", { name: "Revoke Ranger" }).count()).toBe(0);
+  expect(await otherToken.count()).toBe(1);
+  await page.getByRole("button", { name: "Revoke Keeper" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
+  await otherToken.waitFor({ state: "detached" });
 });
 
 test("the Lead adds an agent, which can't be made the Lead", async () => {
@@ -375,6 +392,9 @@ test("agents are hexagons that name their owner and people are circles, on the B
   const task = await addTask("Book the hall", { assignees: [ada.id, engineer.id] });
   done(await addSubtask(ada, { taskId: task.id, title: "Sign", assignees: [engineer.id] }));
   done(await postNote(engineer, { taskId: task.id, text: "Called the hall." }));
+  const checker = done(await createAgent(ada, { name: "Checker", icon: "Reviewer" }));
+  done(await addMember(ada, { projectId: project.id, memberId: checker.id, role: "Member" }));
+  done(await setReviewer(ada, { taskId: task.id, reviewer: checker.id }));
   const hexagon = "hexagon: Engineer (agent of Ada Lovelace)";
   await using opened = await openPage();
   const { page } = opened;
@@ -388,16 +408,20 @@ test("agents are hexagons that name their owner and people are circles, on the B
   const details = page.getByRole("dialog");
   await details.getByRole("img", { name: "Assigned to Engineer (agent of Ada Lovelace)" }).waitFor();
   expect(await pictures(details.getByRole("listitem").filter({ has: page.getByRole("button", { name: "off this task" }) }))).toEqual(["A", hexagon]);
+  const reviewer = details.locator("[title]").filter({ has: page.getByRole("combobox", { name: "Reviewer", exact: true }) });
+  expect(await pictures(reviewer)).toEqual(["hexagon: Checker (agent of Ada Lovelace)"]);
+  expect(await reviewer.getAttribute("title")).toBe("Checker (agent of Ada Lovelace)");
   await details.getByRole("link", { name: "Activity" }).click();
   await details.getByText("Called the hall.").waitFor();
-  expect(await pictures(details.getByRole("log"))).toEqual([hexagon]);
+  // Ada added the task and its subtask, and later picked the reviewer.
+  expect(await pictures(details.getByRole("log"))).toEqual(["A", "A", hexagon, "A"]);
 
   await page.goto(`/projects/${project.id}/board?group=member`);
   await page.getByRole("region", { name: "Engineer" }).waitFor();
   expect(await pictures(page.getByRole("region", { name: "Engineer" }).locator("header"))).toEqual([hexagon]);
 
   await page.goto(`/activity?project=${project.id}`);
-  expect((await pictures(page.getByRole("main"))).slice(0, 2)).toEqual([hexagon, "A"]);
+  expect((await pictures(page.getByRole("main"))).slice(0, 3)).toEqual(["A", hexagon, "A"]);
 });
 
 test("every icon an agent can have is drawn, and the settings fit a phone", async () => {
