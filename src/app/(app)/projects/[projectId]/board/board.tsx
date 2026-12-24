@@ -8,6 +8,7 @@ import { findLate, type Flag } from "@/flags";
 import { isMilestone, type Member, type Task } from "@/model";
 import { may, mayReview, mayTake } from "@/rights";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
+import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
@@ -87,6 +88,7 @@ export function Board(view: ProjectView) {
           <Column
             key={column.key}
             name={column.name}
+            member={column.member}
             menu={
               canManage &&
               column.bucket && (
@@ -158,6 +160,8 @@ const canMove = (task: Task, grouping: Grouping, viewer: Member) =>
 
 type ColumnProps = {
   name: string;
+  /** Whose tasks it holds, when it is about someone. */
+  member?: Member;
   /** What can be done with the column itself. */
   menu: React.ReactNode;
   tasks: Task[];
@@ -167,7 +171,7 @@ type ColumnProps = {
   children: React.ReactNode;
 };
 
-function Column({ name, menu, tasks, canDrop, onDrop, cardOf, children }: ColumnProps) {
+function Column({ name, member, menu, tasks, canDrop, onDrop, cardOf, children }: ColumnProps) {
   const [isOver, setIsOver] = useState(false);
   const completed = tasks.filter(({ status }) => status === "Completed");
   return (
@@ -190,6 +194,7 @@ function Column({ name, menu, tasks, canDrop, onDrop, cardOf, children }: Column
       }}
     >
       <header>
+        {member && <Avatar who={member} small />}
         <h2>{name}</h2>
         {tasks.length > 0 && <span className={styles.count}>{tasks.length}</span>}
         {menu}

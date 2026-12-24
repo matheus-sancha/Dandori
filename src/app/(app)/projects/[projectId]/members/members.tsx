@@ -1,8 +1,9 @@
 "use client";
 
-import type { Member, Outcome, Role } from "@/model";
+import Link from "next/link";
+import type { Member, Outcome, Participant, Role } from "@/model";
 import { may } from "@/rights";
-import { Avatar } from "@/ui/avatar";
+import { Avatar, nameWithOwner } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { ConfirmButton } from "@/ui/confirm-button";
 import { Field } from "@/ui/field";
@@ -17,7 +18,7 @@ type MembersProps = {
   members: Member[];
   viewer: Member;
   /** Who isn't in the project and could be. Only its Lead gets to know. */
-  peopleToAdd: Omit<Member, "role">[];
+  peopleToAdd: Participant[];
 };
 
 /** Who is in a project and as what. Its Lead can change that here. */
@@ -32,10 +33,10 @@ export function Members({ projectId, members, viewer, peopleToAdd }: MembersProp
       <ul className={styles.list} aria-label="Members">
         {members.map((member) => (
           <li key={member.id}>
-            <Avatar name={member.name} />
+            <Avatar who={member} />
             <div className={styles.name}>
               <strong>{member.name}</strong>
-              <span>{member.githubLogin} on GitHub</span>
+              <span>{member.kind === "agent" ? `Agent of ${member.owner.name}` : `${member.githubLogin} on GitHub`}</span>
             </div>
             {canManage && member.role !== "Lead" ? (
               <div className={styles.controls}>
@@ -85,11 +86,11 @@ export function Members({ projectId, members, viewer, peopleToAdd }: MembersProp
                 save(() => addMember(projectId, String(form.get("person")), form.get("role") as Role));
               }}
             >
-              <Field label="Person">
+              <Field label="Person or agent">
                 <select name="person">
-                  {peopleToAdd.map(({ id, name, githubLogin }) => (
-                    <option key={id} value={id}>
-                      {name} ({githubLogin})
+                  {peopleToAdd.map((someone) => (
+                    <option key={someone.id} value={someone.id}>
+                      {someone.kind === "agent" ? nameWithOwner(someone) : `${someone.name} (${someone.githubLogin})`}
                     </option>
                   ))}
                 </select>
@@ -109,6 +110,9 @@ export function Members({ projectId, members, viewer, peopleToAdd }: MembersProp
               ALLOWED_GITHUB_ACCOUNTS, and ask them to sign in once.
             </p>
           )}
+          <p>
+            An agent can be added once you have created it in <Link href="/settings">your settings</Link>.
+          </p>
         </section>
       )}
     </div>

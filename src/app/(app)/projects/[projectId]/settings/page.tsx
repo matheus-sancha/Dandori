@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import type { Project } from "@/model";
+import type { Person, Project } from "@/model";
 import { may } from "@/rights";
 import { copyPlan, countDrift, scheduleTasks } from "@/schedule";
 import { today } from "@/server/config";
-import { requirePerson, type Person } from "@/server/people";
+import { requirePerson } from "@/server/people";
 import { listBaselines, listDependencies, listTasks, openProject } from "@/server/projects";
 import { updateProject } from "../../actions";
 import { ProjectForm } from "../../project-form";

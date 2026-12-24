@@ -11,8 +11,44 @@
   font-weight: 600;
 }
 
+.agent {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--on-agent);
+}
+
+.avatar:has(.agent) {
+  background: none;
+}
+
+/* The hexagon, whose thick line of its own colour rounds the corners. */
+.agent > svg:first-child {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  fill: var(--agent);
+  stroke: var(--agent);
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.agent > svg:last-child {
+  position: relative;
+  width: 58%;
+  height: 58%;
+}
+
 .small {
   width: 24px;
   height: 24px;
   font-size: 11px;
+}
+
+.small .agent {
+  width: 24px;
+  height: 24px;
 }

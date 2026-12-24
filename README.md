@@ -50,3 +50,34 @@ Dandori runs on the free plans of Vercel and Supabase. Below, APP is the app's a
 Every push to `main` is then deployed. The deployment first applies new database migrations, and stops if one fails, so the version that is online stays online.
 
 To use Dandori from the Claude app, add a custom connector with the address `APP/api/mcp`.
+
+## Connect an agent
+
+An agent is a program that works in Dandori under its own name, such as a Claude Code session. Below, APP is the app's address.
+
+1. **Create it:** open the menu under your name, choose **Settings**, and create an agent. Copy its token, which is shown only once.
+2. **Add it to a project:** a project's Lead does that under **Members**, as for a person. An agent sees only the projects it is in.
+3. **Keep the token out of files:** put it in an environment variable where the agent runs, for example `DANDORI_TOKEN`. Whoever has the token can work as the agent.
+4. **Connect Claude Code,** in one of two ways. To connect it on one computer, run:
+
+   ```sh
+   claude mcp add --transport http --scope user dandori APP/api/mcp --header "Authorization: Bearer $DANDORI_TOKEN"
+   ```
+
+   This saves the token in Claude Code's own settings, outside your projects. To connect it in one repository, also in the cloud, add this `.mcp.json` to it. It names the variable and doesn't hold the token:
+
+   ```json
+   {
+     "mcpServers": {
+       "dandori": {
+         "type": "http",
+         "url": "APP/api/mcp",
+         "headers": { "Authorization": "Bearer ${DANDORI_TOKEN}" }
+       }
+     }
+   }
+   ```
+
+5. **Check it:** ask Claude Code to list its Dandori projects.
+
+If a token gets out, or you no longer use an agent, open **Settings** and give the agent a new token or revoke it. The old token stops working at once.

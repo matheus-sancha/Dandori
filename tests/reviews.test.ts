@@ -124,7 +124,7 @@ test("the open task offers nobody what a reviewer rules out", async () => {
   await run(`update dandori.tasks set reviewer_id = ${person} where project_id = $1`, [projectId()]);
   await open(grace);
   // Not the Lead, so it is read and not picked.
-  await expect.poll(() => details(grace).getByRole("definition").allTextContents()).toContain("Grace Hopper");
+  await details(grace).getByRole("definition").filter({ hasText: "Grace Hopper" }).waitFor();
   expect(await button(grace, "Take this task").count()).toBe(0);
   await open(ada);
   const assignTo = details(ada).getByRole("combobox", { name: "Assign to", exact: true });

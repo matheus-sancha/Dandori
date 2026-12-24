@@ -19,6 +19,8 @@ export type BoardColumn = {
   start: { bucket?: string; priority?: Priority; assignee?: string } | null;
   /** The bucket it stands for, which the Lead can change. */
   bucket?: Bucket;
+  /** Whose tasks it holds. */
+  member?: Member;
 };
 
 export const readGrouping = (value: unknown): Grouping => groupings.find((grouping) => grouping === value) ?? "status";
@@ -74,4 +76,5 @@ const describeMember = (member: Member | null, viewer: Member): BoardColumn => (
     return updateTask(task, { assign: member ? [member.id] : [], unassign: task.assignees });
   },
   start: { assignee: member?.id },
+  member: member ?? undefined,
 });

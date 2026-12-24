@@ -45,7 +45,7 @@ const details = (page: Page) => page.getByRole("dialog");
 
 async function addGrace(role = "Member") {
   await ada.goto(`${project}/members`);
-  await ada.getByRole("combobox", { name: "Person", exact: true }).selectOption("Grace Hopper (grace-h)");
+  await ada.getByRole("combobox", { name: "Person or agent", exact: true }).selectOption("Grace Hopper (grace-h)");
   await ada.getByRole("combobox", { name: "Role", exact: true }).selectOption(role);
   await ada.getByRole("button", { name: "Add" }).click();
   await row(ada, "Grace Hopper").waitFor();

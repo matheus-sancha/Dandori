@@ -1,10 +1,9 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import type { Baseline, Bucket, Dependency, Goal, Member, Project, Task } from "@/model";
+import type { Baseline, Bucket, Dependency, Goal, Member, Participant, Project, Task } from "@/model";
 import type { ProjectPlan } from "@/project-status";
 import { isAllowed } from "./config";
 import { database } from "./database";
-import type { Person } from "./people";
 
 export const projectColumns = `projects.id, projects.name, projects.start_date::text as "startDate", projects.quiet_days as "quietDays"`;
 
@@ -36,10 +35,13 @@ export const dependencyColumns = `
 
 export const goalColumns = "goals.id, goals.statement, goals.milestone_id as milestone";
 
-const personColumns = `people.id, people.kind, people.name, people.github_login as "githubLogin"`;
+/** Someone in `people` as the model has them, which leaves out what only the other kind has. */
+export const participant = `jsonb_strip_nulls(jsonb_build_object(
+  'id', people.id, 'kind', people.kind, 'name', people.name, 'githubLogin', people.github_login, 'icon', people.icon,
+  'owner', (select jsonb_build_object('id', owners.id, 'name', owners.name) from dandori.people owners where owners.id = people.owner_id)))`;
 
 /** The projects this person is a member of. */
-export async function listProjects(person: Person): Promise<Project[]> {
+export async function listProjects(person: Participant): Promise<Project[]> {
   const { rows } = await database().query<Project>(
     `select ${projectColumns} from dandori.projects
      join dandori.memberships on memberships.project_id = projects.id
@@ -50,7 +52,7 @@ export async function listProjects(person: Person): Promise<Project[]> {
 }
 
 /** A project, or null when it doesn't exist or this person isn't a member of it. */
-export async function getProject(person: Person, id: string): Promise<Project | null> {
+export async function getProject(person: Participant, id: string): Promise<Project | null> {
   if (!z.uuid().safeParse(id).success) return null;
   const { rows } = await database().query<Project>(
     `select ${projectColumns} from dandori.projects
@@ -61,20 +63,20 @@ export async function getProject(person: Person, id: string): Promise<Project | 
   return rows[0] ?? null;
 }
 
-/** The projects this person is a member of, each with its plan and the name of its Lead. */
-export async function listPlans(person: Person): Promise<(ProjectPlan & { lead: string })[]> {
+/** The projects this person is a member of, or only the one with this id, each with its plan and the name of its Lead. */
+export async function listPlans(person: Participant, projectId: string | null = null): Promise<(ProjectPlan & { lead: string })[]> {
   const [{ rows: projects }, tasks, dependencies, baselines] = await Promise.all([
     database().query<Project & { lead: string }>(
       `select ${projectColumns}, people.name as lead from dandori.projects
        join dandori.memberships on memberships.project_id = projects.id
        join dandori.memberships as leads on leads.project_id = projects.id and leads.role = 'Lead'
        join dandori.people on people.id = leads.person_id
-       where memberships.person_id = $1 order by projects.name, projects.id`,
-      [person.id],
+       where memberships.person_id = $1 and ($2::uuid is null or projects.id = $2) order by projects.name, projects.id`,
+      [person.id, projectId],
     ),
-    listTasks(person, null),
-    listDependencies(person, null),
-    listBaselines(person, null),
+    listTasks(person, projectId),
+    listDependencies(person, projectId),
+    listBaselines(person, projectId),
   ]);
   const projectOf = new Map(tasks.map((task) => [task.id, task.projectId]));
   const tasksIn = Map.groupBy(tasks, ({ projectId }) => projectId);
@@ -93,7 +95,7 @@ export async function listPlans(person: Person): Promise<(ProjectPlan & { lead: 
  * A project's tasks, oldest first, or those of all this person's projects when it is null. There are none for someone who
  * isn't a member of it.
  */
-export async function listTasks(person: Person, projectId: string | null, db: Pick<PoolClient, "query"> = database()): Promise<Task[]> {
+export async function listTasks(person: Participant, projectId: string | null, db: Pick<PoolClient, "query"> = database()): Promise<Task[]> {
   const { rows } = await db.query<Task>(
     `select ${taskColumns} from dandori.tasks
      join dandori.memberships on memberships.project_id = tasks.project_id
@@ -103,8 +105,19 @@ export async function listTasks(person: Person, projectId: string | null, db: Pi
   return rows;
 }
 
+/** The id of the project a task is in, which never changes, or null when there is no such task for this person. */
+export async function findProjectId(person: Participant, taskId: string, db: Pick<PoolClient, "query"> = database()): Promise<string | null> {
+  const { rows } = await db.query<Pick<Task, "projectId">>(
+    `select tasks.project_id as "projectId" from dandori.tasks
+     join dandori.memberships on memberships.project_id = tasks.project_id
+     where tasks.id = $1 and memberships.person_id = $2`,
+    [taskId, person.id],
+  );
+  return rows[0]?.projectId ?? null;
+}
+
 /** A project with who is in it and who is looking, or null when getProject has nothing for this person. */
-export async function openProject(person: Person, id: string) {
+export async function openProject(person: Participant, id: string) {
   const project = await getProject(person, id);
   if (!project) return null;
   const members = await listMembers(person, id);
@@ -116,20 +129,20 @@ export async function openProject(person: Person, id: string) {
  * Who is in a project: the Lead, then the others by name. There is nobody for someone who isn't a member of it.
  * A command passes its own connection, to read what it has locked.
  */
-export async function listMembers(person: Person, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Member[]> {
-  const { rows } = await db.query<Member>(
-    `select ${personColumns}, memberships.role from dandori.memberships
+export async function listMembers(person: Participant, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Member[]> {
+  const { rows } = await db.query<{ member: Member }>(
+    `select ${participant} || jsonb_build_object('role', memberships.role) as member from dandori.memberships
      join dandori.people on people.id = memberships.person_id
      where memberships.project_id = $1
        and exists (select from dandori.memberships where project_id = $1 and person_id = $2)
      order by memberships.role <> 'Lead', people.name, people.id`,
     [projectId, person.id],
   );
-  return rows;
+  return rows.map(({ member }) => member);
 }
 
 /** A project's buckets, in the Lead's order. There are none for someone who isn't a member of it. */
-export async function listBuckets(person: Person, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Bucket[]> {
+export async function listBuckets(person: Participant, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Bucket[]> {
   const { rows } = await db.query<Bucket>(
     `select buckets.id, buckets.name from dandori.buckets
      join dandori.memberships on memberships.project_id = buckets.project_id
@@ -141,7 +154,7 @@ export async function listBuckets(person: Person, projectId: string, db: Pick<Po
 
 /** The links between a project's tasks, oldest first, or for null those in all this person's projects. There are none for someone who isn't a member of it. */
 export async function listDependencies(
-  person: Person,
+  person: Participant,
   projectId: string | null,
   db: Pick<PoolClient, "query"> = database(),
 ): Promise<Dependency[]> {
@@ -155,7 +168,7 @@ export async function listDependencies(
 }
 
 /** What a project is for, oldest first. There is nothing for someone who isn't a member of it. */
-export async function listGoals(person: Person, projectId: string): Promise<Goal[]> {
+export async function listGoals(person: Participant, projectId: string): Promise<Goal[]> {
   const { rows } = await database().query<Goal>(
     `select ${goalColumns} from dandori.goals
      join dandori.memberships on memberships.project_id = goals.project_id
@@ -167,7 +180,7 @@ export async function listGoals(person: Person, projectId: string): Promise<Goal
 
 /** A project's baselines, oldest first, or for null those of all this person's projects. There are none for someone who isn't a member of it. */
 export async function listBaselines(
-  person: Person,
+  person: Participant,
   projectId: string | null,
   db: Pick<PoolClient, "query"> = database(),
 ): Promise<Baseline[]> {
@@ -186,14 +199,19 @@ export async function listBaselines(
   return rows;
 }
 
-/** Who the Lead can still add to a project: everyone who has signed in and may use Dandori. */
-export async function listPeopleToAdd(lead: Person, projectId: string): Promise<Omit<Member, "role">[]> {
-  const { rows } = await database().query<Omit<Member, "role">>(
-    `select ${personColumns} from dandori.people
+/**
+ * Who the Lead can still add to a project: everyone who has signed in and may use Dandori, and the agents of those people
+ * that aren't revoked. A command passes its own connection, to read what it has locked.
+ */
+export async function listPeopleToAdd(lead: Participant, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Participant[]> {
+  const { rows } = await db.query<{ candidate: Participant; responsible: string }>(
+    `select ${participant} as candidate, coalesce(people.github_login, owner_account.github_login) as responsible from dandori.people
+     left join dandori.people owner_account on owner_account.id = people.owner_id
      where exists (select from dandori.memberships where project_id = $1 and person_id = $2 and role = 'Lead')
        and not exists (select from dandori.memberships where project_id = $1 and person_id = people.id)
+       and (people.kind = 'person' or people.token_hash is not null)
      order by people.name, people.id`,
     [projectId, lead.id],
   );
-  return rows.filter(({ githubLogin }) => isAllowed(githubLogin));
+  return rows.filter(({ responsible }) => isAllowed(responsible)).map(({ candidate }) => candidate);
 }
