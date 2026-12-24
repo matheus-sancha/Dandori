@@ -1,0 +1,11 @@
+.icon {
+  color: var(--text-soft);
+}
+
+.icon:is([data-status="On Going"], [data-status="In Review"]) {
+  color: var(--accent);
+}
+
+.icon[data-status="Completed"] {
+  color: var(--success);
+}

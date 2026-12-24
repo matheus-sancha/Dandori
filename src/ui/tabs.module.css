@@ -1,0 +1,33 @@
+.tabs {
+  display: flex;
+  align-self: stretch;
+  margin: 0 -12px;
+}
+
+.tabs a {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--text-soft);
+  text-decoration: none;
+}
+
+.tabs a:hover,
+.tabs a[aria-current] {
+  color: var(--text);
+}
+
+.tabs a[aria-current] {
+  font-weight: 600;
+}
+
+.tabs a[aria-current]::before {
+  position: absolute;
+  inset: auto 12px 0;
+  height: 3px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  content: "";
+}

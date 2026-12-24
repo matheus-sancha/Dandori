@@ -1,0 +1,191 @@
+import type { Browser, Locator, Page } from "playwright-core";
+import { afterAll, beforeAll, beforeEach, expect, inject, test } from "vitest";
+import { migrate } from "../db/migrate.ts";
+import { taskStatuses } from "../src/model.ts";
+import { startApp } from "./support/app.ts";
+import { launchChrome } from "./support/chrome.ts";
+import { createDatabase } from "./support/database.ts";
+import { findSidewaysScrolling, phone, replaceAccent, signIn } from "./support/screens.ts";
+
+let database: Awaited<ReturnType<typeof createDatabase>>;
+let app: Awaited<ReturnType<typeof startApp>>;
+let chrome: Browser;
+let adasSession: Awaited<ReturnType<typeof signIn>>;
+let page: Page;
+
+beforeAll(async () => {
+  database = await createDatabase();
+  await migrate(database.url);
+  app = await startApp({ ...inject("appSettings"), DATABASE_URL: database.url, ALLOWED_GITHUB_ACCOUNTS: "ada-l,grace-h" });
+  chrome = await launchChrome();
+  adasSession = await signIn(chrome, app.url, "ada-l");
+}, 30_000);
+
+afterAll(async () => {
+  await chrome.close();
+  app.stop();
+  await database.drop();
+});
+
+/** Each test starts on the empty Board of a new project of Ada's. */
+beforeEach(async () => {
+  page = await chrome.newPage({ baseURL: app.url, storageState: adasSession });
+  await page.goto("/projects/new");
+  await page.getByLabel("Name").fill("Spring fair");
+  await page.getByLabel("Start date").fill("2026-03-01");
+  await page.getByRole("button", { name: "Create the project" }).click();
+  await page.waitForURL("**/board");
+  return () => page.context().close();
+});
+
+const column = (status: string) => page.getByRole("region", { name: status, exact: true });
+const card = (title: string) => page.getByRole("link", { name: title });
+const details = () => page.getByRole("dialog");
+const reasonIn = (place: Page | Locator) => place.locator("[role=alert]:not(#__next-route-announcer__)").textContent();
+
+async function addTask(title: string) {
+  await page.getByLabel("Title of the new task").fill(title);
+  await page.keyboard.press("Enter");
+  await column("Not Started").getByRole("link", { name: title }).waitFor();
+}
+
+/** Does something that sends a change to the server, and waits until it is there. */
+async function saved(doIt: () => Promise<void>) {
+  const answer = page.waitForResponse((response) => response.request().method() === "POST");
+  await doIt();
+  await (await answer).finished();
+}
+
+test("a project is listed under its name, and both its name and start date can change later", async () => {
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByLabel("Name").fill("Summer fair");
+  await page.getByLabel("Start date").fill("2026-06-01");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByText("Saved").waitFor();
+  expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe("Summer fair");
+
+  await page.getByRole("link", { name: "Projects" }).click();
+  await page.getByRole("link", { name: "Summer fair Starts Jun 1, 2026" }).click();
+  await page.waitForURL("**/board");
+});
+
+test("the Board has a column per status, and dragging a card to another one changes its status", async () => {
+  expect(await page.locator("section h2").allTextContents()).toEqual([...taskStatuses]);
+  await addTask("Book the hall");
+  await addTask("Print the posters");
+
+  await saved(() => card("Book the hall").dragTo(column("On Going")));
+  await page.reload();
+  expect(await column("On Going").getByRole("link").allTextContents()).toEqual([expect.stringContaining("Book the hall")]);
+  expect(await column("Not Started").getByRole("link").count()).toBe(1);
+});
+
+test("the details change a task field by field, and close with Back", async () => {
+  await addTask("Book the hall");
+  await card("Book the hall").click();
+  expect(await details().getByLabel("Duration in days").inputValue()).toBe("1");
+
+  await saved(async () => {
+    await details().getByLabel("Title").fill("Book the town hall");
+    await page.keyboard.press("Enter");
+  });
+  await saved(async () => {
+    await details().getByLabel("Duration in days").fill("3");
+    await details().getByLabel("Notes").focus();
+  });
+  await saved(async () => void (await details().getByLabel("Status").selectOption("On Going")));
+  await details().getByText("Started", { exact: true }).waitFor();
+
+  // Leaving with Back while still typing keeps what was typed.
+  await details().getByLabel("Notes").fill("Ask for the big room.");
+  await saved(async () => void (await page.goBack()));
+  await details().waitFor({ state: "detached" });
+  await column("On Going").getByRole("link", { name: "Book the town hall 3 days" }).waitFor();
+
+  await card("Book the town hall").click();
+  await page.reload();
+  expect(await details().getByLabel("Notes").inputValue()).toBe("Ask for the big room.");
+});
+
+test("a refused change says why, also when the details are already closed", async () => {
+  await addTask("Book the hall");
+  await card("Book the hall").click();
+  const duration = details().getByLabel("Duration in days");
+  await duration.fill("0");
+  await details().getByLabel("Notes").focus();
+  expect(await reasonIn(details())).toBe("The duration has to be a whole number of days, 1 or more.");
+  expect(await duration.inputValue()).toBe("0");
+
+  await duration.fill("1.5");
+  await details().getByRole("button", { name: "Close" }).click();
+  await details().waitFor({ state: "detached" });
+  expect(await reasonIn(page)).toBe("The duration has to be a whole number of days, 1 or more.");
+  await card("Book the hall 1 day").waitFor();
+});
+
+test("a change that can't reach Dandori says so, and the card goes back", async () => {
+  await addTask("Book the hall");
+  await page.context().setOffline(true);
+  await card("Book the hall").dragTo(column("Paused"));
+  expect(await reasonIn(page)).toBe("That wasn’t saved. Check your connection and try again.");
+  await column("Not Started").getByRole("link", { name: "Book the hall" }).waitFor();
+
+  await page.getByLabel("Title of the new task").fill("Print the posters");
+  await page.keyboard.press("Enter");
+  await column("Not Started").getByText("That wasn’t saved.").waitFor();
+  expect(await page.getByLabel("Title of the new task").inputValue()).toBe("Print the posters");
+});
+
+test("Completed tasks are folded away", async () => {
+  await addTask("Book the hall");
+  await saved(() => card("Book the hall").dragTo(column("Completed")));
+  const fold = column("Completed").getByText("Completed tasks");
+  await fold.waitFor();
+  expect(await card("Book the hall").isVisible()).toBe(false);
+
+  await fold.click();
+  await card("Book the hall").click();
+  await details().getByText("100%").waitFor();
+  await details().getByText("Finished").waitFor();
+});
+
+test("on a phone only the Board scrolls sideways, and a task fills the screen", async () => {
+  await addTask("Book the hall");
+  await page.setViewportSize(phone);
+  const board = page.url();
+  for (const address of ["/projects", board.replace("board", "settings")]) {
+    await page.goto(address);
+    expect(await findSidewaysScrolling(page)).toEqual([]);
+  }
+  await page.goto(board);
+  expect(await findSidewaysScrolling(page)).toEqual([expect.stringContaining("board")]);
+  // The last column can be reached by scrolling the Board itself.
+  await column("Cancelled").scrollIntoViewIfNeeded();
+  expect((await column("Cancelled").boundingBox())!.x).toBeGreaterThanOrEqual(0);
+
+  await card("Book the hall").click();
+  // Once it has finished sliding in.
+  await expect.poll(() => details().boundingBox()).toEqual({ x: 0, y: 0, ...phone });
+  expect(await findSidewaysScrolling(page)).toEqual([expect.stringContaining("board")]);
+});
+
+test.each(["light", "dark"] as const)("replacing the accent leaves none of the old %s one on the Board", async (colorScheme) => {
+  await page.emulateMedia({ colorScheme });
+  await addTask("Book the hall");
+  await saved(() => card("Book the hall").dragTo(column("On Going")));
+  await card("Book the hall").click();
+  expect(await replaceAccent(page)).toEqual({ before: expect.any(Number), replaced: expect.any(Number), left: 0 });
+});
+
+test("someone who isn't a member doesn't see the project", async () => {
+  await addTask("Book the hall");
+  const board = page.url();
+  const gracesPage = await chrome.newPage({ baseURL: app.url, storageState: await signIn(chrome, app.url, "grace-h") });
+  for (const address of [board, board.replace("board", "settings"), "/projects/not-an-id/board"]) {
+    expect((await gracesPage.goto(address))!.status()).toBe(404);
+    await gracesPage.getByRole("heading", { name: "There is no such project" }).waitFor();
+  }
+  expect(await gracesPage.content()).not.toContain("Spring fair");
+  await gracesPage.goto("/projects");
+  await gracesPage.getByRole("heading", { name: "No projects yet" }).waitFor();
+});
