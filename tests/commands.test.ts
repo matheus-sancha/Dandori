@@ -1760,11 +1760,28 @@ test("a review reads as sentences, and says since when the task waits", async ()
   expect(await said()).toBe("approved the task");
 });
 
-test("approving the last task before a milestone reaches it", async () => {
+test("a task without a reviewer is only moved, whatever it is moved to", async () => {
+  for (const status of ["In Review", "On Going", "In Review", "Completed"] as const) done(await setTaskStatus(ada, { taskId: task.id, status }));
+  expect((await listActivity(ada, { taskId: task.id, limit: 4 })).entries).toMatchObject([
+    { text: "changed the status from In Review to Completed" },
+    { text: "changed the status from On Going to In Review" },
+    { text: "changed the status from In Review to On Going" },
+    { text: "changed the status from Not Started to In Review" },
+  ]);
+});
+
+test("of two tasks that are approved at the same moment, the last one reaches the milestone", async () => {
   await giveToGrace();
+  const other = done(await createTask(ada, { projectId: project.id, title: "Print the posters", assignees: [grace.id] }));
+  done(await setReviewer(ada, { taskId: other.id, reviewer: alan.id }));
   const milestone = done(await createMilestone(ada, { projectId: project.id, title: "Opening day" }));
-  done(await addDependency(ada, { predecessor: task.id, successor: milestone.id }));
-  done(await submitForReview(grace, { taskId: task.id }));
-  done(await approve(alan, { taskId: task.id }));
-  expect((await listTasks(ada, project.id)).find(({ id }) => id === milestone.id)!.status).toBe("Completed");
+  for (const { id } of [task, other]) done(await addDependency(ada, { predecessor: id, successor: milestone.id }));
+  const readMilestone = async () => (await listTasks(ada, project.id)).find(({ id }) => id === milestone.id)!;
+  // More than once, because the two don't always meet.
+  for (let round = 0; round < 5; round++) {
+    for (const { id } of [task, other]) done(await submitForReview(grace, { taskId: id }));
+    expect((await readMilestone()).status).toBe("Not Started");
+    (await Promise.all([task, other].map(({ id }) => approve(alan, { taskId: id })))).forEach(done);
+    expect((await readMilestone()).status).toBe("Completed");
+  }
 });

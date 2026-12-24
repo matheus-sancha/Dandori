@@ -584,7 +584,7 @@ export const sendBack = (author: Person, input: z.input<typeof reviewInput>): Pr
 
 function review(author: Person, input: z.input<typeof reviewInput>, verdict: "Completed" | "On Going"): Promise<Outcome<Task>> {
   return change(author, reviewInput, input, async (db, { taskId }) => {
-    const { task, role } = await lockTask(db, author, await findProjectOf(db, author, taskId), taskId, "update");
+    const { task, role } = await enterMove(db, author, taskId);
     if (!task.reviewer) throw new Refusal("This task has no reviewer.");
     if (task.status !== "In Review") throw new Refusal(`This task isn't In Review. It is ${task.status}.`);
     return moveByHand(db, author, role, task, verdict);
@@ -597,12 +597,12 @@ function review(author: Person, input: z.input<typeof reviewInput>, verdict: "Co
  */
 export function setTaskStatus(author: Person, input: z.input<typeof setTaskStatusInput>): Promise<Outcome<Task>> {
   return change(author, setTaskStatusInput, input, async (db, { taskId, status }) => {
-    const { task, role } = await lockTask(db, author, await findProjectOf(db, author, taskId), taskId, "update");
+    const { task, role } = await enterMove(db, author, taskId);
     return moveByHand(db, author, role, task, status);
   });
 }
 
-/** Makes a move that a member asked for, when they may. It needs the whole project locked, like settleMilestones. */
+/** Makes a move that a member asked for, when they may, with what enterMove answered. */
 async function moveByHand(db: PoolClient, author: Person, role: Member["role"], before: Task, status: TaskStatus) {
   const isVerdict = before.reviewer !== null && before.status === "In Review" && (status === "Completed" || status === "On Going");
   if (isVerdict && !mayReview(author, before)) {
@@ -924,21 +924,24 @@ async function lockProject(db: PoolClient, person: Person, id: string, strength:
   return { project, role };
 }
 
-/**
- * The task as it is now, kept from changing until this command is done. Refuses whoever may not do `action` with it. A
- * command that changes more than this task locks the whole project, with the strength "update".
- */
+/** The task as it is now, kept from changing until this command is done. Refuses whoever may not do `action` with it. */
 async function enterTask(
   db: PoolClient,
   person: Person,
   id: string,
   action: Exclude<Action, "manage the project" | "change tags">,
-  strength: "update" | "share" = "share",
 ): Promise<Task> {
-  const { task, role } = await lockTask(db, person, await findProjectOf(db, person, id), id, strength);
+  const { task, role } = await lockTask(db, person, await findProjectOf(db, person, id), id);
   if (!may({ id: person.id, role }, action, task)) throw new Refusal(refusals[action]);
   return task;
 }
+
+/**
+ * A task to move to another status, with the whole project locked, because that can settle its milestones. It is for
+ * `moveByHand`, which checks the rights.
+ */
+const enterMove = async (db: PoolClient, person: Person, id: string) =>
+  lockTask(db, person, await findProjectOf(db, person, id), id, "update");
 
 /** The id of the project a task is in, which never changes. */
 async function findProjectOf(db: PoolClient, person: Person, taskId: string): Promise<string> {

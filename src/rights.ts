@@ -27,7 +27,7 @@ export function may(member: Pick<Member, "id" | "role">, action: Action, task?: 
   return action !== "manage the project" && action !== "change the plan" && action !== "pick a reviewer";
 }
 
-/** Whether a member can take a task for themselves, which works while nobody holds it. Its reviewer can't do the work too. */
+/** Whether a member can take a task for themselves, which works while nobody holds it. Its reviewer can't be an assignee too. */
 export const mayTake = (member: Pick<Member, "id" | "role">, task: Pick<Task, "assignees" | "reviewer">) =>
   task.assignees.length === 0 && task.reviewer !== member.id && may(member, "take a task");
 

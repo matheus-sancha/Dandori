@@ -112,6 +112,26 @@ test("the Lead picks a reviewer, the assignee hands the task over, and the revie
   }
 });
 
+test("the open task offers nobody what a reviewer rules out", async () => {
+  const person = "(select id from dandori.people where name = 'Grace Hopper')";
+  const complete = (page: Page) => button(page, "Complete this task");
+  await open(ada);
+  await complete(ada).waitFor();
+  await run("delete from dandori.task_assignees where project_id = $1", [projectId()]);
+  await open(grace);
+  await button(grace, "Take this task").waitFor();
+
+  await run(`update dandori.tasks set reviewer_id = ${person} where project_id = $1`, [projectId()]);
+  await open(grace);
+  // Not the Lead, so it is read and not picked.
+  await expect.poll(() => details(grace).getByRole("definition").allTextContents()).toContain("Grace Hopper");
+  expect(await button(grace, "Take this task").count()).toBe(0);
+  await open(ada);
+  const assignTo = details(ada).getByRole("combobox", { name: "Assign to", exact: true });
+  expect(await assignTo.getByRole("option").allTextContents()).toEqual(["Assign to…", "Ada Lovelace"]);
+  expect(await complete(ada).count()).toBe(0);
+});
+
 test("a card in review says how many days it has waited", async () => {
   // A task without a reviewer can be In Review too.
   await open(grace);
