@@ -1,13 +1,25 @@
 import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
-import { taskStatuses, type Outcome, type Project, type Task } from "../src/model.ts";
-import { createProject, createTask, setTaskStatus, updateProject, updateTask } from "../src/server/commands.ts";
+import { taskStatuses, type Outcome, type Project, type Role, type Task } from "../src/model.ts";
+import {
+  addMember,
+  changeRole,
+  claimTask,
+  createProject,
+  createTask,
+  removeMember,
+  setTaskStatus,
+  updateProject,
+  updateTask,
+} from "../src/server/commands.ts";
 import { database } from "../src/server/database.ts";
-import { getProject, listProjects, listTasks } from "../src/server/projects.ts";
+import { getProject, listMembers, listPeopleToAdd, listProjects, listTasks } from "../src/server/projects.ts";
 import { createDatabase } from "./support/database.ts";
 
 const ada = { id: "0b0e7a52-6a0f-4f0e-9a55-3f1f5e3c9a01", githubLogin: "ada-l", name: "Ada Lovelace" };
 const grace = { id: "7c1d2f43-2b9e-4c58-8d17-9e2a4b6c8d02", githubLogin: "grace-h", name: "Grace Hopper" };
+const alan = { id: "9d3e5f64-7a1b-4c2d-8e3f-4a5b6c7d8e03", githubLogin: "alan-t", name: "Alan Turing" };
+const mary = { id: "5b6c7d8e-9f01-4a2b-8c3d-4e5f6a7b8c04", githubLogin: "mary-s", name: "Mary Somerville" };
 const nobodysId = "3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607";
 const noSuchProject = "There is no such project, or you aren't a member of it.";
 const noSuchTask = "There is no such task, or you aren't a member of its project.";
@@ -20,7 +32,9 @@ beforeAll(async () => {
   testDatabase = await createDatabase();
   await migrate(testDatabase.url);
   process.env.DATABASE_URL = testDatabase.url;
-  for (const { id, githubLogin, name } of [ada, grace]) {
+  // Mary signed in once, and has been taken off the list since.
+  process.env.ALLOWED_GITHUB_ACCOUNTS = "ada-l,grace-h,alan-t";
+  for (const { id, githubLogin, name } of [ada, grace, alan, mary]) {
     await database().query("insert into dandori.people (id, github_login, name) values ($1, $2, $3)", [id, githubLogin, name]);
   }
 });
@@ -40,12 +54,25 @@ function done<T>(outcome: Outcome<T>): T {
   return outcome.value;
 }
 
+const add = async (person: typeof ada, role: Role = "Member") =>
+  done(await addMember(ada, { projectId: project.id, memberId: person.id, role }));
+const readRoles = async () => (await listMembers(ada, project.id)).map(({ name, role }) => [name, role]);
 const readTask = async () => (await listTasks(ada, project.id)).find(({ id }) => id === task.id);
 
 async function listEntries() {
   const { rows } = await database().query(
     `select task_id as "taskId", author_id as "authorId", now() - at < '1 minute' as "isRecent", action, changes
      from dandori.activity_entries where project_id = $1 order by id`,
+    [project.id],
+  );
+  return rows;
+}
+
+/** What was written about the members and their tasks. */
+async function listMemberEntries() {
+  const { rows } = await database().query(
+    `select action, member_id as "memberId", task_id as "taskId", changes from dandori.activity_entries
+     where project_id = $1 and (member_id is not null or changes ? 'assignees') order by id`,
     [project.id],
   );
   return rows;
@@ -70,6 +97,7 @@ test("a task needs only a title", async () => {
     duration: 1,
     status: "Not Started",
     progress: 0,
+    assignees: [],
     actualStart: null,
     actualFinish: null,
   });
@@ -191,12 +219,18 @@ test("someone who isn't a member can't read or change a project", async () => {
   expect(await listProjects(grace)).toEqual([]);
   expect(await getProject(grace, project.id)).toBeNull();
   expect(await listTasks(grace, project.id)).toEqual([]);
+  expect(await listMembers(grace, project.id)).toEqual([]);
+  expect(await listPeopleToAdd(grace, project.id)).toEqual([]);
 
   const refusals = [
     [await updateProject(grace, { projectId: project.id, name: "Mine" }), noSuchProject],
     [await createTask(grace, { projectId: project.id, title: "Mine" }), noSuchProject],
     [await updateTask(grace, { taskId: task.id, title: "Mine" }), noSuchTask],
     [await setTaskStatus(grace, { taskId: task.id, status: "Cancelled" }), noSuchTask],
+    [await claimTask(grace, { taskId: task.id }), noSuchTask],
+    [await addMember(grace, { projectId: project.id, memberId: grace.id, role: "Member" }), noSuchProject],
+    [await changeRole(grace, { projectId: project.id, memberId: ada.id, role: "Member" }), noSuchProject],
+    [await removeMember(grace, { projectId: project.id, memberId: ada.id }), noSuchProject],
   ] as const;
   for (const [outcome, reason] of refusals) expect(outcome).toEqual({ ok: false, reason });
   expect(await getProject(ada, project.id)).toEqual(project);
@@ -225,4 +259,204 @@ test("two changes to one task at the same moment both hold", async () => {
   const changed = (await listEntries()).slice(2).map(({ changes }) => Object.keys(changes));
   expect(changed).toHaveLength(2);
   expect(changed).toEqual(expect.arrayContaining([["notes"], ["duration"]]));
+});
+
+/* Members and rights */
+
+const onlyTheLead = "Only the project's Lead can change its settings and members.";
+const notYourTask = "Only the Lead and whoever a task is assigned to can change it.";
+
+test.each([
+  ["Lead", { manage: null, add: null, take: null, changeOthers: null, changeOwn: null }],
+  ["Member", { manage: onlyTheLead, add: null, take: null, changeOthers: notYourTask, changeOwn: null }],
+  [
+    "Sponsor",
+    {
+      manage: onlyTheLead,
+      add: "The Sponsor can see a project but not add tasks to it.",
+      take: "The Sponsor can see a project but not take its tasks.",
+      changeOthers: notYourTask,
+      changeOwn: notYourTask,
+    },
+  ],
+] as const)("a %s can do what the role allows, and nothing else", async (role, expected) => {
+  await add(grace);
+  await add(alan);
+  if (role !== "Member") done(await changeRole(ada, { projectId: project.id, memberId: grace.id, role }));
+  // Whoever leads the project now gives out the tasks.
+  const lead = role === "Lead" ? grace : ada;
+  const giveTask = async (assignees: string[]) => done(await createTask(lead, { projectId: project.id, title: "Print", assignees })).id;
+  const [alansTask, gracesTask, freeTask] = [await giveTask([alan.id]), await giveTask([grace.id]), await giveTask([])];
+  const reason = (outcome: Outcome<unknown>) => (outcome.ok ? null : outcome.reason);
+
+  expect(await getProject(grace, project.id)).toEqual(project);
+  expect(await listTasks(grace, project.id)).toHaveLength(4);
+  expect(await listMembers(grace, project.id)).toHaveLength(3);
+  expect(await listPeopleToAdd(grace, project.id)).toEqual([]);
+
+  const inProject = { projectId: project.id };
+  expect(reason(await claimTask(grace, { taskId: freeTask }))).toBe(expected.take);
+  expect(reason(await createTask(grace, { ...inProject, title: "Buy tape" }))).toBe(expected.add);
+  for (const [taskId, answer] of [[alansTask, expected.changeOthers], [gracesTask, expected.changeOwn]] as const) {
+    expect(reason(await updateTask(grace, { taskId, title: "Print more" }))).toBe(answer);
+    expect(reason(await updateTask(grace, { taskId, assignees: [alan.id, grace.id] }))).toBe(answer);
+    expect(reason(await setTaskStatus(grace, { taskId, status: "On Going" }))).toBe(answer);
+  }
+  expect(reason(await updateProject(grace, { ...inProject, name: "Summer fair" }))).toBe(expected.manage);
+  expect(reason(await removeMember(grace, { ...inProject, memberId: alan.id }))).toBe(expected.manage);
+  expect(reason(await addMember(grace, { ...inProject, memberId: alan.id, role: "Member" }))).toBe(expected.manage);
+  expect(reason(await changeRole(grace, { ...inProject, memberId: alan.id, role: "Member" }))).toBe(expected.manage);
+});
+
+test("the Lead adds people who have signed in and may use Dandori", async () => {
+  const found = await listPeopleToAdd(ada, project.id);
+  expect(found.map(({ name }) => name)).toEqual(["Alan Turing", "Grace Hopper"]);
+
+  expect(await add(grace)).toEqual({ ...grace, kind: "person", role: "Member" });
+  expect((await listPeopleToAdd(ada, project.id)).map(({ name }) => name)).toEqual(["Alan Turing"]);
+  expect(await listProjects(grace)).toContainEqual(project);
+
+  const refused = async (memberId: string, role: Role = "Member") => {
+    const outcome = await addMember(ada, { projectId: project.id, memberId, role });
+    return outcome.ok ? null : outcome.reason;
+  };
+  const notHere = "Only someone who may use Dandori and has signed in once can be added.";
+  expect(await refused(nobodysId)).toBe(notHere);
+  expect(await refused(mary.id)).toBe(notHere);
+  expect(await refused(grace.id)).toBe("Grace Hopper is already in this project.");
+  expect(await refused(alan.id, "Lead")).toMatch("A project has one Lead.");
+  expect(await readRoles()).toEqual([["Ada Lovelace", "Lead"], ["Grace Hopper", "Member"]]);
+});
+
+test("a project always has one Lead, and handing it over keeps the old one as a Member", async () => {
+  await add(grace);
+  const onAda = { projectId: project.id, memberId: ada.id };
+  const alwaysOne = { ok: false, reason: "A project always has a Lead. Make someone else the Lead first." };
+  expect(await changeRole(ada, { ...onAda, role: "Member" })).toEqual(alwaysOne);
+  expect(await changeRole(ada, { ...onAda, role: "Sponsor" })).toEqual(alwaysOne);
+  expect(await removeMember(ada, onAda)).toEqual(alwaysOne);
+
+  done(await changeRole(ada, { projectId: project.id, memberId: grace.id, role: "Lead" }));
+  expect(await readRoles()).toEqual([["Grace Hopper", "Lead"], ["Ada Lovelace", "Member"]]);
+  expect(await updateProject(ada, { projectId: project.id, name: "Mine" })).toEqual({ ok: false, reason: onlyTheLead });
+});
+
+test("a project has at most one Sponsor", async () => {
+  await add(grace, "Sponsor");
+  const full = { ok: false, reason: "A project has at most one Sponsor, and this one has Grace Hopper." };
+  expect(await addMember(ada, { projectId: project.id, memberId: alan.id, role: "Sponsor" })).toEqual(full);
+  await add(alan);
+  expect(await changeRole(ada, { projectId: project.id, memberId: alan.id, role: "Sponsor" })).toEqual(full);
+
+  done(await changeRole(ada, { projectId: project.id, memberId: grace.id, role: "Member" }));
+  done(await changeRole(ada, { projectId: project.id, memberId: alan.id, role: "Sponsor" }));
+  expect(await readRoles()).toEqual([["Ada Lovelace", "Lead"], ["Alan Turing", "Sponsor"], ["Grace Hopper", "Member"]]);
+});
+
+test("an agent can't be the Lead", async () => {
+  await add(grace);
+  await database().query("update dandori.people set kind = 'agent' where id = $1", [grace.id]);
+  onTestFinished(async () => void (await database().query("update dandori.people set kind = 'person' where id = $1", [grace.id])));
+  expect(await changeRole(ada, { projectId: project.id, memberId: grace.id, role: "Lead" })).toEqual({
+    ok: false,
+    reason: "An agent can't be the Lead. The Lead is always a person.",
+  });
+  expect(await readRoles()).toEqual([["Ada Lovelace", "Lead"], ["Grace Hopper", "Member"]]);
+});
+
+test("a task is assigned to members of its project only", async () => {
+  await add(grace);
+  const outsider = { ok: false, reason: "A task can only be assigned to members of its project." };
+  expect(await updateTask(ada, { taskId: task.id, assignees: [grace.id, alan.id] })).toEqual(outsider);
+  expect(await createTask(ada, { projectId: project.id, title: "Print", assignees: [alan.id] })).toEqual(outsider);
+  expect(await listTasks(ada, project.id)).toEqual([task]);
+
+  done(await updateTask(ada, { taskId: task.id, assignees: [grace.id] }));
+  done(await updateTask(ada, { taskId: task.id, assignees: [ada.id, grace.id, ada.id] }));
+  // In the order they were assigned.
+  expect(await readTask()).toMatchObject({ assignees: [grace.id, ada.id] });
+  done(await updateTask(ada, { taskId: task.id, assignees: [ada.id] }));
+  expect(await readTask()).toMatchObject({ assignees: [ada.id] });
+});
+
+test("whoever adds a task can fill it in at once, also for someone else", async () => {
+  await add(grace);
+  const fields = { title: "Print the posters", notes: "In colour.", duration: 3, assignees: [ada.id] };
+  const added = done(await createTask(grace, { projectId: project.id, ...fields }));
+  expect(added).toMatchObject(fields);
+  expect(await updateTask(grace, { taskId: added.id, duration: 4 })).toEqual({ ok: false, reason: notYourTask });
+});
+
+test("a task that nobody holds can be taken, and one that is taken says by whom", async () => {
+  await add(grace);
+  await add(alan);
+  expect(done(await claimTask(grace, { taskId: task.id })).assignees).toEqual([grace.id]);
+  expect(await claimTask(grace, { taskId: task.id })).toEqual({ ok: false, reason: "This task is already yours." });
+  expect(await claimTask(alan, { taskId: task.id })).toEqual({ ok: false, reason: "This task is already taken by Grace Hopper." });
+
+  done(await updateTask(grace, { taskId: task.id, assignees: [grace.id, ada.id] }));
+  expect(await claimTask(alan, { taskId: task.id })).toEqual({
+    ok: false,
+    reason: "This task is already taken by Ada Lovelace and Grace Hopper.",
+  });
+});
+
+test("of two members who take a task at the same moment, one gets it", async () => {
+  await add(grace);
+  await add(alan);
+  await Promise.all([1, 2].map(() => database().query("select pg_sleep(0.1)")));
+  for (let round = 0; round < 10; round++) {
+    const { id: taskId } = done(await createTask(ada, { projectId: project.id, title: "Print" }));
+    const outcomes = await Promise.all([claimTask(grace, { taskId }), claimTask(alan, { taskId })]);
+    const [winner] = outcomes.flatMap((outcome) => (outcome.ok ? outcome.value.assignees : []));
+    const name = winner === grace.id ? grace.name : alan.name;
+    expect(outcomes.filter(({ ok }) => !ok)).toEqual([{ ok: false, reason: `This task is already taken by ${name}.` }]);
+    expect((await listTasks(ada, project.id)).find(({ id }) => id === taskId)!.assignees).toEqual([winner]);
+  }
+});
+
+test("someone taken out of a project no longer sees it, and their tasks are free again", async () => {
+  await add(grace);
+  done(await updateTask(ada, { taskId: task.id, assignees: [ada.id, grace.id] }));
+  done(await removeMember(ada, { projectId: project.id, memberId: grace.id }));
+
+  expect(await readTask()).toMatchObject({ assignees: [ada.id] });
+  expect(await getProject(grace, project.id)).toBeNull();
+  expect(await readRoles()).toEqual([["Ada Lovelace", "Lead"]]);
+  expect(await removeMember(ada, { projectId: project.id, memberId: grace.id })).toEqual({
+    ok: false,
+    reason: "There is no such member in this project.",
+  });
+});
+
+test("changes to members and assignees write entries that say who they are about", async () => {
+  await add(grace);
+  done(await claimTask(grace, { taskId: task.id }));
+  done(await changeRole(ada, { projectId: project.id, memberId: grace.id, role: "Lead" }));
+  done(await changeRole(grace, { projectId: project.id, memberId: grace.id, role: "Lead" }));
+  done(await changeRole(grace, { projectId: project.id, memberId: ada.id, role: "Lead" }));
+  done(await removeMember(ada, { projectId: project.id, memberId: grace.id }));
+
+  const about = (memberId: string, action: string, from: Role | null, to: Role | null) => ({
+    action,
+    memberId,
+    taskId: null,
+    changes: { role: { from, to } },
+  });
+  const assignees = (action: string, from: string[], to: string[]) => ({
+    action,
+    memberId: null,
+    taskId: task.id,
+    changes: { assignees: { from, to } },
+  });
+  expect(await listMemberEntries()).toEqual([
+    about(grace.id, "added a member", null, "Member"),
+    assignees("took the task", [], [grace.id]),
+    about(ada.id, "changed a role", "Lead", "Member"),
+    about(grace.id, "changed a role", "Member", "Lead"),
+    about(grace.id, "changed a role", "Lead", "Member"),
+    about(ada.id, "changed a role", "Member", "Lead"),
+    about(grace.id, "removed a member", "Member", null),
+    assignees("changed the task", [grace.id], []),
+  ]);
 });

@@ -6,6 +6,19 @@ export type Project = {
   startDate: string;
 };
 
+/** A project has exactly one Lead and at most one Sponsor. */
+export const roles = ["Lead", "Member", "Sponsor"] as const;
+export type Role = (typeof roles)[number];
+
+/** Someone in a project. A person signs in with GitHub, and an agent works on someone's behalf. */
+export type Member = {
+  id: string;
+  kind: "person" | "agent";
+  name: string;
+  githubLogin: string;
+  role: Role;
+};
+
 /** In the order the Board shows them. */
 export const taskStatuses = ["Not Started", "On Going", "In Review", "Completed", "Paused", "Cancelled"] as const;
 export type TaskStatus = (typeof taskStatuses)[number];
@@ -20,6 +33,8 @@ export type Task = {
   status: TaskStatus;
   /** A percentage. A Completed task is always at 100. */
   progress: number;
+  /** The ids of the members it is assigned to, in the order they were. */
+  assignees: string[];
   /** The day it first entered On Going. */
   actualStart: string | null;
   /** The day it reached Completed, for as long as it is Completed. */

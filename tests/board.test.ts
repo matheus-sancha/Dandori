@@ -154,11 +154,11 @@ test("a card says how long the task takes, how far it is and when it is due or f
   });
   await saved(async () => void (await details().getByLabel("Status").selectOption("On Going")));
   await details().getByRole("button", { name: "Close" }).click();
-  await column("On Going").getByRole("link", { name: `Book the hall 3 days 40% Due ${inTwoDays}`, exact: true }).waitFor();
+  await column("On Going").getByRole("link", { name: `Book the hall 3 days 40% Due ${inTwoDays} Not assigned`, exact: true }).waitFor();
 
   await saved(() => card("Book the hall").dragTo(column("Completed")));
   await column("Completed").getByText("Completed tasks").click();
-  await column("Completed").getByRole("link", { name: `Book the hall 3 days Finished ${today}`, exact: true }).waitFor();
+  await column("Completed").getByRole("link", { name: `Book the hall 3 days Finished ${today} Not assigned`, exact: true }).waitFor();
 });
 
 test("a card's date is called due until the finish is saved", async () => {
@@ -311,7 +311,7 @@ test("on a phone only the Board scrolls sideways, and a task fills the screen", 
   await addTask("Book the hall");
   await page.setViewportSize(phone);
   const board = page.url();
-  for (const address of ["/projects", board.replace("board", "settings")]) {
+  for (const address of ["/projects", board.replace("board", "members"), board.replace("board", "settings")]) {
     await page.goto(address);
     expect(await findSidewaysScrolling(page)).toEqual([]);
   }
@@ -339,7 +339,8 @@ test("someone who isn't a member doesn't see the project", async () => {
   await addTask("Book the hall");
   const board = page.url();
   const gracesPage = await chrome.newPage({ baseURL: app.url, storageState: await signIn(chrome, app.url, "grace-h") });
-  for (const address of [board, board.replace("board", "settings"), "/projects/not-an-id/board"]) {
+  const others = ["members", "settings"].map((view) => board.replace("board", view));
+  for (const address of [board, ...others, "/projects/not-an-id/board"]) {
     expect((await gracesPage.goto(address))!.status()).toBe(404);
     await gracesPage.getByRole("heading", { name: "There is no such project" }).waitFor();
   }

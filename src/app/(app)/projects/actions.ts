@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import type { Outcome, Task, TaskStatus } from "@/model";
+import type { Outcome, Role, Task, TaskStatus } from "@/model";
 import * as commands from "@/server/commands";
 import { requirePerson } from "@/server/people";
 import type { ProjectFormState } from "./project-form";
@@ -25,13 +25,25 @@ export async function updateProject(projectId: string, _: ProjectFormState, form
   return { ...fields, isSaved: true };
 }
 
-export async function createTask(projectId: string, title: string) {
-  return show(await commands.createTask(await requireBoardUser(projectId), { projectId, title }));
+export async function addMember(projectId: string, memberId: string, role: Role) {
+  return show(await commands.addMember(await requireMembersUser(projectId), { projectId, memberId, role }));
+}
+
+export async function changeRole(projectId: string, memberId: string, role: Role) {
+  return show(await commands.changeRole(await requireMembersUser(projectId), { projectId, memberId, role }));
+}
+
+export async function removeMember(projectId: string, memberId: string) {
+  return show(await commands.removeMember(await requireMembersUser(projectId), { projectId, memberId }));
+}
+
+export async function createTask(projectId: string, fields: Pick<Task, "title" | "assignees">) {
+  return show(await commands.createTask(await requireBoardUser(projectId), { projectId, ...fields }));
 }
 
 export async function updateTask(
   { projectId, id }: TaskAddress,
-  fields: Partial<Pick<Task, "title" | "notes" | "duration" | "progress">>,
+  fields: Partial<Pick<Task, "title" | "notes" | "duration" | "progress" | "assignees">>,
 ) {
   return show(await commands.updateTask(await requireBoardUser(projectId), { taskId: id, ...fields }));
 }
@@ -40,12 +52,17 @@ export async function setTaskStatus({ projectId, id }: TaskAddress, status: Task
   return show(await commands.setTaskStatus(await requireBoardUser(projectId), { taskId: id, status }));
 }
 
+export async function claimTask({ projectId, id }: TaskAddress) {
+  return show(await commands.claimTask(await requireBoardUser(projectId), { taskId: id }));
+}
+
 type TaskAddress = Pick<Task, "projectId" | "id">;
 
 const requireBoardUser = (projectId: string) => requirePerson(`/projects/${projectId}/board`);
+const requireMembersUser = (projectId: string) => requirePerson(`/projects/${projectId}/members`);
 
 /** Shows the change on the screen it was made from. */
-function show(outcome: Outcome<Task>): Outcome<Task> {
+function show<T>(outcome: Outcome<T>): Outcome<T> {
   if (outcome.ok) refresh();
   return outcome;
 }
