@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useEffectEvent, useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
 import type { Flag } from "@/flags";
-import type { Member, Task } from "@/model";
+import { isMilestone, type Member, type Task } from "@/model";
 import { may, mayTake } from "@/rights";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { Button } from "@/ui/button";
@@ -46,7 +46,9 @@ import styles from "./board.module.css";
 export function Board(view: ProjectView) {
   const { project, buckets, members, viewer } = view;
   const projectTasks = useProjectTasks(view);
-  const { tasks, dates, activityOf, flagsOf, move } = projectTasks;
+  const { dates, activityOf, flagsOf, move } = projectTasks;
+  // A milestone isn't work that someone moves along.
+  const tasks = projectTasks.tasks.filter((task) => !isMilestone(task));
   /** The card being dragged, and the key of the column it comes from. */
   const [dragged, setDragged] = useState<{ task: Task; from: string } | null>(null);
   const [openBucketId, setOpenBucketId] = useState<string | null>(null);
@@ -112,7 +114,7 @@ export function Board(view: ProjectView) {
                 dueDate={dates.get(task.id)?.finish}
                 assignees={findAssignees(task, members)}
                 notes={activityOf(task).notes}
-                flag={flagsOf(task)[0]}
+                flags={flagsOf(task)}
                 canMove={canMove(task, grouping, viewer)}
                 onDrag={(isDragged) => setDragged(isDragged ? { task, from: column.key } : null)}
               />
@@ -209,14 +211,15 @@ type CardProps = {
   assignees: Member[];
   /** How many notes were posted on it. */
   notes: number;
-  /** The most pressing one, if it has any. */
-  flag?: Flag;
+  /** Most pressing first. The card shows that one, and is also red at the date when the task is late. */
+  flags: Flag[];
   canMove: boolean;
   /** The card is being dragged, or no longer is. */
   onDrag: (isDragged: boolean) => void;
 };
 
-function Card({ task, address, dueDate, assignees, notes, flag, canMove, onDrag }: CardProps) {
+function Card({ task, address, dueDate, assignees, notes, flags, canMove, onDrag }: CardProps) {
+  const [flag] = flags;
   const dateName = task.actualFinish ? "Finished" : "Due";
   return (
     <Link
@@ -263,12 +266,12 @@ function Card({ task, address, dueDate, assignees, notes, flag, canMove, onDrag 
           </span>
         )}
         {dueDate && (
-          <>
+          <span className={styles.date} data-late={flags.some(({ name }) => name === "Late")}>
             <span role="img" aria-label={dateName} title={dateName}>
               <CalendarIcon />
             </span>
             {formatDay(dueDate)}
-          </>
+          </span>
         )}
         <People assignees={assignees} />
       </span>

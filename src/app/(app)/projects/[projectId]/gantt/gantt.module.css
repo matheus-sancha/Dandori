@@ -205,6 +205,35 @@
   background: var(--line-strong);
 }
 
+.diamond {
+  position: absolute;
+  z-index: 1;
+  border-radius: 2px;
+  background: var(--text);
+  transform: rotate(45deg);
+}
+
+.diamond[data-critical="true"] {
+  background: var(--critical);
+}
+
+.name[data-milestone="true"] .title {
+  font-weight: 600;
+}
+
+.date {
+  position: absolute;
+  top: 12px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.date[data-late="true"] {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .lines,
 .links {
   position: absolute;
@@ -287,6 +316,13 @@
 
 .legend li[data-means="completed"]::before {
   background: var(--line-strong);
+}
+
+.legend li[data-means="milestone"]::before {
+  width: 9px;
+  height: 9px;
+  background: var(--text);
+  transform: rotate(45deg);
 }
 
 .legend li[data-means="critical"]::before {

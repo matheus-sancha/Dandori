@@ -1,4 +1,4 @@
-import type { Dependency, Project, Task } from "@/model";
+import { isMilestone, type Dependency, type Project, type Task } from "@/model";
 
 /** What decides a task's dates, apart from its links. */
 export type ScheduledTask = Pick<
@@ -6,7 +6,7 @@ export type ScheduledTask = Pick<
   "id" | "status" | "duration" | "earliestStart" | "actualStart" | "actualFinish" | "pauses"
 >;
 
-/** A task's first and last day. What really happened replaces what was planned. */
+/** A task's first and last day, which are the same for a milestone. What really happened replaces what was planned. */
 export type TaskDates = { start: string; finish: string };
 
 /**
@@ -32,22 +32,34 @@ export function scheduleTasks(
     return found;
   }
 
-  function planDates({ id, duration, earliestStart }: ScheduledTask): TaskDates {
+  function planDates(planned: ScheduledTask): TaskDates {
+    const { id, duration, earliestStart } = planned;
     const required = (linksInto.get(id) ?? []).flatMap((link) => {
       const task = scheduled.get(link.predecessor);
-      return task ? [requireStart(link, findDates(task))] : [];
+      return task ? [requireStart(link, findDates(task), planned)] : [];
     });
     const start = latest(startDate, today, ...(earliestStart ? [earliestStart] : []), ...required);
-    return { start, finish: addDays(start, duration - 1) };
+    return { start, finish: isMilestone(planned) ? start : addDays(start, duration - 1) };
   }
 
   scheduled.forEach(findDates);
   return dates;
 }
 
-/** The first day a link lets its successor start, given the dates of the task it waits on. */
-const requireStart = ({ type, delay }: Dependency, { start, finish }: TaskDates) =>
-  type === "Finish to Start" ? addDays(finish, 1 + delay) : addDays(start, delay);
+/**
+ * The first day a link lets its successor start, given the dates of the task it waits on. A task starts the day after
+ * that one finishes, and a milestone falls on the day itself.
+ */
+function requireStart({ type, delay }: Dependency, { start, finish }: TaskDates, successor: ScheduledTask): string {
+  if (type === "Start to Start") return addDays(start, delay);
+  return addDays(finish, isMilestone(successor) ? delay : 1 + delay);
+}
+
+/** The earliest of the days a task has to be finished by, when it finishes after that, or null when it is on time. */
+export function findMissedDay({ finish }: TaskDates, limits: (string | null)[]): string | null {
+  const [first] = limits.filter((limit) => limit !== null).sort();
+  return first !== undefined && finish > first ? first : null;
+}
 
 /** Whether a task's start is a fact. One that was moved back to Not Started keeps the day, but its work is ahead again. */
 export const hasStarted = <T extends Pick<Task, "status" | "actualStart">>(task: T): task is T & { actualStart: string } =>
@@ -87,7 +99,7 @@ export function findCriticalPath(tasks: ScheduledTask[], dependencies: Dependenc
     const second = open.get(link.successor);
     // The day a task really started doesn't move any more, and neither does what counts from it.
     if (!first || !second || hasStarted(second) || (link.type === "Start to Start" && hasStarted(first))) return null;
-    return countDays(requireStart(link, dates.get(first.id)!), dates.get(second.id)!.start);
+    return countDays(requireStart(link, dates.get(first.id)!, second), dates.get(second.id)!.start);
   }
 
   function findSlack(id: string): number {

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Dependency } from "../src/model.ts";
-import { findCriticalPath, scheduleTasks, waitsOn, type ScheduledTask } from "../src/schedule.ts";
+import { findCriticalPath, findMissedDay, scheduleTasks, waitsOn, type ScheduledTask } from "../src/schedule.ts";
 
 type Link = [predecessor: string, successor: string, type?: Dependency["type"], delay?: number];
 
@@ -151,6 +151,43 @@ test("a Cancelled task has no dates, and nothing waits for it", () => {
   expect(schedule(tasks, [["A", "B"], ["B", "C"]])).toEqual({ A: "06-01 to 06-03", C: "06-01 to 06-01" });
 });
 
+const milestone = { duration: 0 };
+
+test.each<[Dependency["type"], number, string]>([
+  ["Finish to Start", 0, "06-03"],
+  ["Finish to Start", 2, "06-05"],
+  ["Finish to Start", -1, "06-02"],
+  ["Start to Start", 0, "06-01"],
+  ["Start to Start", 1, "06-02"],
+])("a milestone after a task from June 1 to 3, %s with a delay of %i falls on %s", (type, delay, day) => {
+  expect(schedule({ M: milestone, A: { duration: 3 } }, [["A", "M", type, delay]])).toMatchObject({ M: `${day} to ${day}` });
+});
+
+test("a milestone falls on the last day that leads to it, and what waits on it starts the day after", () => {
+  const tasks = { A: { duration: 3 }, B: { duration: 5 }, M: milestone, N: milestone, C: {} };
+  const links: Link[] = [["A", "M"], ["B", "M"], ["M", "N"], ["M", "C"]];
+  expect(schedule(tasks, links)).toMatchObject({ M: "06-05 to 06-05", N: "06-05 to 06-05", C: "06-06 to 06-06" });
+});
+
+test("an open milestone is never planned before today, and a reached one keeps its day", () => {
+  const done = { status: "Completed", actualStart: "2026-06-01", actualFinish: "2026-06-02" } as const;
+  const today = { today: "2026-06-10" };
+  expect(schedule({ A: done, M: milestone, N: milestone }, [["A", "M", "Finish to Start", 3]], today)).toMatchObject({
+    M: "06-10 to 06-10",
+    N: "06-10 to 06-10",
+  });
+  const reached = { ...milestone, status: "Completed", actualFinish: "2026-06-04" } as const;
+  expect(schedule({ M: reached, B: {} }, [["M", "B"]], { today: "2026-06-04" })).toEqual({ M: "06-04 to 06-04", B: "06-05 to 06-05" });
+});
+
+test("work is missed when it finishes after the earliest day it has to be finished by", () => {
+  const dates = { start: "2026-06-01", finish: "2026-06-05" };
+  expect(findMissedDay(dates, ["2026-06-04", "2026-06-03", null])).toBe("2026-06-03");
+  expect(findMissedDay(dates, ["2026-06-09", "2026-06-04"])).toBe("2026-06-04");
+  expect(findMissedDay(dates, ["2026-06-05", null])).toBeNull();
+  expect(findMissedDay(dates, [null])).toBeNull();
+});
+
 test("a task waits on another directly and through others, and never on what comes after it", () => {
   const links = dependencies([["A", "B"], ["B", "C"], ["A", "D"]]);
   const waits = ["B", "C", "D"].map((other) => [waitsOn(other, "A", links), waitsOn("A", other, links)]);
@@ -180,6 +217,13 @@ test("slack counts delays, and a Start to Start link carries a slip of the start
   // Once A has started, only a later finish can move something, and that is D.
   const running = { ...tasks, A: { duration: 5, status: "On Going", actualStart: "2026-06-01" } } as const;
   expect(findPath(running, links)).toEqual({ slack: { A: 2, B: 0, C: 0, D: 2 }, critical: ["B-C"] });
+});
+
+test("a milestone can be on the critical path, and carries a slip to what waits on it", () => {
+  // A is June 1 to 3, M June 3 and B June 4. C is June 1, two days before M.
+  const tasks = { A: { duration: 3 }, C: {}, M: milestone, B: {} };
+  const links: Link[] = [["A", "M"], ["C", "M"], ["M", "B"]];
+  expect(findPath(tasks, links)).toEqual({ slack: { A: 0, C: 2, M: 0, B: 0 }, critical: ["A-M", "M-B"] });
 });
 
 test("a task can also slip until the earliest start of the one after it", () => {

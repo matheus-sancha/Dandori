@@ -1,7 +1,7 @@
 import { summarizeActivity } from "@/server/activity";
 import { today } from "@/server/config";
 import type { Person } from "@/server/people";
-import { listBuckets, listDependencies, listTasks, openProject } from "@/server/projects";
+import { listBuckets, listDependencies, listGoals, listTasks, openProject } from "@/server/projects";
 import { listTags } from "@/server/tags";
 import type { ProjectView } from "./use-project-tasks";
 
@@ -10,12 +10,13 @@ export async function loadProjectView(person: Person, projectId: string): Promis
   const opened = await openProject(person, projectId);
   if (!opened) return null;
   const { project, members, viewer } = opened;
-  const [tasks, dependencies, activity, buckets, allTags] = await Promise.all([
+  const [tasks, dependencies, goals, activity, buckets, allTags] = await Promise.all([
     listTasks(person, project.id),
     listDependencies(person, project.id),
+    listGoals(person, project.id),
     summarizeActivity(person, project.id),
     listBuckets(person, project.id),
     listTags(),
   ]);
-  return { project, tasks, dependencies, activity, buckets, allTags, members, viewer, today: today() };
+  return { project, tasks, dependencies, goals, activity, buckets, allTags, members, viewer, today: today() };
 }

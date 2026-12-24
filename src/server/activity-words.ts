@@ -11,10 +11,13 @@ export type SavedChange = {
   subtaskTitle: string | null;
 };
 
+/** What says enough without the fields that it changed. */
+const wholeActions = new Set(["added the task", "took the task", "added the milestone", "reached the milestone", "reopened the milestone"]);
+
 /** Says what changed, in words that follow the author's name: `changed the status from Paused to On Going`. */
 export function describeChange({ action, changes, subtaskTitle }: SavedChange, names: Map<string, string>): string {
   if (action === "added the subtask") return `${action} "${changes.title?.to}"`;
-  if (action === "added the task" || action === "took the task") return action;
+  if (wholeActions.has(action)) return action;
   const phrases = Object.entries(changes).flatMap(([field, { from, to }]) => {
     // Work that is completed is at 100%, and work that no longer is goes back to what it was. Both go without saying.
     if (field === "progress" && [changes.status?.from, changes.status?.to].includes("Completed")) return [];
@@ -49,6 +52,11 @@ const wordings: Record<string, Wording> = {
   notes: () => ["changed the notes"],
   duration: fromTo("duration", (days) => (days === 1 ? "1 day" : `${days} days`)),
   earliestStart: (_, to) => [to ? `set the earliest start to ${formatDay(to as string)}` : "removed the earliest start"],
+  deadline: (_, to) => [to ? `set the deadline to ${formatDay(to as string)}` : "removed the deadline"],
+  goal: (from, to) => {
+    if (!to) return [`removed the goal "${from}"`];
+    return [from ? `changed the goal from "${from}" to "${to}"` : `added the goal "${to}"`];
+  },
   actualStart: correct("started"),
   actualFinish: correct("finished"),
   waitsOn: (from, to) => {

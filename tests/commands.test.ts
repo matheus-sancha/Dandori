@@ -9,15 +9,19 @@ import {
   changeRole,
   claimTask,
   correctActualDates,
+  createGoal,
+  createMilestone,
   createProject,
   createTask,
   postNote,
   removeBucket,
   removeDependency,
+  removeGoal,
   removeMember,
   setTaskStatus,
   updateBucket,
   updateDependency,
+  updateGoal,
   updateProject,
   updateSubtask,
   updateTag,
@@ -25,7 +29,7 @@ import {
 } from "../src/server/commands.ts";
 import { listActivity, summarizeActivity } from "../src/server/activity.ts";
 import { database } from "../src/server/database.ts";
-import { getProject, listBuckets, listDependencies, listMembers, listPeopleToAdd, listProjects, listTasks } from "../src/server/projects.ts";
+import { getProject, listBuckets, listDependencies, listGoals, listMembers, listPeopleToAdd, listProjects, listTasks } from "../src/server/projects.ts";
 import { listTags } from "../src/server/tags.ts";
 import { createDatabase } from "./support/database.ts";
 
@@ -109,6 +113,7 @@ test("a task needs only a title", async () => {
     notes: "",
     duration: 1,
     earliestStart: null,
+    deadline: null,
     status: "Not Started",
     progress: 0,
     priority: "Medium",
@@ -1174,7 +1179,7 @@ test("only the Lead changes links and corrects dates, while an assignee sets the
   for (const { id } of [task, poster]) done(await updateTask(ada, { taskId: id, assign: [grace.id] }));
   done(await setTaskStatus(grace, { taskId: task.id, status: "On Going" }));
 
-  const refused = { ok: false, reason: "Only the project's Lead can link tasks and correct the days they started and finished." };
+  const refused = { ok: false, reason: "Only the project's Lead can change its links, milestones and goals, and correct the days that tasks started and finished." };
   for (const person of [grace, alan]) {
     expect(await addDependency(person, { predecessor: task.id, successor: poster.id })).toEqual(refused);
     expect(await updateDependency(person, { dependencyId: link.id, delay: 1 })).toEqual(refused);
@@ -1262,4 +1267,192 @@ test("changes to links and dates read as sentences on the task that they move", 
     "corrected the day it started from 01/03/26 to 02/03/26",
   ]);
   expect(await texts(task.id)).toEqual(["added the task"]);
+});
+
+/* Milestones, goals and deadlines */
+
+const addMilestone = async (title = "Doors open") => done(await createMilestone(ada, { projectId: project.id, title }));
+const linkTasks = async (predecessor: { id: string }, successor: { id: string }) =>
+  done(await addDependency(ada, { predecessor: predecessor.id, successor: successor.id }));
+const move = async ({ id }: { id: string }, status: Task["status"]) => done(await setTaskStatus(ada, { taskId: id, status }));
+const readStatus = async ({ id }: { id: string }) => (await listTasks(ada, project.id)).find((task) => task.id === id)!.status;
+const readWords = async ({ id }: { id: string }) =>
+  (await listActivity(ada, { projectId: project.id, taskId: id })).entries.map((entry) => entry.text).reverse();
+
+test("a milestone is a task of duration 0, and completes when the last open task before it is Completed or Cancelled", async () => {
+  const milestone = done(await createMilestone(ada, { projectId: project.id, title: "Doors open", notes: "At noon.", deadline: "2026-06-01" }));
+  expect(milestone).toEqual({ ...task, id: milestone.id, title: "Doors open", notes: "At noon.", duration: 0, deadline: "2026-06-01" });
+  const [food, band] = [await addTask("Order the food"), await addTask("Find a band")];
+  for (const before of [task, food, band]) await linkTasks(before, milestone);
+
+  await move(task, "Completed");
+  await move(food, "Cancelled");
+  expect(await readStatus(milestone)).toBe("Not Started");
+  await move(band, "In Review");
+  expect(await readStatus(milestone)).toBe("Not Started");
+  const { actualFinish } = await move(band, "Completed");
+  expect((await listTasks(ada, project.id)).find(({ id }) => id === milestone.id)).toMatchObject({ status: "Completed", progress: 100, actualStart: null, actualFinish });
+
+  // It isn't reached any more when something before it is open again.
+  await move(food, "Not Started");
+  expect((await listTasks(ada, project.id)).find(({ id }) => id === milestone.id)).toMatchObject({ status: "Not Started", actualFinish: null });
+  expect(await readWords(milestone)).toEqual([
+    "added the milestone",
+    'linked it to "Book the hall" (Finish to Start)',
+    'linked it to "Order the food" (Finish to Start)',
+    'linked it to "Find a band" (Finish to Start)',
+    "reached the milestone",
+    "reopened the milestone",
+  ]);
+});
+
+test("reaching a milestone reaches the next one, and links alone can reach or reopen one", async () => {
+  const [first, second] = [await addMilestone("Hall ready"), await addMilestone()];
+  // The later one is linked first, so that their order doesn't help.
+  await linkTasks(first, second);
+  const dependency = await linkTasks(task, first);
+  await move(task, "Completed");
+  expect([await readStatus(first), await readStatus(second)]).toEqual(["Completed", "Completed"]);
+
+  const food = await addTask("Order the food");
+  const extra = await linkTasks(food, first);
+  expect([await readStatus(first), await readStatus(second)]).toEqual(["Not Started", "Not Started"]);
+  done(await removeDependency(ada, { dependencyId: extra.id }));
+  expect([await readStatus(first), await readStatus(second)]).toEqual(["Completed", "Completed"]);
+  done(await removeDependency(ada, { dependencyId: dependency.id }));
+  expect(await readStatus(first)).toBe("Not Started");
+});
+
+test("of two tasks that are completed at the same moment, the last one reaches the milestone", async () => {
+  const [food, milestone] = [await addTask("Order the food"), await addMilestone()];
+  await linkTasks(task, milestone);
+  await linkTasks(food, milestone);
+  await Promise.all([1, 2].map(() => database().query("select pg_sleep(0.1)")));
+  await Promise.all([move(task, "Completed"), move(food, "Completed")]);
+  expect(await readStatus(milestone)).toBe("Completed");
+});
+
+test("nobody completes a milestone by hand, also with nothing before it, but the Lead can cancel it and plan it again", async () => {
+  const milestone = await addMilestone();
+  for (const status of ["On Going", "In Review", "Completed", "Paused"] as const) {
+    expect(await setTaskStatus(ada, { taskId: milestone.id, status })).toEqual({
+      ok: false,
+      reason: "A milestone completes by itself, once everything before it is done. By hand it can only be cancelled and planned again.",
+    });
+  }
+  await move(task, "Completed");
+  expect(await readStatus(milestone)).toBe("Not Started");
+  await linkTasks(task, milestone);
+  await move(milestone, "Cancelled");
+  // What is done before it says nothing about a Cancelled one, until it counts again.
+  await move(task, "On Going");
+  await move(task, "Completed");
+  expect(await readStatus(milestone)).toBe("Cancelled");
+  expect(await move(milestone, "Not Started")).toMatchObject({ status: "Completed" });
+  expect((await setTaskStatus(ada, { taskId: milestone.id, status: "Not Started" })).ok).toBe(false);
+});
+
+test("a milestone has nothing that only fits work", async () => {
+  await add(grace);
+  const { id: taskId } = await addMilestone();
+  const refused = { ok: false, reason: "A milestone isn't work, so it has no assignees, reviewer, subtasks, duration, progress or earliest start." };
+  expect(await addSubtask(ada, { taskId, title: "Buy tape" })).toEqual(refused);
+  expect(await claimTask(grace, { taskId })).toEqual(refused);
+  for (const fields of [{ assign: [grace.id] }, { duration: 2 }, { progress: 50 }, { earliestStart: "2026-06-01" }]) {
+    expect(await updateTask(ada, { taskId, ...fields })).toEqual(refused);
+  }
+  // And a task doesn't become one.
+  expect((await updateTask(ada, { taskId: task.id, duration: 0 })).ok).toBe(false);
+  expect((await createTask(ada, { projectId: project.id, title: "Doors open", duration: 0 })).ok).toBe(false);
+});
+
+test("the Lead corrects the day a milestone was reached", async () => {
+  const milestone = await addMilestone();
+  const taskId = milestone.id;
+  const refused = { ok: false, reason: "A milestone only has the day it was reached, which can be corrected once it is." };
+  expect(await correctActualDates(ada, { taskId, actualFinish: "2026-03-02" })).toEqual(refused);
+  await linkTasks(task, milestone);
+  await move(task, "Completed");
+  expect(await correctActualDates(ada, { taskId, actualStart: "2026-03-02" })).toEqual(refused);
+  expect(done(await correctActualDates(ada, { taskId, actualFinish: "2026-03-02" }))).toMatchObject({ actualFinish: "2026-03-02" });
+});
+
+test("a goal is tied to one milestone of its project, and can get other words or another milestone", async () => {
+  const [hall, doors] = [await addMilestone("Hall ready"), await addMilestone()];
+  const goal = done(await createGoal(ada, { projectId: project.id, statement: " Raise enough for a playground ", milestone: hall.id }));
+  expect(goal).toEqual({ id: expect.any(String), statement: "Raise enough for a playground", milestone: hall.id });
+  const changed = done(await updateGoal(ada, { goalId: goal.id, statement: "Raise enough for a pool" }));
+  expect(changed).toEqual({ ...goal, statement: "Raise enough for a pool" });
+  expect(done(await updateGoal(ada, { goalId: goal.id, milestone: doors.id }))).toEqual({ ...changed, milestone: doors.id });
+  expect(await listGoals(ada, project.id)).toEqual([{ ...changed, milestone: doors.id }]);
+  done(await removeGoal(ada, { goalId: goal.id }));
+  expect(await listGoals(ada, project.id)).toEqual([]);
+
+  expect(await readWords(hall)).toEqual([
+    "added the milestone",
+    'added the goal "Raise enough for a playground"',
+    'changed the goal from "Raise enough for a playground" to "Raise enough for a pool"',
+    'removed the goal "Raise enough for a pool"',
+  ]);
+  expect(await readWords(doors)).toEqual(["added the milestone", 'added the goal "Raise enough for a pool"', 'removed the goal "Raise enough for a pool"']);
+});
+
+test("a goal needs words, and a milestone that is in its project", async () => {
+  const milestone = await addMilestone();
+  const goal = done(await createGoal(ada, { projectId: project.id, statement: "Raise money", milestone: milestone.id }));
+  const other = done(await createProject(ada, { name: "Summer fair", startDate: "2026-06-01" }));
+  const elsewhere = done(await createMilestone(ada, { projectId: other.id, title: "Doors open" }));
+  const refused = { ok: false, reason: "There is no such milestone in this project." };
+  for (const id of [task.id, elsewhere.id, nobodysId, "not-an-id"]) {
+    expect(await createGoal(ada, { projectId: project.id, statement: "Raise money", milestone: id })).toEqual(refused);
+    expect(await updateGoal(ada, { goalId: goal.id, milestone: id })).toEqual(refused);
+  }
+  expect(await createGoal(ada, { projectId: project.id, statement: " ", milestone: milestone.id })).toEqual({ ok: false, reason: "Say what the goal is." });
+  expect(await createMilestone(ada, { projectId: project.id, title: " " })).toEqual({ ok: false, reason: "Give the milestone a title." });
+  expect(await listGoals(ada, project.id)).toEqual([goal]);
+});
+
+test("only the Lead creates or changes milestones and goals, and only members see them", async () => {
+  await add(grace);
+  await add(alan, "Sponsor");
+  const milestone = await addMilestone();
+  const goal = done(await createGoal(ada, { projectId: project.id, statement: "Raise money", milestone: milestone.id }));
+  const refused = { ok: false, reason: "Only the project's Lead can change its links, milestones and goals, and correct the days that tasks started and finished." };
+  const projectId = project.id;
+  for (const person of [grace, alan]) {
+    expect(await createMilestone(person, { projectId, title: "Mine" })).toEqual(refused);
+    expect(await createGoal(person, { projectId, statement: "Mine", milestone: milestone.id })).toEqual(refused);
+    expect(await updateGoal(person, { goalId: goal.id, statement: "Mine" })).toEqual(refused);
+    expect(await removeGoal(person, { goalId: goal.id })).toEqual(refused);
+    expect(await updateTask(person, { taskId: milestone.id, deadline: "2026-06-01" })).toEqual({ ok: false, reason: notYourTask });
+    expect(await setTaskStatus(person, { taskId: milestone.id, status: "Cancelled" })).toEqual({ ok: false, reason: notYourTask });
+    expect(await listGoals(person, projectId)).toEqual([goal]);
+  }
+  const gone = { ok: false, reason: "There is no such goal, or you aren't a member of its project." };
+  for (const outcome of [await updateGoal(mary, { goalId: goal.id, statement: "Mine" }), await removeGoal(mary, { goalId: goal.id })]) expect(outcome).toEqual(gone);
+  expect(await removeGoal(ada, { goalId: nobodysId })).toEqual(gone);
+  expect(await createMilestone(mary, { projectId, title: "Mine" })).toEqual({ ok: false, reason: noSuchProject });
+  expect(await listGoals(mary, projectId)).toEqual([]);
+
+  // Whoever holds the last task before it reaches it, which isn't changing it.
+  await linkTasks(task, milestone);
+  done(await updateTask(ada, { taskId: task.id, assign: [grace.id] }));
+  done(await setTaskStatus(grace, { taskId: task.id, status: "Completed" }));
+  expect(await readStatus(milestone)).toBe("Completed");
+});
+
+test("a deadline is a real day that can be set, moved and taken away by whoever may change the task", async () => {
+  await add(grace);
+  const { id: taskId } = done(await createTask(ada, { projectId: project.id, title: "Print", assignees: [grace.id], deadline: "2026-06-01" }));
+  expect((await listTasks(ada, project.id)).find(({ id }) => id === taskId)).toMatchObject({ deadline: "2026-06-01" });
+  expect(done(await updateTask(grace, { taskId, deadline: "2026-06-03" }))).toMatchObject({ deadline: "2026-06-03" });
+  expect(done(await updateTask(grace, { taskId, title: "Print the posters" }))).toMatchObject({ deadline: "2026-06-03" });
+  expect(done(await updateTask(grace, { taskId, deadline: null }))).toMatchObject({ deadline: null });
+  expect(await updateTask(ada, { taskId, deadline: "2026-02-30" })).toEqual({ ok: false, reason: "Give the deadline as a day, such as 2026-01-31." });
+  expect(await readWords({ id: taskId })).toEqual([
+    "added the task",
+    "set the deadline to 03/06/26",
+    'changed the title from "Print" to "Print the posters"',
+    "removed the deadline",
+  ]);
 });

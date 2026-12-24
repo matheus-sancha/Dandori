@@ -3,11 +3,13 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Flag } from "@/flags";
 import {
+  isMilestone,
   priorities,
   taskStatuses,
   type ActivitySummary,
   type Bucket,
   type Dependency,
+  type Goal,
   type Member,
   type Outcome,
   type Priority,
@@ -24,6 +26,7 @@ import { FlagLabel } from "@/ui/flag-label";
 import { CloseIcon } from "@/ui/icons";
 import { PriorityIcon } from "@/ui/priority-icon";
 import { Refusal } from "@/ui/refusal";
+import { TaskIcon } from "@/ui/status-icon";
 import { Tabs } from "@/ui/tabs";
 import {
   addDependency,
@@ -41,7 +44,9 @@ import { attempt } from "../attempt";
 import { Assignees } from "./assignees";
 import { Attachments } from "./attachments";
 import { EditableField, parseNumber } from "./editable-field";
+import { Fact } from "./fact";
 import { LinkedTasks } from "./linked-tasks";
+import { MilestoneFields, MilestoneGoals } from "./milestone-details";
 import { StatusCircle } from "./status-circle";
 import { Subtasks } from "./subtasks";
 import { Tags } from "./tags";
@@ -57,6 +62,8 @@ type TaskDetailsProps = {
   /** Every task of the project and the links between them. */
   tasks: Task[];
   dependencies: Dependency[];
+  /** Those that it reaches, when it is a milestone. */
+  goals: Goal[];
   activity: ActivitySummary;
   flags: Flag[];
   today: string;
@@ -87,7 +94,7 @@ type TaskDetailsProps = {
 
 /**
  * Everything about one task, in a window over the view it was opened from and in the order that Planner has. Each field
- * saves when you leave it. Whoever may not change the task reads it instead.
+ * saves when you leave it. Whoever may not change the task reads it instead. A milestone leaves out what only fits work.
  */
 export function TaskDetails({
   task,
@@ -95,6 +102,7 @@ export function TaskDetails({
   dates,
   tasks,
   dependencies,
+  goals,
   activity,
   flags,
   today,
@@ -169,10 +177,16 @@ export function TaskDetails({
           </button>
         </header>
         <div className={styles.title}>
-          <StatusCircle
-            status={task.status}
-            complete={canComplete ? { label: "Complete this task", run: () => onMove("Completed") } : null}
-          />
+          {isMilestone(task) ? (
+            <span className={styles.milestone}>
+              <TaskIcon task={task} />
+            </span>
+          ) : (
+            <StatusCircle
+              status={task.status}
+              complete={canComplete ? { label: "Complete this task", run: () => onMove("Completed") } : null}
+            />
+          )}
           {canChange ? (
             <EditableField label="Title" hideLabel kind="line" value={task.title} save={(title) => save({ title })} />
           ) : (
@@ -194,14 +208,16 @@ export function TaskDetails({
               <FlagLabel key={flag.name} flag={flag} />
             ),
           )}
-          <Assignees
-            task={task}
-            members={members}
-            viewer={viewer}
-            assign={(member) => save({ assign: [member] })}
-            unassign={(member) => save({ unassign: [member] })}
-            take={() => settle(claimTask(task))}
-          />
+          {!isMilestone(task) && (
+            <Assignees
+              task={task}
+              members={members}
+              viewer={viewer}
+              assign={(member) => save({ assign: [member] })}
+              unassign={(member) => save({ unassign: [member] })}
+              take={() => settle(claimTask(task))}
+            />
+          )}
           <Tags
             task={task}
             allTags={allTags}
@@ -210,94 +226,112 @@ export function TaskDetails({
             remove={(name) => save({ untag: [name] })}
             change={(tag, fields) => settle(updateTag(task.projectId, tag.id, fields))}
           />
-          <div className={styles.fields}>
-            {canChange && (
-              <>
-                {buckets.length > 0 && (
-                  <Field label="Bucket">
-                    <select
-                      value={task.bucket?.id ?? ""}
-                      onChange={(event) => onChangeBucket(buckets.find(({ id }) => id === event.target.value) ?? null)}
-                    >
-                      <option value="">No bucket</option>
-                      {buckets.map(({ id, name }) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                )}
-                <Field label="Status">
-                  <select value={task.status} onChange={(event) => onMove(event.target.value as TaskStatus)}>
-                    {taskStatuses.map((status) => (
-                      <option key={status}>{status}</option>
-                    ))}
-                  </select>
-                </Field>
-                <div className={styles.priority}>
-                  <PriorityIcon priority={task.priority} />
-                  <Field label="Priority">
-                    <select value={task.priority} onChange={(event) => onChangePriority(event.target.value as Priority)}>
-                      {priorities.map((priority) => (
-                        <option key={priority}>{priority}</option>
-                      ))}
-                    </select>
-                  </Field>
-                </div>
-                <EditableField
-                  label="Duration in days"
-                  kind="number"
-                  value={String(task.duration)}
-                  save={(duration) => save({ duration: parseNumber(duration) })}
-                />
-                <EditableField
-                  label="Earliest start"
-                  kind="date"
-                  value={task.earliestStart ?? ""}
-                  save={(earliestStart) => save({ earliestStart: earliestStart || null })}
-                />
-                {canSetProgress && (
-                  <EditableField
-                    label="Progress in %"
-                    kind="number"
-                    value={String(task.progress)}
-                    save={(progress) => save({ progress: parseNumber(progress) })}
-                  />
-                )}
-              </>
-            )}
-            {canCorrect && (
-              <EditableField
-                label="Started"
-                kind="date"
-                value={task.actualStart ?? ""}
-                save={(actualStart) => correct({ actualStart })}
-              />
-            )}
-            {canCorrect && task.actualFinish && (
-              <EditableField label="Finished" kind="date" value={task.actualFinish} save={(actualFinish) => correct({ actualFinish })} />
-            )}
-            <dl className={styles.facts}>
-              {!canChange && (
+          {isMilestone(task) ? (
+            <MilestoneFields
+              milestone={task}
+              dates={dates}
+              canChange={canPlan}
+              onMove={onMove}
+              setDeadline={(deadline) => save({ deadline })}
+              correctDay={(actualFinish) => correct({ actualFinish })}
+            />
+          ) : (
+            <div className={styles.fields}>
+              {canChange && (
                 <>
-                  {task.bucket && <Fact name="Bucket">{task.bucket.name}</Fact>}
-                  <Fact name="Status">{task.status}</Fact>
-                  <Fact name="Priority">
+                  {buckets.length > 0 && (
+                    <Field label="Bucket">
+                      <select
+                        value={task.bucket?.id ?? ""}
+                        onChange={(event) => onChangeBucket(buckets.find(({ id }) => id === event.target.value) ?? null)}
+                      >
+                        <option value="">No bucket</option>
+                        {buckets.map(({ id, name }) => (
+                          <option key={id} value={id}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
+                  <Field label="Status">
+                    <select value={task.status} onChange={(event) => onMove(event.target.value as TaskStatus)}>
+                      {taskStatuses.map((status) => (
+                        <option key={status}>{status}</option>
+                      ))}
+                    </select>
+                  </Field>
+                  <div className={styles.priority}>
                     <PriorityIcon priority={task.priority} />
-                    {task.priority}
-                  </Fact>
-                  <Fact name="Duration">{task.duration === 1 ? "1 day" : `${task.duration} days`}</Fact>
-                  {task.earliestStart && <Fact name="Earliest start">{formatDay(task.earliestStart)}</Fact>}
+                    <Field label="Priority">
+                      <select value={task.priority} onChange={(event) => onChangePriority(event.target.value as Priority)}>
+                        {priorities.map((priority) => (
+                          <option key={priority}>{priority}</option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+                  <EditableField
+                    label="Duration in days"
+                    kind="number"
+                    value={String(task.duration)}
+                    save={(duration) => save({ duration: parseNumber(duration) })}
+                  />
+                  <EditableField
+                    label="Earliest start"
+                    kind="date"
+                    value={task.earliestStart ?? ""}
+                    save={(earliestStart) => save({ earliestStart: earliestStart || null })}
+                  />
+                  <EditableField
+                    label="Deadline"
+                    kind="date"
+                    value={task.deadline ?? ""}
+                    save={(deadline) => save({ deadline: deadline || null })}
+                  />
+                  {canSetProgress && (
+                    <EditableField
+                      label="Progress in %"
+                      kind="number"
+                      value={String(task.progress)}
+                      save={(progress) => save({ progress: parseNumber(progress) })}
+                    />
+                  )}
                 </>
               )}
-              {!canSetProgress && <Fact name="Progress">{task.progress}%</Fact>}
-              {dates && !isStarted && !task.actualFinish && <Fact name="Starts">{formatDay(dates.start)}</Fact>}
-              {!canCorrect && isStarted && <Fact name="Started">{formatDay(task.actualStart!)}</Fact>}
-              {dates && !task.actualFinish && <Fact name="Due">{formatDay(dates.finish)}</Fact>}
-              {!canCorrect && task.actualFinish && <Fact name="Finished">{formatDay(task.actualFinish)}</Fact>}
-            </dl>
-          </div>
+              {canCorrect && (
+                <EditableField
+                  label="Started"
+                  kind="date"
+                  value={task.actualStart ?? ""}
+                  save={(actualStart) => correct({ actualStart })}
+                />
+              )}
+              {canCorrect && task.actualFinish && (
+                <EditableField label="Finished" kind="date" value={task.actualFinish} save={(actualFinish) => correct({ actualFinish })} />
+              )}
+              <dl className={styles.facts}>
+                {!canChange && (
+                  <>
+                    {task.bucket && <Fact name="Bucket">{task.bucket.name}</Fact>}
+                    <Fact name="Status">{task.status}</Fact>
+                    <Fact name="Priority">
+                      <PriorityIcon priority={task.priority} />
+                      {task.priority}
+                    </Fact>
+                    <Fact name="Duration">{task.duration === 1 ? "1 day" : `${task.duration} days`}</Fact>
+                    {task.earliestStart && <Fact name="Earliest start">{formatDay(task.earliestStart)}</Fact>}
+                    {task.deadline && <Fact name="Deadline">{formatDay(task.deadline)}</Fact>}
+                  </>
+                )}
+                {!canSetProgress && <Fact name="Progress">{task.progress}%</Fact>}
+                {dates && !isStarted && !task.actualFinish && <Fact name="Starts">{formatDay(dates.start)}</Fact>}
+                {!canCorrect && isStarted && <Fact name="Started">{formatDay(task.actualStart!)}</Fact>}
+                {dates && !task.actualFinish && <Fact name="Due">{formatDay(dates.finish)}</Fact>}
+                {!canCorrect && task.actualFinish && <Fact name="Finished">{formatDay(task.actualFinish)}</Fact>}
+              </dl>
+            </div>
+          )}
           {canChange ? (
             <div className={styles.notes}>
               <EditableField label="Notes" kind="text" value={task.notes} save={(notes) => save({ notes })} />
@@ -305,14 +339,18 @@ export function TaskDetails({
           ) : (
             task.notes && <p className={styles.notes}>{task.notes}</p>
           )}
-          <Subtasks
-            task={task}
-            members={members}
-            viewer={viewer}
-            dates={dates}
-            add={(title, assignee) => settle(addSubtask(task, { title, assignees: assignee ? [assignee] : [] }))}
-            change={(subtask, fields) => settle(updateSubtask(task, subtask, fields))}
-          />
+          {isMilestone(task) ? (
+            <MilestoneGoals goals={goals} />
+          ) : (
+            <Subtasks
+              task={task}
+              members={members}
+              viewer={viewer}
+              dates={dates}
+              add={(title, assignee) => settle(addSubtask(task, { title, assignees: assignee ? [assignee] : [] }))}
+              change={(subtask, fields) => settle(updateSubtask(task, subtask, fields))}
+            />
+          )}
           <LinkedTasks
             task={task}
             tasks={tasks}
@@ -345,10 +383,3 @@ export function TaskDetails({
     </dialog>
   );
 }
-
-const Fact = ({ name, children }: { name: string; children: React.ReactNode }) => (
-  <div>
-    <dt>{name}</dt>
-    <dd>{children}</dd>
-  </div>
-);

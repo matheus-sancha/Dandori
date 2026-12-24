@@ -1,10 +1,12 @@
 import type { Dependency } from "@/model";
 
-/** Where a task's bar is, in pixels from the corner of the time line. */
+/** Where a task's bar or a milestone's diamond is, in pixels from the corner of the time line. */
 export type Bar = { left: number; right: number; row: number };
 
 export const rowHeight = 40;
 export const barHeight = 18;
+/** A diamond is a square on its corner, so it reaches a little further than this. */
+export const milestoneWidth = 12;
 /** How far a line keeps from the ends of the bars it joins. */
 const gap = 6;
 

@@ -5,7 +5,7 @@
   font-weight: 600;
 }
 
-.flag[data-flag="Blocked"] {
+.flag:is([data-flag="Blocked"], [data-flag="Late"]) {
   color: var(--danger);
 }
 
