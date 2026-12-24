@@ -1,18 +1,23 @@
 "use client";
 
 import { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
-import { taskStatuses, type Task, type TaskStatus } from "@/model";
+import { taskStatuses, type Member, type Outcome, type Task, type TaskStatus } from "@/model";
+import { may } from "@/rights";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
 import { CloseIcon } from "@/ui/icons";
 import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
-import { updateTask } from "../actions";
+import { claimTask, updateTask } from "../actions";
 import { attempt } from "../attempt";
+import { Assignees } from "./assignees";
 import styles from "./task-details.module.css";
 
 type TaskDetailsProps = {
   task: Task;
+  members: Member[];
+  /** Who is looking at it, which decides what they can change. */
+  viewer: Member;
   /** Why the last move was refused. */
   moveRefusal: string | null;
   onMove: (status: TaskStatus) => void;
@@ -21,17 +26,22 @@ type TaskDetailsProps = {
   onLateRefusal: (reason: string) => void;
 };
 
-/** Everything about one task, on a panel over the view it was opened from. Each field saves when you leave it. */
-export function TaskDetails({ task, moveRefusal, onMove, onClose, onLateRefusal }: TaskDetailsProps) {
+/**
+ * Everything about one task, on a panel over the view it was opened from. Each field saves when you leave it. Whoever
+ * may not change the task reads it instead.
+ */
+export function TaskDetails({ task, members, viewer, moveRefusal, onMove, onClose, onLateRefusal }: TaskDetailsProps) {
   const panel = useRef<HTMLDialogElement>(null);
   useEffect(() => panel.current!.showModal(), []);
 
   const isCompleted = task.status === "Completed";
-  const save = async (fields: Parameters<typeof updateTask>[1]) => {
-    const reason = await attempt(updateTask(task, fields));
+  const canChange = may(viewer, "change a task", task);
+  const settle = async (change: Promise<Outcome<Task>>) => {
+    const reason = await attempt(change);
     if (reason && !panel.current?.open) onLateRefusal(reason);
     return reason;
   };
+  const save = (fields: Parameters<typeof updateTask>[1]) => settle(updateTask(task, fields));
   return (
     <dialog
       ref={panel}
@@ -46,36 +56,59 @@ export function TaskDetails({ task, moveRefusal, onMove, onClose, onLateRefusal 
       <div className={styles.content}>
         <header className={styles.header}>
           <StatusIcon status={task.status} />
-          <select aria-label="Status" value={task.status} onChange={(event) => onMove(event.target.value as TaskStatus)}>
-            {taskStatuses.map((status) => (
-              <option key={status}>{status}</option>
-            ))}
-          </select>
+          {canChange ? (
+            <select aria-label="Status" value={task.status} onChange={(event) => onMove(event.target.value as TaskStatus)}>
+              {taskStatuses.map((status) => (
+                <option key={status}>{status}</option>
+              ))}
+            </select>
+          ) : (
+            <strong>{task.status}</strong>
+          )}
           <button type="button" aria-label="Close" onClick={() => panel.current!.close()}>
             <CloseIcon />
           </button>
         </header>
         <Refusal reason={moveRefusal} />
-        <EditableField label="Title" kind="line" value={task.title} save={(title) => save({ title })} />
-        <div className={styles.numbers}>
-          <EditableField
-            label="Duration in days"
-            kind="number"
-            value={String(task.duration)}
-            save={(duration) => save({ duration: parseNumber(duration) })}
-          />
-          {!isCompleted && (
-            <EditableField
-              label="Progress in %"
-              kind="number"
-              value={String(task.progress)}
-              save={(progress) => save({ progress: parseNumber(progress) })}
-            />
-          )}
-        </div>
-        <EditableField label="Notes" kind="text" value={task.notes} save={(notes) => save({ notes })} />
+        {canChange ? (
+          <>
+            <EditableField label="Title" kind="line" value={task.title} save={(title) => save({ title })} />
+            <div className={styles.numbers}>
+              <EditableField
+                label="Duration in days"
+                kind="number"
+                value={String(task.duration)}
+                save={(duration) => save({ duration: parseNumber(duration) })}
+              />
+              {!isCompleted && (
+                <EditableField
+                  label="Progress in %"
+                  kind="number"
+                  value={String(task.progress)}
+                  save={(progress) => save({ progress: parseNumber(progress) })}
+                />
+              )}
+            </div>
+          </>
+        ) : (
+          <h2>{task.title}</h2>
+        )}
+        <Assignees
+          task={task}
+          members={members}
+          viewer={viewer}
+          assign={(member) => save({ assign: [member] })}
+          unassign={(member) => save({ unassign: [member] })}
+          take={() => settle(claimTask(task))}
+        />
+        {canChange ? (
+          <EditableField label="Notes" kind="text" value={task.notes} save={(notes) => save({ notes })} />
+        ) : (
+          task.notes && <p className={styles.notes}>{task.notes}</p>
+        )}
         <dl className={styles.facts}>
-          {isCompleted && <Fact name="Progress">{task.progress}%</Fact>}
+          {!canChange && <Fact name="Duration">{task.duration === 1 ? "1 day" : `${task.duration} days`}</Fact>}
+          {(isCompleted || !canChange) && <Fact name="Progress">{task.progress}%</Fact>}
           {task.actualStart && <Fact name="Started">{formatDay(task.actualStart)}</Fact>}
           {task.actualFinish && <Fact name="Finished">{formatDay(task.actualFinish)}</Fact>}
         </dl>

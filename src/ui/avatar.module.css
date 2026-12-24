@@ -10,3 +10,9 @@
   font-size: 13px;
   font-weight: 600;
 }
+
+.small {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}

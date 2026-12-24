@@ -1,13 +1,23 @@
 import type { ReactNode } from "react";
-import type { Project } from "@/model";
+import type { Member, Project } from "@/model";
+import { may } from "@/rights";
 import { Page } from "@/ui/page";
 import { Tabs } from "@/ui/tabs";
 
+type ProjectPageProps = {
+  project: Project;
+  /** Who is looking at it. */
+  viewer: Member;
+  fill?: boolean;
+  children: ReactNode;
+};
+
 /** One of a project's views, under the project's name and the tabs to the others. */
-export function ProjectPage({ project, fill, children }: { project: Project; fill?: boolean; children: ReactNode }) {
+export function ProjectPage({ project, viewer, fill, children }: ProjectPageProps) {
   const tabs = [
     { name: "Board", path: `/projects/${project.id}/board` },
-    { name: "Settings", path: `/projects/${project.id}/settings` },
+    { name: "Members", path: `/projects/${project.id}/members` },
+    ...(may(viewer, "manage the project") ? [{ name: "Settings", path: `/projects/${project.id}/settings` }] : []),
   ];
   return (
     <Page title={project.name} tools={<Tabs label="Project views" tabs={tabs} />} fill={fill}>

@@ -73,6 +73,10 @@
   resize: none;
 }
 
+.notes {
+  white-space: pre-wrap;
+}
+
 .facts {
   display: grid;
   gap: 8px;

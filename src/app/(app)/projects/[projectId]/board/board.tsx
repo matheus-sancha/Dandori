@@ -4,21 +4,33 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
-import { taskStatuses, type Project, type Task, type TaskStatus } from "@/model";
+import { taskStatuses, type Member, type Project, type Task, type TaskStatus } from "@/model";
+import { may } from "@/rights";
 import { findDueDate } from "@/schedule";
+import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
-import { AddIcon, CalendarIcon, ChevronRightIcon } from "@/ui/icons";
+import { AddIcon, CalendarIcon, ChevronRightIcon, PersonAddIcon } from "@/ui/icons";
 import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
 import { createTask, setTaskStatus } from "../../actions";
 import { attempt } from "../../attempt";
+import { findAssignable, findAssignees } from "../assignees";
 import { TaskDetails } from "../task-details";
 import styles from "./board.module.css";
 
+type BoardProps = {
+  project: Project;
+  tasks: Task[];
+  members: Member[];
+  /** Who is looking at it, which decides what they can change. */
+  viewer: Member;
+  today: string;
+};
+
 /** A project's tasks as cards, in one column per status. Dragging a card to another column changes its status. */
-export function Board({ project, tasks: savedTasks, today }: { project: Project; tasks: Task[]; today: string }) {
+export function Board({ project, tasks: savedTasks, members, viewer, today }: BoardProps) {
   const [tasks, showMove] = useOptimistic(savedTasks, (tasks, { id, status }: Pick<Task, "id" | "status">) =>
     tasks.map((task) => (task.id === id ? { ...task, status } : task)),
   );
@@ -57,10 +69,18 @@ export function Board({ project, tasks: savedTasks, today }: { project: Project;
               // The card leaves its column at once, and then Chrome doesn't say that the drag ended.
               setDraggedTask(null);
             }}
-            onDrag={setDraggedTask}
-            dueDateOf={(task) => findDueDate(task, project.startDate, today)}
+            cardOf={(task) => (
+              <Card
+                key={task.id}
+                task={task}
+                dueDate={findDueDate(task, project.startDate, today)}
+                assignees={findAssignees(task, members)}
+                canMove={may(viewer, "change a task", task)}
+                onDrag={setDraggedTask}
+              />
+            )}
           >
-            {status === "Not Started" && <NewTask projectId={project.id} />}
+            {status === "Not Started" && may(viewer, "add tasks") && <NewTask projectId={project.id} members={members} />}
           </Column>
         ))}
       </div>
@@ -68,6 +88,8 @@ export function Board({ project, tasks: savedTasks, today }: { project: Project;
         <TaskDetails
           key={openTask.id}
           task={openTask}
+          members={members}
+          viewer={viewer}
           moveRefusal={refusal?.task.id === openTask.id ? refusal.reason : null}
           onMove={(status) => move(openTask, status)}
           onClose={() => window.history.replaceState(null, "", pathname)}
@@ -83,15 +105,13 @@ type ColumnProps = {
   tasks: Task[];
   canDrop: boolean;
   onDrop: () => void;
-  /** A card of this column is being dragged, or no longer is. */
-  onDrag: (task: Task | null) => void;
-  dueDateOf: (task: Task) => string | null;
+  cardOf: (task: Task) => React.ReactNode;
   children: React.ReactNode;
 };
 
-function Column({ status, tasks, canDrop, onDrop, onDrag, dueDateOf, children }: ColumnProps) {
+function Column({ status, tasks, canDrop, onDrop, cardOf, children }: ColumnProps) {
   const [isOver, setIsOver] = useState(false);
-  const cards = tasks.map((task) => <Card key={task.id} task={task} dueDate={dueDateOf(task)} onDrag={onDrag} />);
+  const cards = tasks.map(cardOf);
   return (
     <section
       className={styles.column}
@@ -131,9 +151,16 @@ function Column({ status, tasks, canDrop, onDrop, onDrag, dueDateOf, children }:
   );
 }
 
-type CardProps = { task: Task; dueDate: string | null; onDrag: (task: Task | null) => void };
+type CardProps = {
+  task: Task;
+  dueDate: string | null;
+  assignees: Member[];
+  canMove: boolean;
+  /** The card is being dragged, or no longer is. */
+  onDrag: (task: Task | null) => void;
+};
 
-function Card({ task, dueDate, onDrag }: CardProps) {
+function Card({ task, dueDate, assignees, canMove, onDrag }: CardProps) {
   const address = `${usePathname()}?task=${task.id}`;
   const dateName = task.actualFinish ? "Finished" : "Due";
   return (
@@ -142,7 +169,8 @@ function Card({ task, dueDate, onDrag }: CardProps) {
       prefetch={false}
       className={styles.card}
       data-status={task.status}
-      draggable
+      // A link can be dragged unless it says otherwise.
+      draggable={canMove}
       onDragStart={() => onDrag(task)}
       onDragEnd={() => onDrag(null)}
       onNavigate={(event) => {
@@ -161,24 +189,48 @@ function Card({ task, dueDate, onDrag }: CardProps) {
           </span>
         </span>
       </span>
-      {dueDate && (
-        <span className={styles.footer}>
-          <span role="img" aria-label={dateName} title={dateName}>
-            <CalendarIcon />
-          </span>
-          {formatDay(dueDate)}
-        </span>
-      )}
+      <span className={styles.footer}>
+        {dueDate && (
+          <>
+            <span role="img" aria-label={dateName} title={dateName}>
+              <CalendarIcon />
+            </span>
+            {formatDay(dueDate)}
+          </>
+        )}
+        <People assignees={assignees} />
+      </span>
     </Link>
   );
 }
 
+/** As many people as fit beside the date. */
+const mostPeople = 4;
+
+/** Who a card's task is assigned to, or a sign that nobody holds it. */
+function People({ assignees }: { assignees: Member[] }) {
+  const names = assignees.map(({ name }) => name).join(", ");
+  const label = names ? `Assigned to ${names}` : "Not assigned";
+  // The last place says how many more there are.
+  const shown = assignees.length > mostPeople ? assignees.slice(0, mostPeople - 1) : assignees;
+  return (
+    <span className={styles.people} role="img" aria-label={label} title={label}>
+      {shown.map(({ id, name }) => (
+        <Avatar key={id} name={name} small />
+      ))}
+      {assignees.length > shown.length && <span>+{assignees.length - shown.length}</span>}
+      {assignees.length === 0 && <PersonAddIcon />}
+    </span>
+  );
+}
+
 /** A button that turns into a field for a title, and stays open to add one task after another. */
-function NewTask({ projectId }: { projectId: string }) {
+function NewTask({ projectId, members }: { projectId: string; members: Member[] }) {
   const [isOpen, setIsOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const [title, setTitle] = useState("");
+  const [assignee, setAssignee] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
 
   function add(event: SubmitEvent) {
@@ -186,7 +238,7 @@ function NewTask({ projectId }: { projectId: string }) {
     // Emptied at once, so that the next title can be typed while this one is saved.
     setTitle("");
     startTransition(async () => {
-      const reason = await attempt(createTask(projectId, title));
+      const reason = await attempt(createTask(projectId, { title, assignees: assignee ? [assignee] : [] }));
       startTransition(() => {
         setRefusal(reason);
         if (!reason) return;
@@ -197,16 +249,21 @@ function NewTask({ projectId }: { projectId: string }) {
     });
   }
 
+  function close() {
+    setAssignee("");
+    setIsOpen(false);
+  }
+
   function giveUp() {
     setTitle("");
     setRefusal(null);
-    flushSync(() => setIsOpen(false));
+    flushSync(close);
     button.current?.focus();
   }
 
   // Closing it moves the cards up, so it waits for the whole click. On blur, a pressed card would slip away.
   const closeWhenEmpty = useEffectEvent((event: MouseEvent) => {
-    if (!title && !refusal && !form.current?.contains(event.target as Node)) setIsOpen(false);
+    if (!title && !refusal && !form.current?.contains(event.target as Node)) close();
   });
   useEffect(() => {
     if (!isOpen) return;
@@ -239,6 +296,16 @@ function NewTask({ projectId }: { projectId: string }) {
           autoFocus
           required
         />
+      </Field>
+      <Field label="Assign the new task to" hideLabel>
+        <select value={assignee} onChange={(event) => setAssignee(event.target.value)}>
+          <option value="">Assign to nobody yet</option>
+          {findAssignable(members).map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
       </Field>
       <Button primary>Add task</Button>
     </form>

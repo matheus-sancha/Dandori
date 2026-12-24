@@ -1,10 +1,11 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { taskStatuses, type Outcome, type Project, type Task } from "@/model";
-import { today } from "./config";
+import { roles, taskStatuses, type Member, type Outcome, type Project, type Task } from "@/model";
+import { may, type Action } from "@/rights";
+import { isAllowed, today } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
-import { projectColumns, taskColumns } from "./projects";
+import { listMembers, projectColumns, taskColumns } from "./projects";
 
 /*
  * Every change to a project goes through this file, whoever asks for it and from wherever. Each command checks the
@@ -28,11 +29,25 @@ const noSuchProject = "There is no such project, or you aren't a member of it.";
 const projectId = z.uuid(noSuchProject);
 const noSuchTask = "There is no such task, or you aren't a member of its project.";
 const taskId = z.uuid(noSuchTask);
+const noSuchMember = "There is no such member in this project.";
+const memberId = z.uuid(noSuchMember);
+const role = z.enum(roles, "There is no such role.");
+const assignees = z.array(z.uuid("A task can only be assigned to members of its project."));
 
 export const createProjectInput = z.object({ name: projectName, startDate });
 export const updateProjectInput = z.object({ projectId, ...createProjectInput.partial().shape });
-export const createTaskInput = z.object({ projectId, title });
-export const updateTaskInput = z.object({ taskId, ...z.object({ title, notes, duration, progress }).partial().shape });
+export const addMemberInput = z.object({ projectId, memberId, role });
+export const changeRoleInput = z.object({ projectId, memberId, role });
+export const removeMemberInput = z.object({ projectId, memberId });
+export const createTaskInput = z.object({ projectId, title, ...z.object({ notes, duration, assignees }).partial().shape });
+export const updateTaskInput = z.object({
+  taskId,
+  ...z.object({ title, notes, duration, progress }).partial().shape,
+  // Who to add and who to take off, not the whole list, so that two people who change it don't undo each other.
+  assign: assignees.optional(),
+  unassign: assignees.optional(),
+});
+export const claimTaskInput = z.object({ taskId });
 export const setTaskStatusInput = z.object({ taskId, status: z.enum(taskStatuses, "There is no such status.") });
 
 /** Creates a project, with its author as the Lead. */
@@ -48,55 +63,147 @@ export function createProject(author: Person, input: z.input<typeof createProjec
       author.id,
     ]);
     const changes = differences({}, { name: project.name, startDate: project.startDate });
-    return { value: project, entry: { projectId: project.id, action: "created the project", changes } };
+    return { value: project, entries: [{ projectId: project.id, action: "created the project", changes }] };
   });
 }
 
 export function updateProject(author: Person, input: z.input<typeof updateProjectInput>): Promise<Outcome<Project>> {
   return change(author, updateProjectInput, input, async (db, { projectId, name, startDate }) => {
-    const before = await findProject(db, author, projectId);
+    const before = await enterProject(db, author, projectId, "manage the project");
     const { rows } = await db.query<Project>(
       `update dandori.projects set name = coalesce($2, name), start_date = coalesce($3, start_date)
        where id = $1 returning ${projectColumns}`,
       [projectId, name, startDate],
     );
     const project = rows[0]!;
-    return { value: project, entry: { projectId, action: "changed the project", changes: differences(before, project) } };
+    const changes = differences(before, project);
+    return { value: project, entries: [{ projectId, action: "changed the project", changes }] };
   });
 }
 
-export function createTask(author: Person, input: z.input<typeof createTaskInput>): Promise<Outcome<Task>> {
-  return change(author, createTaskInput, input, async (db, { projectId, title }) => {
-    await findProject(db, author, projectId);
-    const { rows } = await db.query<Task>(
-      `insert into dandori.tasks (project_id, title) values ($1, $2) returning ${taskColumns}`,
-      [projectId, title],
+/** Adds someone who has signed in before. Only handing it over makes someone the Lead. */
+export function addMember(author: Person, input: z.input<typeof addMemberInput>): Promise<Outcome<Member>> {
+  return change(author, addMemberInput, input, async (db, { projectId, memberId, role }) => {
+    await enterProject(db, author, projectId, "manage the project");
+    const { rows } = await db.query<{ githubLogin: string }>(
+      'select github_login as "githubLogin" from dandori.people where id = $1',
+      [memberId],
     );
-    const task = rows[0]!;
-    return { value: task, entry: { projectId, taskId: task.id, action: "added the task", changes: differences({}, { title }) } };
+    if (!rows[0] || !isAllowed(rows[0].githubLogin)) {
+      throw new Refusal("Only someone who may use Dandori and has signed in once can be added.");
+    }
+    const members = await listMembers(author, projectId, db);
+    const known = members.find(({ id }) => id === memberId);
+    if (known) throw new Refusal(`${known.name} is already in this project.`);
+    if (role === "Lead") throw new Refusal("A project has one Lead. Add them as a Member first, and then make them the Lead.");
+    if (role === "Sponsor") refuseSecondSponsor(members);
+
+    await db.query("insert into dandori.memberships (project_id, person_id, role) values ($1, $2, $3)", [projectId, memberId, role]);
+    const member = (await listMembers(author, projectId, db)).find(({ id }) => id === memberId)!;
+    return { value: member, entries: [describeRoleChange(projectId, "added a member", member, null, role)] };
+  });
+}
+
+/** Gives a member another role. Making someone the Lead hands the project over, and the Lead until then stays as a Member. */
+export function changeRole(author: Person, input: z.input<typeof changeRoleInput>): Promise<Outcome<Member>> {
+  return change(author, changeRoleInput, input, async (db, { projectId, memberId, role }) => {
+    await enterProject(db, author, projectId, "manage the project");
+    const members = await listMembers(author, projectId, db);
+    const member = findMember(members, memberId);
+    const lead = members.find(({ role }) => role === "Lead")!;
+    if (member.role === role) return { value: member, entries: [] };
+    if (member === lead) throw new Refusal("A project always has a Lead. Make someone else the Lead first.");
+    if (role === "Lead" && member.kind === "agent") throw new Refusal("An agent can't be the Lead. The Lead is always a person.");
+    if (role === "Lead" && !isAllowed(member.githubLogin)) {
+      throw new Refusal(`${member.name} may no longer use Dandori, so they can't be the Lead.`);
+    }
+    if (role === "Sponsor") {
+      refuseSecondSponsor(members);
+      const held = await listTasksOf(db, projectId, memberId);
+      if (held.length > 0) throw new Refusal(`The Sponsor holds no tasks. Take ${member.name} off theirs first.`);
+    }
+
+    const setRole = async (member: Member, role: Member["role"]) => {
+      await db.query("update dandori.memberships set role = $3 where project_id = $1 and person_id = $2", [projectId, member.id, role]);
+      return describeRoleChange(projectId, "changed a role", member, member.role, role);
+    };
+    // The old Lead goes first, because there are never two.
+    const entries = role === "Lead" ? [await setRole(lead, "Member")] : [];
+    entries.push(await setRole(member, role));
+    return { value: { ...member, role }, entries };
+  });
+}
+
+/** Takes someone out of a project, and off its tasks, so that others can take those. */
+export function removeMember(author: Person, input: z.input<typeof removeMemberInput>): Promise<Outcome<Member>> {
+  return change(author, removeMemberInput, input, async (db, { projectId, memberId }) => {
+    await enterProject(db, author, projectId, "manage the project");
+    const member = findMember(await listMembers(author, projectId, db), memberId);
+    if (member.role === "Lead") throw new Refusal("A project always has a Lead. Make someone else the Lead first.");
+
+    const tasks = await listTasksOf(db, projectId, memberId);
+    await db.query("delete from dandori.task_assignees where project_id = $1 and person_id = $2", [projectId, memberId]);
+    await db.query("delete from dandori.memberships where project_id = $1 and person_id = $2", [projectId, memberId]);
+    const entries = tasks.map((task) =>
+      describeTaskChange("changed the task", task, { ...task, assignees: task.assignees.filter((id) => id !== memberId) }),
+    );
+    return { value: member, entries: [describeRoleChange(projectId, "removed a member", member, member.role, null), ...entries] };
+  });
+}
+
+/** Adds a task. Whoever adds it may fill it in at once, also when it isn't theirs to change afterwards. */
+export function createTask(author: Person, input: z.input<typeof createTaskInput>): Promise<Outcome<Task>> {
+  return change(author, createTaskInput, input, async (db, { projectId, title, notes, duration, assignees }) => {
+    await enterProject(db, author, projectId, "add tasks");
+    const { rows } = await db.query<{ id: string }>(
+      `insert into dandori.tasks (project_id, title, notes, duration) values ($1, $2, coalesce($3, ''), coalesce($4, 1)) returning id`,
+      [projectId, title, notes, duration],
+    );
+    const { id } = rows[0]!;
+    if (assignees) await setAssignees(db, author, { id, projectId, assignees: [] }, assignees);
+    const task = await readTask(db, id);
+    const given = Object.fromEntries(Object.entries({ title, notes, duration, assignees }).filter(([, value]) => value !== undefined));
+    return { value: task, entries: [{ projectId, taskId: id, action: "added the task", changes: differences({}, given) }] };
   });
 }
 
 export function updateTask(author: Person, input: z.input<typeof updateTaskInput>): Promise<Outcome<Task>> {
-  return change(author, updateTaskInput, input, async (db, { taskId, title, notes, duration, progress }) => {
-    const before = await findTask(db, author, taskId);
+  return change(author, updateTaskInput, input, async (db, { taskId, title, notes, duration, progress, assign = [], unassign = [] }) => {
+    const before = await enterTask(db, author, taskId, "change a task");
     if (progress !== undefined && before.status === "Completed") {
       throw new Refusal("A Completed task is always at 100%. Move it to another status to change its progress.");
     }
-    const { rows } = await db.query<Task>(
+    await db.query(
       `update dandori.tasks set title = coalesce($2, title), notes = coalesce($3, notes),
          duration = coalesce($4, duration), progress = coalesce($5, progress)
-       where id = $1 returning ${taskColumns}`,
+       where id = $1`,
       [taskId, title, notes, duration, progress],
     );
-    return { value: rows[0]!, entry: describeTaskChange("changed the task", before, rows[0]!) };
+    await setAssignees(db, author, before, [...before.assignees.filter((id) => !unassign.includes(id)), ...assign]);
+    const task = await readTask(db, taskId);
+    return { value: task, entries: [describeTaskChange("changed the task", before, task)] };
+  });
+}
+
+/** Assigns a task to whoever asks, when nobody holds it. Of two who ask at the same moment, the second is refused. */
+export function claimTask(author: Person, input: z.input<typeof claimTaskInput>): Promise<Outcome<Task>> {
+  return change(author, claimTaskInput, input, async (db, { taskId }) => {
+    const before = await enterTask(db, author, taskId, "take a task");
+    if (before.assignees.includes(author.id)) throw new Refusal("This task is already yours.");
+    if (before.assignees.length > 0) {
+      const holders = (await listMembers(author, before.projectId, db)).filter(({ id }) => before.assignees.includes(id));
+      throw new Refusal(`This task is already taken by ${nameAll(holders)}.`);
+    }
+    await setAssignees(db, author, before, [author.id]);
+    const task = await readTask(db, taskId);
+    return { value: task, entries: [describeTaskChange("took the task", before, task)] };
   });
 }
 
 /** Moves a task to another status. A task that leaves Completed is no longer finished, so it loses its finish day. */
 export function setTaskStatus(author: Person, input: z.input<typeof setTaskStatusInput>): Promise<Outcome<Task>> {
   return change(author, setTaskStatusInput, input, async (db, { taskId, status }) => {
-    const before = await findTask(db, author, taskId);
+    const before = await enterTask(db, author, taskId, "change a task");
     const actualStart = before.actualStart ?? (status === "On Going" ? today() : null);
     const actualFinish = status === "Completed" ? (before.actualFinish ?? today()) : null;
     const { rows } = await db.query<Task>(
@@ -104,22 +211,22 @@ export function setTaskStatus(author: Person, input: z.input<typeof setTaskStatu
        where id = $1 returning ${taskColumns}`,
       [taskId, status, actualStart, actualFinish],
     );
-    return { value: rows[0]!, entry: describeTaskChange("moved the task", before, rows[0]!) };
+    return { value: rows[0]!, entries: [describeTaskChange("moved the task", before, rows[0]!)] };
   });
 }
 
 type Changes = Record<string, { from: unknown; to: unknown }>;
-type ActivityEntry = { projectId: string; taskId?: string; action: string; changes: Changes };
+type ActivityEntry = { projectId: string; taskId?: string; memberId?: string; action: string; changes: Changes };
 
 /** Thrown inside a command to undo it and tell whoever asked why. */
 class Refusal extends Error {}
 
-/** Checks the input, then writes what `write` does and the entry it returns, both or neither. */
+/** Checks the input, then writes what `write` does and the entries it returns, all or nothing. */
 async function change<Schema extends z.ZodType, T>(
   author: Person,
   schema: Schema,
   input: z.input<Schema>,
-  write: (db: PoolClient, input: z.output<Schema>) => Promise<{ value: T; entry: ActivityEntry }>,
+  write: (db: PoolClient, input: z.output<Schema>) => Promise<{ value: T; entries: ActivityEntry[] }>,
 ): Promise<Outcome<T>> {
   const checked = schema.safeParse(input);
   if (!checked.success) return { ok: false, reason: checked.error.issues[0]!.message };
@@ -128,9 +235,11 @@ async function change<Schema extends z.ZodType, T>(
   let broken: unknown;
   try {
     await db.query("begin");
-    const { value, entry } = await write(db, checked.data);
-    // Saving something as it already was isn't a change.
-    if (Object.keys(entry.changes).length > 0) await addEntry(db, author, entry);
+    const { value, entries } = await write(db, checked.data);
+    for (const entry of entries) {
+      // Saving something as it already was isn't a change.
+      if (Object.keys(entry.changes).length > 0) await addEntry(db, author, entry);
+    }
     await db.query("commit");
     return { ok: true, value };
   } catch (error) {
@@ -143,15 +252,16 @@ async function change<Schema extends z.ZodType, T>(
   }
 }
 
-async function addEntry(db: PoolClient, author: Person, { projectId, taskId, action, changes }: ActivityEntry) {
+async function addEntry(db: PoolClient, author: Person, { projectId, taskId, memberId, action, changes }: ActivityEntry) {
   await db.query(
-    "insert into dandori.activity_entries (project_id, task_id, author_id, action, changes) values ($1, $2, $3, $4, $5)",
-    [projectId, taskId, author.id, action, changes],
+    `insert into dandori.activity_entries (project_id, task_id, member_id, author_id, action, changes)
+     values ($1, $2, $3, $4, $5, $6)`,
+    [projectId, taskId, memberId, author.id, action, changes],
   );
 }
 
 function differences(before: Record<string, unknown>, after: Record<string, unknown>): Changes {
-  const changed = Object.entries(after).filter(([field, value]) => value !== before[field]);
+  const changed = Object.entries(after).filter(([field, value]) => JSON.stringify(value) !== JSON.stringify(before[field]));
   return Object.fromEntries(changed.map(([field, to]) => [field, { from: before[field] ?? null, to }]));
 }
 
@@ -162,26 +272,100 @@ const describeTaskChange = (action: string, before: Task, after: Task): Activity
   changes: differences(before, after),
 });
 
-/** The project as it is now, kept from changing until this command is done. Refuses anyone who isn't a member. */
-async function findProject(db: PoolClient, person: Person, id: string): Promise<Project> {
-  const { rows } = await db.query<Project>(
-    `select ${projectColumns} from dandori.projects
+function describeRoleChange(projectId: string, action: string, { id }: Member, from: string | null, to: string | null): ActivityEntry {
+  return { projectId, memberId: id, action, changes: { role: { from, to } } };
+}
+
+const refusals: Record<Action, string> = {
+  "manage the project": "Only the project's Lead can change its settings and members.",
+  "add tasks": "The Sponsor can see a project but not add tasks to it.",
+  "take a task": "The Sponsor can see a project but not take its tasks.",
+  "change a task": "Only the Lead and whoever a task is assigned to can change it.",
+};
+
+/*
+ * Every command first locks the project: alone to manage it, and together with others to work on its tasks. So nobody's
+ * role or membership changes halfway through a command. What is read after the lock is how things are now.
+ */
+
+/** The project as it is now, kept from changing until this command is done. Refuses whoever may not do `action` in it. */
+async function enterProject(db: PoolClient, person: Person, id: string, action: "manage the project" | "add tasks"): Promise<Project> {
+  const { project, role } = await lockProject(db, person, id, action === "manage the project" ? "update" : "share");
+  if (!may({ id: person.id, role }, action)) throw new Refusal(refusals[action]);
+  return project;
+}
+
+async function lockProject(db: PoolClient, person: Person, id: string, strength: "update" | "share") {
+  await db.query(`select from dandori.projects where id = $1 for ${strength}`, [id]);
+  const { rows } = await db.query<Project & Pick<Member, "role">>(
+    `select ${projectColumns}, memberships.role from dandori.projects
      join dandori.memberships on memberships.project_id = projects.id
-     where projects.id = $1 and memberships.person_id = $2 for update of projects`,
+     where projects.id = $1 and memberships.person_id = $2`,
     [id, person.id],
   );
   if (!rows[0]) throw new Refusal(noSuchProject);
-  return rows[0];
+  const { role, ...project } = rows[0];
+  return { project, role };
 }
 
-/** The task as it is now, kept from changing until this command is done. Refuses anyone outside its project. */
-async function findTask(db: PoolClient, person: Person, id: string): Promise<Task> {
-  const { rows } = await db.query<Task>(
-    `select ${taskColumns} from dandori.tasks
+/** The task as it is now, kept from changing until this command is done. Refuses whoever may not do `action` with it. */
+async function enterTask(db: PoolClient, person: Person, id: string, action: "take a task" | "change a task"): Promise<Task> {
+  const { rows } = await db.query<Pick<Task, "projectId">>(
+    `select tasks.project_id as "projectId" from dandori.tasks
      join dandori.memberships on memberships.project_id = tasks.project_id
-     where tasks.id = $1 and memberships.person_id = $2 for update of tasks`,
+     where tasks.id = $1 and memberships.person_id = $2`,
     [id, person.id],
   );
   if (!rows[0]) throw new Refusal(noSuchTask);
-  return rows[0];
+  const { role } = await lockProject(db, person, rows[0].projectId, "share");
+  await db.query("select from dandori.tasks where id = $1 for update", [id]);
+  const task = await readTask(db, id);
+  if (!may({ id: person.id, role }, action, task)) throw new Refusal(refusals[action]);
+  return task;
 }
+
+async function readTask(db: PoolClient, id: string): Promise<Task> {
+  const { rows } = await db.query<Task>(`select ${taskColumns} from dandori.tasks where id = $1`, [id]);
+  return rows[0]!;
+}
+
+/** The tasks a member holds, oldest first. */
+async function listTasksOf(db: PoolClient, projectId: string, memberId: string): Promise<Task[]> {
+  const { rows } = await db.query<Task>(
+    `select ${taskColumns} from dandori.tasks
+     where id in (select task_id from dandori.task_assignees where project_id = $1 and person_id = $2) order by created_at, id`,
+    [projectId, memberId],
+  );
+  return rows;
+}
+
+/** Makes these members, and nobody else, the ones a task is assigned to. */
+async function setAssignees(db: PoolClient, author: Person, task: Pick<Task, "id" | "projectId" | "assignees">, assignees: string[]) {
+  const members = await listMembers(author, task.projectId, db);
+  for (const assignee of assignees) {
+    const member = members.find(({ id }) => id === assignee);
+    if (!member) throw new Refusal("A task can only be assigned to members of its project.");
+    if (member.role === "Sponsor") throw new Refusal(`${member.name} is the Sponsor, who can't work on tasks.`);
+  }
+  await db.query("delete from dandori.task_assignees where task_id = $1 and person_id <> all ($2)", [task.id, assignees]);
+  for (const assignee of new Set(assignees).difference(new Set(task.assignees))) {
+    await db.query("insert into dandori.task_assignees (task_id, project_id, person_id) values ($1, $2, $3)", [
+      task.id,
+      task.projectId,
+      assignee,
+    ]);
+  }
+}
+
+function findMember(members: Member[], id: string): Member {
+  const member = members.find((member) => member.id === id);
+  if (!member) throw new Refusal(noSuchMember);
+  return member;
+}
+
+function refuseSecondSponsor(members: Member[]) {
+  const sponsor = members.find(({ role }) => role === "Sponsor");
+  if (sponsor) throw new Refusal(`A project has at most one Sponsor, and this one has ${sponsor.name}.`);
+}
+
+const nameAll = (members: Member[]) => new Intl.ListFormat("en").format(members.map(({ name }) => name));
