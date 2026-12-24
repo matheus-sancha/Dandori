@@ -22,14 +22,14 @@ export type ProjectView = {
 export type ProjectTasks = ReturnType<typeof useProjectTasks>;
 
 /** A project's tasks with everything that is worked out from them, and with a change that is still being saved. */
-export function useProjectTasks({ project, tasks: savedTasks, dependencies, activity, today }: ProjectView) {
+export function useProjectTasks({ project, tasks: savedTasks, dependencies, members, activity, today }: ProjectView) {
   const [tasks, showMove] = useOptimistic(savedTasks, (tasks, { id, ...fields }: Pick<Task, "id"> & Partial<Task>) =>
     tasks.map((task) => (task.id === id ? { ...task, ...fields } : task)),
   );
   /** Why the last change to a task wasn't made, unless the task's own field says it. */
   const [refusal, setRefusal] = useState<{ task: Task; reason: string } | null>(null);
 
-  const { dates, activityOf, flagsOf } = workOutTasks({ project, tasks, dependencies, activity }, today);
+  const { dates, activityOf, flagsOf } = workOutTasks({ project, tasks, dependencies, members, activity }, today);
 
   /** Shows a change to a task at once, and takes it back when it is refused. */
   const move = (task: Task, fields: Partial<Task>, save: (task: Task) => Promise<Outcome<Task>>) =>

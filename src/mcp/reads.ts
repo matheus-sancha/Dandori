@@ -55,15 +55,13 @@ export async function listTasks(caller: Participant, filter: { projectId?: strin
   return { tasks: tasks.flat() };
 }
 
-export async function getTask(caller: Participant, taskId: string) {
+/** A task with everything but its activity. */
+export async function readTask(caller: Participant, taskId: string) {
   const projectId = await findProjectId(caller, taskId);
   const [plan] = projectId ? await listPlans(caller, projectId) : [];
   const task = plan?.tasks.find(({ id }) => id === taskId);
   if (!plan || !task) return noSuchTask;
-  const [{ describeTask, nameMembers }, { entries, hasOlder }] = await Promise.all([
-    openPlan(caller, plan),
-    listActivity(caller, { taskId, limit: latestEntries }),
-  ]);
+  const { describeTask, nameMembers } = await openPlan(caller, plan);
   const { tasks, dependencies } = plan;
   const { notes, attachments, subtasks, earliestStart, actualStart, actualFinish } = task;
   return {
@@ -72,7 +70,7 @@ export async function getTask(caller: Participant, taskId: string) {
     earliestStart,
     actualStart,
     actualFinish,
-    attachments: attachments.map(({ name, url }) => ({ name, url })),
+    attachments,
     subtasks: subtasks.map((subtask) => ({ ...subtask, assignees: nameMembers(subtask.assignees) })),
     waitsOn: dependencies
       .filter(({ successor }) => successor === taskId)
@@ -80,6 +78,17 @@ export async function getTask(caller: Participant, taskId: string) {
     leadsTo: dependencies
       .filter(({ predecessor }) => predecessor === taskId)
       .map(({ successor, type, delay }) => ({ ...findTask(tasks, successor), type, delay })),
+  };
+}
+
+export async function getTask(caller: Participant, taskId: string) {
+  const [task, { entries, hasOlder }] = await Promise.all([
+    readTask(caller, taskId),
+    listActivity(caller, { taskId, limit: latestEntries }),
+  ]);
+  if (typeof task === "string") return task;
+  return {
+    ...task,
     activity: {
       newestFirst: entries.map(({ day, time, author, ...entry }) => ({
         at: `${day} ${time}`,
@@ -99,7 +108,7 @@ function describeProject({ lead, ...plan }: ProjectPlan & { lead: string }) {
 /** What it takes to describe a project's tasks, of which only the whole project tells the dates and flags. */
 async function openPlan(caller: Participant, { project, tasks, dependencies }: ProjectPlan) {
   const [members, activity] = await Promise.all([listMembers(caller, project.id), summarizeActivity(caller, project.id)]);
-  const { dates, flagsOf } = workOutTasks({ project, tasks, dependencies, activity }, today());
+  const { dates, flagsOf } = workOutTasks({ project, tasks, dependencies, members, activity }, today());
   const nameMembers = (ids: string[]) => ids.flatMap((id) => members.filter((member) => member.id === id)).map(name);
   const describeTask = (task: Task) => ({
     id: task.id,

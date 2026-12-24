@@ -10,12 +10,16 @@ import {
   addDependency,
   addMember,
   addSubtask,
+  changeRole,
   createGoal,
   createMilestone,
   createProject,
   createTask,
+  createTaskInput,
   postNote,
   setReviewer,
+  submitForReview,
+  updateTaskInput,
 } from "../src/server/commands.ts";
 import { database } from "../src/server/database.ts";
 import { listMembers, listPeopleToAdd, listTasks } from "../src/server/projects.ts";
@@ -91,12 +95,17 @@ function call(token: string | null) {
   });
 }
 
-/** Calls a tool over HTTP with an agent's token. */
-async function callTool(name: string, input: Record<string, unknown> = {}, as = token) {
+/** An agent's app, which calls tools over HTTP with its token. */
+async function connect(token: string) {
   const client = new Client({ name: "test", version: "1" });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL(`${app.url}/api/mcp`), { requestInit: { headers: { Authorization: `Bearer ${as}` } } }),
+    new StreamableHTTPClientTransport(new URL(`${app.url}/api/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }),
   );
+  return client;
+}
+
+async function callTool(name: string, input: Record<string, unknown> = {}, as = token) {
+  const client = await connect(as);
   const { isError, content } = await client.callTool({ name, arguments: input });
   await client.close();
   return { isError, text: (content[0] as { text: string }).text };
@@ -284,7 +293,7 @@ test("an agent reads a project and a task in full, with the dates and flags that
     reviewer: null,
     bucket: "Venue",
     tags: ["urgent-call"],
-    flags: ["Blocked", "Late, deadline 04/03/90"],
+    flags: ["Blocked", "Needs reviewer", "Late, deadline 04/03/90"],
   };
   expect(task).toEqual({
     ...listed,
@@ -292,7 +301,7 @@ test("an agent reads a project and a task in full, with the dates and flags that
     earliestStart: null,
     actualStart: null,
     actualFinish: null,
-    attachments: [{ name: "Offer", url: "https://example.com/offer" }],
+    attachments: [{ id: expect.any(String), name: "Offer", url: "https://example.com/offer" }],
     subtasks: [
       { id: expect.any(String), title: "Sign", status: "Not Started", progress: 0, assignees: [you], dueDate: null, actualFinish: null },
     ],
@@ -308,6 +317,122 @@ test("an agent reads a project and a task in full, with the dates and flags that
   });
   expect(task.activity.newestFirst.at(-1)).toMatchObject({ by: "Ada Lovelace", change: expect.stringContaining("added the task") });
   expect((await ask("list_tasks", { projectId: project.id })).tasks[1]).toEqual(listed);
+});
+
+/** Everything written about a task, oldest first, as an agent reads it. */
+const readActivity = async (taskId: string) => (await ask("get_task", { taskId })).activity.newestFirst.toReversed();
+
+test("an agent takes a free task, does it and hands it over, and each step is in the task's activity under its name", async () => {
+  const { id: taskId } = await addTask("Book the hall");
+  done(await setReviewer(ada, { taskId, reviewer: ada.id }));
+  expect(await ask("claim_task", { taskId })).toMatchObject({ assignees: [{ id: engineer.id, name: "Engineer" }], flags: ["Unplaced"] });
+  await ask("update_task", { taskId, status: "On Going", notes: "The big one." });
+  const { subtasks } = await ask("add_subtask", { taskId, title: "Call them" });
+  await ask("update_subtask", { subtaskId: subtasks[0].id, status: "Completed" });
+  await ask("post_note", { taskId, text: "They hold it until Friday.", isBlocked: true });
+  await ask("post_note", { taskId, text: "It is ours." });
+  expect(await ask("submit_for_review", { taskId })).toMatchObject({ status: "In Review", notes: "The big one.", progress: 100 });
+
+  const [, , ...steps] = await readActivity(taskId);
+  expect(steps.map(({ by }: { by: string }) => by)).toEqual(Array(8).fill("Engineer"));
+  expect(steps.map(({ change, note, isBlocked }: { change?: string; note?: string; isBlocked?: boolean }) => change ?? [note, isBlocked])).toEqual([
+    "took the task",
+    "changed the status from Not Started to On Going",
+    "changed the notes",
+    'added the subtask "Call them"',
+    'changed the status from Not Started to Completed on the subtask "Call them"',
+    ["They hold it until Friday.", true],
+    ["It is ours.", false],
+    "handed the task over for review",
+  ]);
+});
+
+test("a task that an agent works on shows that it needs a reviewer, and can't be handed over or completed until it has one", async () => {
+  const { id: taskId } = await ask("create_task", { projectId: project.id, title: "Print the posters", assignees: [engineer.id] });
+  expect((await ask("get_task", { taskId })).flags).toEqual(["Needs reviewer", "Unplaced"]);
+  const refused = { refused: "This task needs a reviewer first, because an agent works on it. The project's Lead picks one." };
+  expect(await ask("submit_for_review", { taskId })).toEqual(refused);
+  expect(await ask("update_task", { taskId, status: "Completed" })).toEqual(refused);
+});
+
+test("an agent that reviews a task sends it back and approves it", async () => {
+  const task = await addTask("Book the hall", { assignees: [ada.id] });
+  done(await setReviewer(ada, { taskId: task.id, reviewer: engineer.id }));
+  done(await submitForReview(ada, { taskId: task.id }));
+  expect((await ask("review_task", { taskId: task.id, verdict: "send back" })).status).toBe("On Going");
+  done(await submitForReview(ada, { taskId: task.id }));
+  expect((await ask("review_task", { taskId: task.id, verdict: "approve" })).status).toBe("Completed");
+  expect((await readActivity(task.id)).filter(({ by }: { by: string }) => by === "Engineer")).toMatchObject([
+    { change: "sent the task back" },
+    { change: "approved the task" },
+  ]);
+});
+
+test("each tool refuses what the agent may not do, with the reason that a person would see", async () => {
+  const task = await addTask("Book the hall", { assignees: [ada.id] });
+  const { subtasks } = done(await addSubtask(ada, { taskId: task.id, title: "Call them" }));
+  const taskId = task.id;
+  const notYours = { refused: "Only the Lead and whoever a task is assigned to can change it." };
+  expect(await ask("update_task", { taskId, title: "Mine" })).toEqual(notYours);
+  expect(await ask("submit_for_review", { taskId })).toEqual(notYours);
+  expect(await ask("update_subtask", { subtaskId: subtasks[0]!.id, status: "Completed" })).toEqual({
+    refused: "Only the Lead and whoever the subtask or its task is assigned to can change it.",
+  });
+  expect(await ask("claim_task", { taskId })).toEqual({ refused: "This task is already taken by Ada Lovelace." });
+  expect(await ask("review_task", { taskId, verdict: "approve" })).toEqual({ refused: "This task has no reviewer." });
+
+  done(await changeRole(ada, { projectId: project.id, memberId: engineer.id, role: "Sponsor" }));
+  const { id: freeTask } = await addTask("Find a band");
+  const mayNotAdd = { refused: "The Sponsor can see a project but not add tasks to it." };
+  expect(await ask("create_task", { projectId: project.id, title: "Mine" })).toEqual(mayNotAdd);
+  expect(await ask("add_subtask", { taskId, title: "Mine" })).toEqual(mayNotAdd);
+  expect(await ask("claim_task", { taskId: freeTask })).toEqual({ refused: "The Sponsor can see a project but not take its tasks." });
+  expect(await ask("post_note", { taskId, text: "Hello" })).toEqual({
+    refused: "The Sponsor can see a project but not post notes on its tasks.",
+  });
+  expect((await listTasks(ada, project.id)).map(({ title }) => title)).toEqual(["Book the hall", "Find a band"]);
+});
+
+test("the tools offer every field that the commands take, and refuse one that doesn't exist", async () => {
+  const client = await connect(token);
+  const { tools } = await client.listTools();
+  await client.close();
+  const fieldsOf = (name: string) => Object.keys(tools.find((tool) => tool.name === name)!.inputSchema.properties!);
+  expect(fieldsOf("create_task")).toEqual(Object.keys(createTaskInput.shape));
+  expect(fieldsOf("update_task")).toEqual(Object.keys(updateTaskInput.shape));
+
+  const { id: taskId } = await addTask("Book the hall", { assignees: [engineer.id] });
+  expect((await ask("update_task", { taskId, title: "Mine", reviewer: ada.id })).refused).toContain("reviewer");
+  expect((await ask("update_task", { taskId, title: " " })).refused).toContain("Give the task a title.");
+  expect((await ask("get_task", { taskId })).title).toBe("Book the hall");
+});
+
+test("an agent hands a task over, and a person picks its reviewer and approves it", async () => {
+  const { id: taskId } = await addTask("Book the hall");
+  await ask("claim_task", { taskId });
+  await using opened = await openPage();
+  const { page } = opened;
+  await page.goto(`/projects/${project.id}/board`);
+  const card = page.getByRole("link", { name: "Book the hall" });
+  await card.getByText("Needs reviewer").waitFor();
+
+  await card.click();
+  const details = page.getByRole("dialog");
+  // It wouldn't complete it.
+  expect(await details.getByRole("button", { name: "Complete this task" }).count()).toBe(0);
+  await details.getByRole("combobox", { name: "Status", exact: true }).selectOption("Completed");
+  await details.getByText("This task needs a reviewer first").waitFor();
+  await details.getByRole("combobox", { name: "Reviewer", exact: true }).selectOption("Ada Lovelace");
+  await details.getByText("Needs reviewer").waitFor({ state: "detached" });
+
+  await ask("update_task", { taskId, status: "On Going" });
+  expect((await ask("submit_for_review", { taskId })).status).toBe("In Review");
+  await page.reload();
+  await details.getByRole("button", { name: "Approve" }).click();
+  await expect.poll(async () => (await ask("get_task", { taskId })).status).toBe("Completed");
+  await details.getByRole("link", { name: "Activity" }).click();
+  await details.getByText("Engineer handed the task over for review").waitFor();
+  await details.getByText("Ada Lovelace approved the task").waitFor();
 });
 
 test("someone creates an agent, copies its token, replaces it, changes the agent and revokes it", async () => {

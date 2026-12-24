@@ -3,17 +3,18 @@ import { isDueOutside, listFlags } from "../src/flags.ts";
 import { taskStatuses } from "../src/model.ts";
 import type { TaskDates } from "../src/schedule.ts";
 
-const flags = ({ status = "On Going", blockedBy = null, lastDay = "2026-03-10", quietDays = 3, today = "2026-03-10", isLinked = true, duration = 1, deadline = null, dates }: {
+const flags = ({ status = "On Going", blockedBy = null, lastDay = "2026-03-10", quietDays = 3, today = "2026-03-10", isLinked = true, needsReviewer = false, duration = 1, deadline = null, dates }: {
   status?: (typeof taskStatuses)[number];
   blockedBy?: string | null;
   lastDay?: string;
   quietDays?: number;
   today?: string;
   isLinked?: boolean;
+  needsReviewer?: boolean;
   duration?: number;
   deadline?: string | null;
   dates?: TaskDates;
-}) => listFlags({ status, blockedBy, lastDay, isLinked, duration, deadline, dates }, quietDays, today).map(({ label }) => label);
+}) => listFlags({ status, blockedBy, lastDay, needsReviewer, isLinked, duration, deadline, dates }, quietDays, today).map(({ label }) => label);
 
 test("a running task is quiet once its last entry is as old as the limit", () => {
   expect(flags({ lastDay: "2026-03-08" })).toEqual([]);
@@ -21,6 +22,12 @@ test("a running task is quiet once its last entry is as old as the limit", () =>
   expect(flags({ lastDay: "2026-02-28" })).toEqual(["Quiet for 10 days"]);
   expect(flags({ lastDay: "2026-03-09", quietDays: 1 })).toEqual(["Quiet for 1 day"]);
   expect(flags({ lastDay: "2026-03-07", quietDays: 4 })).toEqual([]);
+});
+
+test("a task needs a reviewer until it is over, and only a question is more pressing", () => {
+  const flagged = taskStatuses.filter((status) => flags({ status, needsReviewer: true }).length > 0);
+  expect(flagged).toEqual(["Not Started", "On Going", "In Review", "Paused"]);
+  expect(flags({ needsReviewer: true, blockedBy: "Which hall?", lastDay: "2026-03-07" })).toEqual(["Blocked", "Needs reviewer", "Quiet for 3 days"]);
 });
 
 test("only a running task can be quiet", () => {
