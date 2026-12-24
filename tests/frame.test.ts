@@ -2,7 +2,7 @@ import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, expect, inject, test } from "vitest";
 import { launchChrome } from "./support/chrome.ts";
 import { openRequest } from "./support/fake-supabase.ts";
-import { findSidewaysScrolling, phone, replaceAccent, signIn } from "./support/screens.ts";
+import { expectAccentToBeReplaceable, findSidewaysScrolling, phone, signIn } from "./support/screens.ts";
 
 const appUrl = inject("appUrl");
 const screens = ["/projects", "/projects/new", "/brief", "/activity"];
@@ -76,9 +76,6 @@ test.each(["light", "dark"] as const)("replacing the accent leaves none of the o
   const places = [...screens, `/oauth/consent?authorization_id=${openRequest}`].map((path) => [page, path] as const);
   for (const [tab, path] of [...places, [signedOut, "/login"] as const]) {
     await tab.goto(path);
-    const { before, replaced, left } = await replaceAccent(tab);
-    expect(before).toBeGreaterThan(0);
-    expect(replaced).toBeGreaterThan(0);
-    expect(left).toBe(0);
+    await expectAccentToBeReplaceable(tab);
   }
 });

@@ -1,4 +1,5 @@
 import type { Browser, Page } from "playwright-core";
+import { expect } from "vitest";
 
 export const phone = { width: 400, height: 800 };
 /** The accent's light and dark values. */
@@ -26,13 +27,14 @@ export function findSidewaysScrolling(page: Page): Promise<string[]> {
   );
 }
 
-/** Gives the open page another accent, and counts what has the new one and what still has the old one. */
-export async function replaceAccent(page: Page) {
-  const before = await countElementsUsing(page, purples);
+/** Gives the open page another accent, and checks that nothing keeps the old one. */
+export async function expectAccentToBeReplaceable(page: Page) {
+  expect(await countElementsUsing(page, purples)).toBeGreaterThan(0);
   await page.addStyleTag({
     content: ":root:root { --accent: rgb(1, 2, 3); --accent-fill: rgb(1, 2, 3); --accent-fill-hover: rgb(1, 2, 3); }",
   });
-  return { before, replaced: await countElementsUsing(page, ["rgb(1, 2, 3)"]), left: await countElementsUsing(page, purples) };
+  expect(await countElementsUsing(page, ["rgb(1, 2, 3)"])).toBeGreaterThan(0);
+  expect(await countElementsUsing(page, purples)).toBe(0);
 }
 
 function countElementsUsing(page: Page, colors: string[]): Promise<number> {

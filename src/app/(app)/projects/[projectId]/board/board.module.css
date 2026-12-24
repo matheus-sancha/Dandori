@@ -103,30 +103,8 @@
 .newTask {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 8px;
-}
-
-.newTask input {
-  min-width: 0;
-  padding: 5px 10px;
-  border: 1px solid var(--line-strong);
-  border-bottom-color: var(--text-soft);
-  border-radius: var(--corner);
-  background: var(--surface);
-  color: var(--text);
-}
-
-.newTask input::placeholder {
-  color: var(--text-soft);
-}
-
-.newTask input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
-}
-
-.newTask p {
-  grid-column: 1 / -1;
 }
 
 @media (max-width: 700px) {
@@ -142,10 +120,5 @@
   .column {
     flex-basis: 80vw;
     scroll-snap-align: center;
-  }
-
-  .newTask input {
-    min-height: 40px;
-    font-size: 16px;
   }
 }

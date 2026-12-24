@@ -107,7 +107,7 @@ function EditableField({ label, kind, value, save }: EditableFieldProps) {
   /** What was typed and isn't saved, or null when the field shows the saved value. */
   const [draft, setDraft] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
-  /** The same, until it is sent to be saved. */
+  /** The same, except while it is being saved. */
   const unsent = useRef<string | null>(null);
 
   function send() {
@@ -118,7 +118,9 @@ function EditableField({ label, kind, value, save }: EditableFieldProps) {
       const reason = await save(text);
       startTransition(() => {
         setRefusal(reason);
-        if (!reason) setDraft((current) => (current === text ? null : current));
+        // What was refused is sent again when they try again, or when they close the task.
+        if (reason) unsent.current ??= text;
+        else setDraft((current) => (current === text ? null : current));
       });
     });
   }

@@ -11,7 +11,7 @@ A Next.js app with an MCP endpoint, on Vercel and Supabase. What to build is in 
 | `npx vitest run tests/mcp.test.ts` | Runs one test file |
 | `npm run db:migrate` | Applies new migrations to the database in `DATABASE_URL` |
 
-The tests build the app and call it over HTTP or in Chrome, with a stand-in for Supabase's sign-in service and a real Postgres. On a machine without Chrome, set `CHROMIUM_PATH`.
+The tests build the app and call it over HTTP or in Chrome, with a stand-in for Supabase's sign-in service and a real Postgres. The rules in `commands.ts` are tested by calling it directly, on the same kind of database. On a machine without Chrome, set `CHROMIUM_PATH`.
 
 ## Where things go
 

@@ -5,7 +5,7 @@ import { taskStatuses } from "../src/model.ts";
 import { startApp } from "./support/app.ts";
 import { launchChrome } from "./support/chrome.ts";
 import { createDatabase } from "./support/database.ts";
-import { findSidewaysScrolling, phone, replaceAccent, signIn } from "./support/screens.ts";
+import { expectAccentToBeReplaceable, findSidewaysScrolling, phone, signIn } from "./support/screens.ts";
 
 let database: Awaited<ReturnType<typeof createDatabase>>;
 let app: Awaited<ReturnType<typeof startApp>>;
@@ -80,6 +80,17 @@ test("the Board has a column per status, and dragging a card to another one chan
   expect(await column("Not Started").getByRole("link").count()).toBe(1);
 });
 
+test("dropping something else on the Board moves nothing", async () => {
+  await addTask("Book the hall");
+  await saved(() => card("Book the hall").dragTo(column("On Going")));
+  // After a move, a column only takes something else if it still thinks that card is being dragged.
+  const isTaken = await column("Paused").evaluate((element) => {
+    const event = new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() });
+    return !element.dispatchEvent(event);
+  });
+  expect(isTaken).toBe(false);
+});
+
 test("the details change a task field by field, and close with Back", async () => {
   await addTask("Book the hall");
   await card("Book the hall").click();
@@ -118,22 +129,38 @@ test("a refused change says why, also when the details are already closed", asyn
 
   await duration.fill("1.5");
   await details().getByRole("button", { name: "Close" }).click();
-  await details().waitFor({ state: "detached" });
-  expect(await reasonIn(page)).toBe("The duration has to be a whole number of days, 1 or more.");
+  await page.getByText("Book the hall: The duration has to be a whole number of days, 1 or more.").waitFor();
   await card("Book the hall 1 day").waitFor();
+
+  // It was about that task, so another one doesn't repeat it.
+  await addTask("Print the posters");
+  await card("Print the posters").click();
+  await details().waitFor();
+  expect(await details().getByRole("alert").count()).toBe(0);
 });
 
 test("a change that can't reach Dandori says so, and the card goes back", async () => {
   await addTask("Book the hall");
   await page.context().setOffline(true);
   await card("Book the hall").dragTo(column("Paused"));
-  expect(await reasonIn(page)).toBe("That wasn’t saved. Check your connection and try again.");
+  expect(await reasonIn(page)).toBe("Book the hall: That wasn’t saved. Check your connection and try again.");
   await column("Not Started").getByRole("link", { name: "Book the hall" }).waitFor();
 
   await page.getByLabel("Title of the new task").fill("Print the posters");
   await page.keyboard.press("Enter");
   await column("Not Started").getByText("That wasn’t saved.").waitFor();
   expect(await page.getByLabel("Title of the new task").inputValue()).toBe("Print the posters");
+
+  // Notes typed without a connection are sent again when the task is closed.
+  await card("Book the hall").click();
+  await details().getByLabel("Notes").fill("Ask for the big room.");
+  await details().getByLabel("Title").focus();
+  await details().getByRole("alert").nth(1).waitFor();
+  await page.context().setOffline(false);
+  await saved(() => details().getByRole("button", { name: "Close" }).click());
+  await page.reload();
+  await card("Book the hall").click();
+  expect(await details().getByLabel("Notes").inputValue()).toBe("Ask for the big room.");
 });
 
 test("Completed tasks are folded away", async () => {
@@ -174,7 +201,7 @@ test.each(["light", "dark"] as const)("replacing the accent leaves none of the o
   await addTask("Book the hall");
   await saved(() => card("Book the hall").dragTo(column("On Going")));
   await card("Book the hall").click();
-  expect(await replaceAccent(page)).toEqual({ before: expect.any(Number), replaced: expect.any(Number), left: 0 });
+  await expectAccentToBeReplaceable(page);
 });
 
 test("someone who isn't a member doesn't see the project", async () => {

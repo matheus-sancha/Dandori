@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useOptimistic, useState, type SubmitEvent } from "react";
 import { taskStatuses, type Task, type TaskStatus } from "@/model";
 import { Button } from "@/ui/button";
+import { Field } from "@/ui/field";
 import { ChevronRightIcon } from "@/ui/icons";
 import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
@@ -18,7 +19,8 @@ export function Board({ projectId, tasks: savedTasks }: { projectId: string; tas
   const [tasks, showMove] = useOptimistic(savedTasks, (tasks, { id, status }: Pick<Task, "id" | "status">) =>
     tasks.map((task) => (task.id === id ? { ...task, status } : task)),
   );
-  const [refusal, setRefusal] = useState<string | null>(null);
+  /** Why the last change to a task wasn't made, unless the task's own field says it. */
+  const [refusal, setRefusal] = useState<{ task: Task; reason: string } | null>(null);
   const [draggedTask, setDraggedTask] = useState<Task | null>(null);
 
   // The open task is in the address, so that a link can open it and Back closes it.
@@ -30,14 +32,14 @@ export function Board({ projectId, tasks: savedTasks }: { projectId: string; tas
     startTransition(async () => {
       showMove({ id: task.id, status });
       const reason = await attempt(setTaskStatus(task, status));
-      startTransition(() => setRefusal(reason));
+      startTransition(() => setRefusal(reason ? { task, reason } : null));
     });
 
   return (
     <>
       {refusal && !openTask && (
         <div className={styles.refusal}>
-          <Refusal reason={refusal} />
+          <Refusal reason={`${refusal.task.title}: ${refusal.reason}`} />
         </div>
       )}
       <div className={styles.board}>
@@ -47,7 +49,11 @@ export function Board({ projectId, tasks: savedTasks }: { projectId: string; tas
             status={status}
             tasks={tasks.filter((task) => task.status === status)}
             canDrop={draggedTask !== null && draggedTask.status !== status}
-            onDrop={() => draggedTask && move(draggedTask, status)}
+            onDrop={() => {
+              if (draggedTask) move(draggedTask, status);
+              // The card leaves its column at once, and then Chrome doesn't say that the drag ended.
+              setDraggedTask(null);
+            }}
             onDrag={setDraggedTask}
           >
             {status === "Not Started" && <NewTask projectId={projectId} />}
@@ -58,10 +64,10 @@ export function Board({ projectId, tasks: savedTasks }: { projectId: string; tas
         <TaskDetails
           key={openTask.id}
           task={openTask}
-          moveRefusal={refusal}
+          moveRefusal={refusal?.task.id === openTask.id ? refusal.reason : null}
           onMove={(status) => move(openTask, status)}
           onClose={() => window.history.replaceState(null, "", pathname)}
-          onLateRefusal={setRefusal}
+          onLateRefusal={(reason) => setRefusal({ task: openTask, reason })}
         />
       )}
     </>
@@ -168,16 +174,16 @@ function NewTask({ projectId }: { projectId: string }) {
 
   return (
     <form className={styles.newTask} onSubmit={add}>
-      <input
-        value={title}
-        onChange={(event) => setTitle(event.target.value)}
-        placeholder="Add a task"
-        aria-label="Title of the new task"
-        autoComplete="off"
-        required
-      />
+      <Field label="Title of the new task" hideLabel reason={refusal}>
+        <input
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="Add a task"
+          autoComplete="off"
+          required
+        />
+      </Field>
       <Button>Add</Button>
-      <Refusal reason={refusal} />
     </form>
   );
 }

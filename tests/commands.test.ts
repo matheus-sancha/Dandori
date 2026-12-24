@@ -212,6 +212,8 @@ test("a project or task that doesn't exist answers the same as one that isn't yo
 });
 
 test("two changes to one task at the same moment both hold", async () => {
+  // With one open connection, the second change would only start when the first is done.
+  await Promise.all([1, 2].map(() => database().query("select pg_sleep(0.1)")));
   const [notes, duration] = await Promise.all([
     updateTask(ada, { taskId: task.id, notes: "Ask for the big room." }),
     updateTask(ada, { taskId: task.id, duration: 5 }),
