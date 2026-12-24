@@ -104,6 +104,12 @@
   padding: 5px 0;
 }
 
+.milestone {
+  display: grid;
+  place-items: center;
+  height: 32px;
+}
+
 .title > :first-child svg {
   width: 24px;
   height: 24px;
@@ -171,6 +177,15 @@
 
 p.notes {
   white-space: pre-wrap;
+}
+
+.explanation {
+  color: var(--text-soft);
+}
+
+.goals {
+  display: grid;
+  gap: 8px;
 }
 
 .notes label > span {

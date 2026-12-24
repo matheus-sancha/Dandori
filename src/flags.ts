@@ -1,26 +1,36 @@
-import type { ActivitySummary, Subtask, Task } from "@/model";
-import { countDays, type TaskDates } from "@/schedule";
+import { isMilestone, type ActivitySummary, type Subtask, type Task } from "@/model";
+import { countDays, findMissedDay, type TaskDates } from "@/schedule";
+import { formatDay } from "@/ui/day";
 
 /** Something about a task that needs attention. */
-export type Flag = { name: "Blocked" | "Quiet" | "Unplaced"; label: string };
+export type Flag = { name: "Blocked" | "Quiet" | "Late" | "Unplaced"; label: string };
 
-type FlaggedTask = Pick<Task, "status"> &
+type FlaggedTask = Pick<Task, "status" | "duration" | "deadline"> &
   Pick<ActivitySummary, "blockedBy" | "lastDay"> & {
     /** Whether a link leads into it or out of it. */
     isLinked: boolean;
+    /** A Cancelled task has none. */
+    dates?: TaskDates;
   };
 
 /** A task's flags, most pressing first. Where only one fits, it is the first. */
-export function listFlags({ status, blockedBy, lastDay, isLinked }: FlaggedTask, quietDays: number, today: string): Flag[] {
+export function listFlags(task: FlaggedTask, quietDays: number, today: string): Flag[] {
+  const { status, deadline, blockedBy, lastDay, isLinked, dates } = task;
   const flags: Flag[] = [];
   if (blockedBy !== null) flags.push({ name: "Blocked", label: "Blocked" });
   const isRunning = status === "On Going" || status === "In Review" || status === "Paused";
   const silence = countDays(lastDay, today);
   if (isRunning && silence >= quietDays) flags.push({ name: "Quiet", label: silence === 1 ? "Quiet for 1 day" : `Quiet for ${silence} days` });
-  if (!isLinked && status !== "Cancelled") flags.push({ name: "Unplaced", label: "Unplaced" });
+  const missedDay = dates && status !== "Completed" ? findMissedDay(dates, [deadline]) : null;
+  if (missedDay) flags.push({ name: "Late", label: `Late, deadline ${formatDay(missedDay)}` });
+  // A milestone waits for tasks to lead to it, but it isn't work that someone forgot to plan.
+  if (!isLinked && status !== "Cancelled" && !isMilestone(task)) flags.push({ name: "Unplaced", label: "Unplaced" });
   return flags;
 }
 
 /** Whether a subtask is due on a day when nobody is planned to work on its task. A Cancelled task has no dates. */
 export const isDueOutside = ({ dueDate }: Pick<Subtask, "dueDate">, dates: TaskDates | undefined): boolean =>
   dueDate !== null && dates !== undefined && (dueDate < dates.start || dueDate > dates.finish);
+
+/** For what is said about a late task beside its flags, such as its date in red. */
+export const findLate = (flags: Flag[]): Flag | undefined => flags.find(({ name }) => name === "Late");

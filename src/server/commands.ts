@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import {
   dependencyTypes,
+  isMilestone,
   priorities,
   roles,
   subtaskStatuses,
@@ -10,7 +11,9 @@ import {
   type Attachment,
   type Bucket,
   type Dependency,
+  type Goal,
   type Member,
+  type Milestone,
   type Outcome,
   type Project,
   type Subtask,
@@ -24,7 +27,7 @@ import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { isAllowed, today } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
-import { dependencyColumns, listBuckets, listDependencies, listMembers, projectColumns, taskColumns } from "./projects";
+import { dependencyColumns, goalColumns, listBuckets, listDependencies, listMembers, projectColumns, taskColumns } from "./projects";
 
 /*
  * Every change to a project goes through this file, whoever asks for it and from wherever. Each command checks the
@@ -50,6 +53,7 @@ const duration = z
   .max(10_000, "The duration can't be more than 10,000 days.")
   .describe("Whole calendar days");
 const earliestStart = z.iso.date("Give the earliest start as a day, such as 2026-01-31.").describe("YYYY-MM-DD");
+const deadline = z.iso.date("Give the deadline as a day, such as 2026-01-31.").describe("The day it has to be finished, YYYY-MM-DD");
 const actualDate = z.iso.date("Give the day as a date, such as 2026-01-31.").describe("YYYY-MM-DD");
 const noSuchDependency = "There is no such link, or you aren't a member of its project.";
 const dependencyId = z.uuid(noSuchDependency);
@@ -76,6 +80,12 @@ const noSuchMember = "There is no such member in this project.";
 const memberId = z.uuid(noSuchMember);
 const role = z.enum(roles, "There is no such role.");
 const assignees = z.array(z.uuid("A task can only be assigned to members of its project."));
+const noSuchMilestone = "There is no such milestone in this project.";
+const milestoneId = z.uuid(noSuchMilestone);
+const milestoneTitle = z.string().trim().min(1, "Give the milestone a title.").max(200, "Keep the title under 200 characters.");
+const noSuchGoal = "There is no such goal, or you aren't a member of its project.";
+const goalId = z.uuid(noSuchGoal);
+const statement = z.string().trim().min(1, "Say what the goal is.").max(300, "Keep the goal under 300 characters.");
 const noSuchBucket = "There is no such bucket in this project.";
 const bucketId = z.uuid(noSuchBucket);
 const noSuchPlace = "A bucket's place is a whole number, where 1 is the first.";
@@ -112,18 +122,24 @@ export const updateTagInput = z.object({
 export const createTaskInput = z.object({
   projectId,
   title,
-  ...z.object({ notes, duration, earliestStart, priority, assignees, bucket: bucketId, tags, attachments: z.array(attachment) }).partial().shape,
+  ...z.object({ notes, duration, earliestStart, deadline, priority, assignees, bucket: bucketId, tags, attachments: z.array(attachment) }).partial()
+    .shape,
 });
 export const updateTaskInput = z.object({
   taskId,
   ...z.object({ title, notes, duration, progress, priority }).partial().shape,
   earliestStart: earliestStart.nullable().optional(),
+  deadline: deadline.nullable().optional(),
   bucket: bucketId.nullable().optional(),
   // What to add and what to take off, not the whole list, so that two people who change it don't undo each other.
   ...z.object({ assign: assignees, unassign: assignees, tag: tags, untag: tags }).partial().shape,
   attach: z.array(attachment).optional(),
   detach: z.array(z.uuid("There is no such file on this task.")).optional(),
 });
+export const createMilestoneInput = z.object({ projectId, title: milestoneTitle, ...z.object({ notes, deadline }).partial().shape });
+export const createGoalInput = z.object({ projectId, statement, milestone: milestoneId.describe("The milestone that reaches it") });
+export const updateGoalInput = z.object({ goalId, statement: statement.optional(), milestone: milestoneId.optional() });
+export const removeGoalInput = z.object({ goalId });
 export const claimTaskInput = z.object({ taskId });
 export const setTaskStatusInput = z.object({ taskId, status: z.enum(taskStatuses, "There is no such status.") });
 export const correctActualDatesInput = z.object({ taskId, ...z.object({ actualStart: actualDate, actualFinish: actualDate }).partial().shape });
@@ -344,12 +360,12 @@ export function updateTag(author: Person, input: z.input<typeof updateTagInput>)
 /** Adds a task. Whoever adds it may fill it in at once, also when it isn't theirs to change afterwards. */
 export function createTask(author: Person, input: z.input<typeof createTaskInput>): Promise<Outcome<Task>> {
   return change(author, createTaskInput, input, async (db, { projectId, ...fields }) => {
-    const { title, notes, duration, earliestStart, priority, assignees = [], bucket, tags = [], attachments = [] } = fields;
+    const { title, notes, duration, earliestStart, deadline, priority, assignees = [], bucket, tags = [], attachments = [] } = fields;
     await enterProject(db, author, projectId, "add tasks");
     const { rows } = await db.query<{ id: string }>(
-      `insert into dandori.tasks (project_id, title, notes, duration, priority, earliest_start)
-       values ($1, $2, coalesce($3, ''), coalesce($4, 1), coalesce($5, 'Medium'), $6) returning id`,
-      [projectId, title, notes, duration, priority, earliestStart],
+      `insert into dandori.tasks (project_id, title, notes, duration, priority, earliest_start, deadline)
+       values ($1, $2, coalesce($3, ''), coalesce($4, 1), coalesce($5, 'Medium'), $6, $7) returning id`,
+      [projectId, title, notes, duration, priority, earliestStart, deadline],
     );
     const { id } = rows[0]!;
     await setAssignees(db, author, "task", { id, projectId, assignees: [] }, assignees);
@@ -367,7 +383,8 @@ export function updateTask(author: Person, input: z.input<typeof updateTaskInput
     const { title, notes, duration, progress, priority, bucket } = fields;
     const { assign = [], unassign = [], tag = [], untag = [], attach = [], detach = [] } = fields;
     const before = await enterTask(db, author, taskId, "change a task");
-    const { earliestStart = before.earliestStart } = fields;
+    const { earliestStart = before.earliestStart, deadline = before.deadline } = fields;
+    if ([duration, progress, fields.earliestStart, fields.assign].some((given) => given !== undefined)) refuseMilestone(before);
     if (progress !== undefined && before.status === "Completed") {
       throw new Refusal("A Completed task is always at 100%. Move it to another status to change its progress.");
     }
@@ -377,9 +394,9 @@ export function updateTask(author: Person, input: z.input<typeof updateTaskInput
     await db.query(
       `update dandori.tasks set title = coalesce($2, title), notes = coalesce($3, notes),
          duration = coalesce($4, duration), progress = coalesce($5, progress),
-         priority = coalesce($6, priority), earliest_start = $7
+         priority = coalesce($6, priority), earliest_start = $7, deadline = $8
        where id = $1`,
-      [taskId, title, notes, duration, progress, priority, earliestStart],
+      [taskId, title, notes, duration, progress, priority, earliestStart, deadline],
     );
     await setAssignees(db, author, "task", before, [...before.assignees.filter((id) => !unassign.includes(id)), ...assign]);
     if (bucket !== undefined) await setBucket(db, author, before, bucket);
@@ -396,10 +413,63 @@ export function updateTask(author: Person, input: z.input<typeof updateTaskInput
   });
 }
 
+/** Adds a milestone. It completes by itself, once tasks are linked to it and all of them are done. */
+export function createMilestone(author: Person, input: z.input<typeof createMilestoneInput>): Promise<Outcome<Milestone>> {
+  return change(author, createMilestoneInput, input, async (db, { projectId, title, notes, deadline }) => {
+    await enterProject(db, author, projectId, "change the plan");
+    const { rows } = await db.query<Milestone>(
+      `insert into dandori.tasks (project_id, title, notes, duration, deadline) values ($1, $2, coalesce($3, ''), 0, $4) returning ${taskColumns}`,
+      [projectId, title, notes, deadline],
+    );
+    const milestone = rows[0]!;
+    const changes = differences({}, { title, ...(notes && { notes }), ...(deadline && { deadline }) });
+    return { value: milestone, entries: [{ projectId, taskId: milestone.id, action: "added the milestone", changes }] };
+  });
+}
+
+/** Ties what a project is for to one of its milestones. A goal's changes are written on its milestone. */
+export function createGoal(author: Person, input: z.input<typeof createGoalInput>): Promise<Outcome<Goal>> {
+  return change(author, createGoalInput, input, async (db, { projectId, statement, milestone }) => {
+    await enterProject(db, author, projectId, "change the plan");
+    await findMilestone(db, projectId, milestone);
+    const { rows } = await db.query<Goal>(
+      `insert into dandori.goals (project_id, milestone_id, statement) values ($1, $2, $3) returning ${goalColumns}`,
+      [projectId, milestone, statement],
+    );
+    const goal = rows[0]!;
+    return { value: goal, entries: describeGoalChange(projectId, null, goal) };
+  });
+}
+
+/** Gives a goal other words, another milestone, or both. */
+export function updateGoal(author: Person, input: z.input<typeof updateGoalInput>): Promise<Outcome<Goal>> {
+  return change(author, updateGoalInput, input, async (db, { goalId, statement, milestone }) => {
+    const { projectId, goal: before } = await enterGoal(db, author, goalId);
+    if (milestone) await findMilestone(db, projectId, milestone);
+    const { rows } = await db.query<Goal>(
+      `update dandori.goals set statement = coalesce($2, statement), milestone_id = coalesce($3, milestone_id)
+       where id = $1 returning ${goalColumns}`,
+      [goalId, statement, milestone],
+    );
+    const goal = rows[0]!;
+    return { value: goal, entries: describeGoalChange(projectId, before, goal) };
+  });
+}
+
+/** Removes a goal, and answers what it was. Its milestone stays. */
+export function removeGoal(author: Person, input: z.input<typeof removeGoalInput>): Promise<Outcome<Goal>> {
+  return change(author, removeGoalInput, input, async (db, { goalId }) => {
+    const { projectId, goal } = await enterGoal(db, author, goalId);
+    await db.query("delete from dandori.goals where id = $1", [goalId]);
+    return { value: goal, entries: describeGoalChange(projectId, goal, null) };
+  });
+}
+
 /** Assigns a task to whoever asks, when nobody holds it. Of two who ask at the same moment, the second is refused. */
 export function claimTask(author: Person, input: z.input<typeof claimTaskInput>): Promise<Outcome<Task>> {
   return change(author, claimTaskInput, input, async (db, { taskId }) => {
     const before = await enterTask(db, author, taskId, "take a task");
+    refuseMilestone(before);
     if (before.assignees.includes(author.id)) throw new Refusal("This task is already yours.");
     if (before.assignees.length > 0) {
       const holders = (await listMembers(author, before.projectId, db)).filter(({ id }) => before.assignees.includes(id));
@@ -414,10 +484,15 @@ export function claimTask(author: Person, input: z.input<typeof claimTaskInput>)
 /** Moves a task to another status. A task that leaves Completed is no longer finished, so it loses its finish day. */
 export function setTaskStatus(author: Person, input: z.input<typeof setTaskStatusInput>): Promise<Outcome<Task>> {
   return change(author, setTaskStatusInput, input, async (db, { taskId, status }) => {
-    const before = await enterTask(db, author, taskId, "change a task");
+    const before = await enterTask(db, author, taskId, "change a task", "update");
+    const isReplanned = status === "Not Started" && before.status !== "Completed";
+    if (isMilestone(before) && status !== "Cancelled" && !isReplanned) {
+      throw new Refusal("A milestone completes by itself, once everything before it is done. By hand it can only be cancelled and planned again.");
+    }
     if (isWorkDone(status)) refuseOpenSubtasks(before);
     const task = await moveTask(db, before, status);
-    return { value: task, entries: [describeTaskChange("moved the task", before, task)] };
+    const entries = [describeTaskChange("moved the task", before, task), ...(await settleMilestones(db, author, task.projectId))];
+    return { value: await readTask(db, taskId), entries };
   });
 }
 
@@ -426,6 +501,9 @@ export function correctActualDates(author: Person, input: z.input<typeof correct
   return change(author, correctActualDatesInput, input, async (db, { taskId, ...dates }) => {
     const before = await enterTask(db, author, taskId, "change the plan");
     const { actualStart = before.actualStart, actualFinish = before.actualFinish } = dates;
+    if (isMilestone(before) && (dates.actualStart || before.status !== "Completed")) {
+      throw new Refusal("A milestone only has the day it was reached, which can be corrected once it is.");
+    }
     if (before.status === "Not Started") throw new Refusal("This task hasn't started. Move it to On Going first.");
     if (dates.actualFinish && before.status !== "Completed") throw new Refusal("This task isn't finished. Move it to Completed first.");
     if ([actualStart, actualFinish].some((day) => day !== null && day > today())) {
@@ -446,6 +524,7 @@ export function addDependency(author: Person, input: z.input<typeof addDependenc
     await enterProject(db, author, projectId, "change the plan");
     if (!isSameProject) throw new Refusal("A task can only be linked to tasks of its own project.");
     if (predecessor === successor) throw new Refusal("A task can't wait on itself.");
+    await refuseStartOfMilestone(db, successor, type);
     const dependencies = await listDependencies(author, projectId, db);
     if (dependencies.some((link) => [link.predecessor, link.successor].every((id) => id === predecessor || id === successor))) {
       throw new Refusal("These two tasks are already linked. Change that link instead.");
@@ -460,7 +539,8 @@ export function addDependency(author: Person, input: z.input<typeof addDependenc
       [projectId, predecessor, successor, type, delay],
     );
     const dependency = rows[0]!;
-    return { value: dependency, entries: [await describeDependencyChange(db, projectId, "added a link", null, dependency)] };
+    const entry = await describeDependencyChange(db, projectId, "added a link", null, dependency);
+    return { value: dependency, entries: [entry, ...(await settleMilestones(db, author, projectId))] };
   });
 }
 
@@ -468,6 +548,7 @@ export function addDependency(author: Person, input: z.input<typeof addDependenc
 export function updateDependency(author: Person, input: z.input<typeof updateDependencyInput>): Promise<Outcome<Dependency>> {
   return change(author, updateDependencyInput, input, async (db, { dependencyId, type, delay }) => {
     const { projectId, dependency: before } = await enterDependency(db, author, dependencyId);
+    await refuseStartOfMilestone(db, before.successor, type);
     const { rows } = await db.query<Dependency>(
       `update dandori.dependencies set type = coalesce($2, type), delay = coalesce($3, delay) where id = $1 returning ${dependencyColumns}`,
       [dependencyId, type, delay],
@@ -482,7 +563,8 @@ export function removeDependency(author: Person, input: z.input<typeof removeDep
   return change(author, removeDependencyInput, input, async (db, { dependencyId }) => {
     const { projectId, dependency } = await enterDependency(db, author, dependencyId);
     await db.query("delete from dandori.dependencies where id = $1", [dependencyId]);
-    return { value: dependency, entries: [await describeDependencyChange(db, projectId, "removed a link", dependency, null)] };
+    const entry = await describeDependencyChange(db, projectId, "removed a link", dependency, null);
+    return { value: dependency, entries: [entry, ...(await settleMilestones(db, author, projectId))] };
   });
 }
 
@@ -498,7 +580,9 @@ export function postNote(author: Person, input: z.input<typeof postNoteInput>): 
 /** Adds a subtask after the others. This command and the next answer the task it is part of. */
 export function addSubtask(author: Person, input: z.input<typeof addSubtaskInput>): Promise<Outcome<Task>> {
   return change(author, addSubtaskInput, input, async (db, { taskId, title, dueDate, assignees = [] }) => {
-    const { projectId, status } = await enterTask(db, author, taskId, "add tasks");
+    const before = await enterTask(db, author, taskId, "add tasks");
+    const { projectId, status } = before;
+    refuseMilestone(before);
     refuseOpenSubtaskIn(status);
     const { rows } = await db.query<{ id: string }>(
       "insert into dandori.subtasks (task_id, project_id, title, due_date) values ($1, $2, $3, $4) returning id",
@@ -639,9 +723,24 @@ async function describeDependencyChange(
   return { projectId, taskId: successor, action, changes: differences(write(before), write(after)) };
 }
 
+/** A goal's entries are on its milestone, and on both when it moves from one to another. */
+function describeGoalChange(projectId: string, before: Goal | null, after: Goal | null): NewEntry[] {
+  const describe = (milestone: string, action: string, from: Goal | null, to: Goal | null): NewEntry => ({
+    projectId,
+    taskId: milestone,
+    action,
+    changes: differences({ goal: from?.statement ?? null }, { goal: to?.statement ?? null }),
+  });
+  if (before && before.milestone === after?.milestone) return [describe(after.milestone, "changed a goal", before, after)];
+  return [
+    ...(before ? [describe(before.milestone, "removed a goal", before, null)] : []),
+    ...(after ? [describe(after.milestone, "added a goal", null, after)] : []),
+  ];
+}
+
 const refusals: Record<Action, string> = {
   "manage the project": "Only the project's Lead can change its settings, members and buckets.",
-  "change the plan": "Only the project's Lead can link tasks and correct the days they started and finished.",
+  "change the plan": "Only the project's Lead can change its links, milestones and goals, and correct the days that tasks started and finished.",
   "change tags": "The Sponsor can see a project but not change tags.",
   "add tasks": "The Sponsor can see a project but not add tasks to it.",
   "post notes": "The Sponsor can see a project but not post notes on its tasks.",
@@ -680,9 +779,18 @@ async function lockProject(db: PoolClient, person: Person, id: string, strength:
   return { project, role };
 }
 
-/** The task as it is now, kept from changing until this command is done. Refuses whoever may not do `action` with it. */
-async function enterTask(db: PoolClient, person: Person, id: string, action: Exclude<Action, "manage the project" | "change tags">): Promise<Task> {
-  const { task, role } = await lockTask(db, person, await findProjectOf(db, person, id), id);
+/**
+ * The task as it is now, kept from changing until this command is done. Refuses whoever may not do `action` with it. A
+ * command that changes more than this task locks the whole project, with the strength "update".
+ */
+async function enterTask(
+  db: PoolClient,
+  person: Person,
+  id: string,
+  action: Exclude<Action, "manage the project" | "change tags">,
+  strength: "update" | "share" = "share",
+): Promise<Task> {
+  const { task, role } = await lockTask(db, person, await findProjectOf(db, person, id), id, strength);
   if (!may({ id: person.id, role }, action, task)) throw new Refusal(refusals[action]);
   return task;
 }
@@ -716,6 +824,23 @@ async function enterDependency(db: PoolClient, person: Person, id: string): Prom
   return { projectId, dependency };
 }
 
+/** A goal to change, with its whole project locked, like what else is planned. */
+async function enterGoal(db: PoolClient, person: Person, id: string): Promise<{ projectId: string; goal: Goal }> {
+  const read = async () => {
+    const { rows } = await db.query<Goal & { projectId: string }>(
+      `select ${goalColumns}, goals.project_id as "projectId" from dandori.goals
+       join dandori.memberships on memberships.project_id = goals.project_id
+       where goals.id = $1 and memberships.person_id = $2`,
+      [id, person.id],
+    );
+    if (!rows[0]) throw new Refusal(noSuchGoal);
+    const { projectId, ...goal } = rows[0];
+    return { projectId, goal };
+  };
+  await enterProject(db, person, (await read()).projectId, "change the plan");
+  return read();
+}
+
 /** A subtask to change, and its task. The whole task is locked, because its progress and status depend on every subtask. */
 async function enterSubtask(db: PoolClient, person: Person, id: string): Promise<{ task: Task; subtask: Subtask }> {
   const { rows } = await db.query<{ projectId: string; taskId: string }>(
@@ -733,8 +858,8 @@ async function enterSubtask(db: PoolClient, person: Person, id: string): Promise
   return { task, subtask };
 }
 
-async function lockTask(db: PoolClient, person: Person, projectId: string, id: string) {
-  const { role } = await lockProject(db, person, projectId, "share");
+async function lockTask(db: PoolClient, person: Person, projectId: string, id: string, strength: "update" | "share" = "share") {
+  const { role } = await lockProject(db, person, projectId, strength);
   await db.query("select from dandori.tasks where id = $1 for update", [id]);
   return { task: await readTask(db, id), role };
 }
@@ -775,6 +900,29 @@ async function moveTask(db: PoolClient, before: Task, status: TaskStatus): Promi
   return rows[0]!;
 }
 
+/**
+ * Completes each milestone that has nothing open before it any more, and reopens one that has. It needs the whole project
+ * locked, because two tasks that are completed at the same moment can be the last two before one milestone.
+ */
+async function settleMilestones(db: PoolClient, author: Person, projectId: string): Promise<NewEntry[]> {
+  const linksInto = Map.groupBy(await listDependencies(author, projectId, db), ({ successor }) => successor);
+  const { rows } = await db.query<Task>(`select ${taskColumns} from dandori.tasks where project_id = $1 order by created_at, id`, [projectId]);
+  const tasks = new Map(rows.map((task) => [task.id, task]));
+  const isDone = (task: Task): boolean => {
+    if (!isMilestone(task) || task.status === "Cancelled") return task.status === "Completed" || task.status === "Cancelled";
+    const before = linksInto.get(task.id) ?? [];
+    return before.length > 0 && before.every(({ predecessor }) => isDone(tasks.get(predecessor)!));
+  };
+  const entries: NewEntry[] = [];
+  for (const milestone of rows.filter(isMilestone)) {
+    if (milestone.status === "Cancelled" || isDone(milestone) === (milestone.status === "Completed")) continue;
+    const settled = await moveTask(db, milestone, isDone(milestone) ? "Completed" : "Not Started");
+    const action = settled.status === "Completed" ? "reached the milestone" : "reopened the milestone";
+    entries.push(describeTaskChange(action, milestone, settled));
+  }
+  return entries;
+}
+
 /** Whether the work on a task is done, which it can't be while a subtask is open. */
 const isWorkDone = (status: TaskStatus) => status === "In Review" || status === "Completed";
 
@@ -782,6 +930,20 @@ const isWorkDone = (status: TaskStatus) => status === "In Review" || status === 
 function refuseOpenSubtasks(task: Task) {
   const open = listOpenSubtasks(task).map(({ title }) => `"${title}"`);
   if (open.length > 0) throw new Refusal(`Complete or cancel what is still open first: ${listInWords(open)}.`);
+}
+
+/** For whatever only fits work. A milestone is a moment. */
+function refuseMilestone(task: Task) {
+  if (isMilestone(task)) {
+    throw new Refusal("A milestone isn't work, so it has no assignees, reviewer, subtasks, duration, progress or earliest start.");
+  }
+}
+
+/** For a link into a task. A milestone waits until the work before it finishes, whenever that starts. */
+async function refuseStartOfMilestone(db: PoolClient, successor: string, type: Dependency["type"] | undefined) {
+  if (type === "Start to Start" && isMilestone(await readTask(db, successor))) {
+    throw new Refusal("A milestone waits for a task to finish, so a link into it is always Finish to Start.");
+  }
 }
 
 /** The other way around, for a subtask that is about to be open. */
@@ -862,6 +1024,11 @@ function findBucket(buckets: Bucket[], id: string): Bucket {
   const bucket = buckets.find((bucket) => bucket.id === id);
   if (!bucket) throw new Refusal(noSuchBucket);
   return bucket;
+}
+
+async function findMilestone(db: PoolClient, projectId: string, id: string): Promise<void> {
+  const { rowCount } = await db.query("select from dandori.tasks where id = $1 and project_id = $2 and duration = 0", [id, projectId]);
+  if (rowCount === 0) throw new Refusal(noSuchMilestone);
 }
 
 const findSubtask = (task: Task, id: string): Subtask => task.subtasks.find((subtask) => subtask.id === id)!;

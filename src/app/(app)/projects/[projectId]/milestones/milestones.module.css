@@ -1,0 +1,130 @@
+.screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 760px;
+}
+
+.card {
+  padding: 16px 20px 20px;
+  border-radius: var(--corner-large);
+  background: var(--surface);
+  box-shadow: var(--shadow-low);
+}
+
+.card li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.card > ul:last-child > li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.card li > :first-child {
+  height: 20px;
+}
+
+.card p {
+  margin-top: 12px;
+  color: var(--text-soft);
+}
+
+.words {
+  display: grid;
+  gap: 2px;
+}
+
+.words a {
+  justify-self: start;
+  color: var(--accent);
+}
+
+.day {
+  color: var(--text-soft);
+}
+
+/* Where no pencil follows it. */
+.day:last-child {
+  grid-column: 3 / -1;
+}
+
+.edit {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px -6px -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.edit:hover {
+  background: var(--surface-hover);
+}
+
+.form {
+  display: grid;
+  grid-template-columns: 2fr 1fr auto;
+  align-items: start;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+/* Under the row that it changes. */
+.card li .form {
+  grid-column: 1 / -1;
+  grid-template-columns: 2fr 1fr;
+  margin: 4px 0;
+}
+
+.card li .buttons {
+  grid-column: 1 / -1;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Beside the fields, and not beside their labels. */
+.form > :is(button, .buttons) {
+  margin-top: 24px;
+}
+
+.card li .form > .buttons {
+  margin-top: 0;
+}
+
+@media (max-width: 700px) {
+  .card {
+    padding: 16px;
+  }
+
+  .form,
+  .card li .form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form > :is(button, .buttons) {
+    margin-top: 0;
+  }
+
+  .edit {
+    width: 40px;
+    height: 40px;
+    margin: -10px -10px -10px 0;
+  }
+}

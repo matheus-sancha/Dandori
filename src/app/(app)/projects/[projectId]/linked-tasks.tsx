@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { dependencyTypes, type Dependency, type DependencyType, type Task } from "@/model";
+import { dependencyTypes, isMilestone, type Dependency, type DependencyType, type Task } from "@/model";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { CloseIcon, EditIcon } from "@/ui/icons";
 import { describeLink } from "@/ui/link-words";
-import { StatusIcon } from "@/ui/status-icon";
+import { TaskIcon } from "@/ui/status-icon";
 import { useSave } from "../use-save";
 import { parseNumber } from "./editable-field";
 import { openInPage } from "./task-address";
@@ -87,7 +87,7 @@ function LinkList({ title, prompt, links, otherEnd, task, tasks, free, canChange
             const address = addressOf(other.id);
             return (
               <li key={link.id}>
-                <StatusIcon status={other.status} />
+                <TaskIcon task={other} />
                 <span>
                   <Link href={address} prefetch={false} onNavigate={openInPage(address)}>
                     {other.title}
@@ -117,8 +117,8 @@ function LinkList({ title, prompt, links, otherEnd, task, tasks, free, canChange
                 {canChange && editedId === link.id && (
                   <LinkForm
                     link={link}
-                    first={otherEnd === "predecessor" ? other.title : task.title}
-                    second={otherEnd === "predecessor" ? task.title : other.title}
+                    first={otherEnd === "predecessor" ? other : task}
+                    second={otherEnd === "predecessor" ? task : other}
                     save={(fields) => change(link.id, fields)}
                     onDone={() => setEditedId(null)}
                   />
@@ -155,9 +155,9 @@ function LinkList({ title, prompt, links, otherEnd, task, tasks, free, canChange
 
 type LinkFormProps = {
   link: Dependency;
-  /** The title of the task that comes first, and of the one that waits on it. */
-  first: string;
-  second: string;
+  /** The task that comes first, and the one that waits on it. */
+  first: Task;
+  second: Task;
   save: (fields: Pick<Dependency, "type" | "delay">) => Promise<string | null>;
   onDone: () => void;
 };
@@ -176,21 +176,20 @@ function LinkForm({ link, first, second, save: change, onDone }: LinkFormProps) 
         save(() => change({ type, delay: parseNumber(delay) }), onDone);
       }}
     >
-      <Field label="Type">
-        <select value={type} autoFocus onChange={(event) => setType(event.target.value as DependencyType)}>
-          {dependencyTypes.map((type) => (
-            <option key={type}>{type}</option>
-          ))}
-        </select>
-      </Field>
+      {!isMilestone(second) && (
+        <Field label="Type">
+          <select value={type} autoFocus onChange={(event) => setType(event.target.value as DependencyType)}>
+            {dependencyTypes.map((type) => (
+              <option key={type}>{type}</option>
+            ))}
+          </select>
+        </Field>
+      )}
       <Field label="Delay in days" refusal={{ reason: refusal, onClose: clearRefusal }}>
-        <input type="number" value={delay} onChange={(event) => setDelay(event.target.value)} />
+        <input type="number" value={delay} autoFocus={isMilestone(second)} onChange={(event) => setDelay(event.target.value)} />
       </Field>
       <p>
-        {type === "Finish to Start"
-          ? `Without a delay, “${second}” starts the day after “${first}” finishes.`
-          : `Without a delay, “${second}” starts on the same day as “${first}”.`}{" "}
-        With one below 0 it can start earlier.
+        Without a delay, {explainLink(type, first, second)} With one below 0 it can {isMilestone(second) ? "fall" : "start"} earlier.
       </p>
       <div className={sectionStyles.change}>
         <Button primary disabled={isSaving}>
@@ -202,4 +201,10 @@ function LinkForm({ link, first, second, save: change, onDone }: LinkFormProps) 
       </div>
     </form>
   );
+}
+
+function explainLink(type: DependencyType, first: Task, second: Task): string {
+  if (isMilestone(second)) return `“${second.title}” falls on the day “${first.title}” finishes.`;
+  if (type === "Finish to Start") return `“${second.title}” starts the day after “${first.title}” finishes.`;
+  return `“${second.title}” starts on the same day as “${first.title}”.`;
 }

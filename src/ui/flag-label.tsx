@@ -1,8 +1,8 @@
 import type { Flag } from "@/flags";
-import { BlockedIcon, QuietIcon, UnplacedIcon } from "./icons";
+import { BlockedIcon, LateIcon, QuietIcon, UnplacedIcon } from "./icons";
 import styles from "./flag-label.module.css";
 
-const icons = { Blocked: BlockedIcon, Quiet: QuietIcon, Unplaced: UnplacedIcon } satisfies Record<Flag["name"], unknown>;
+const icons = { Blocked: BlockedIcon, Quiet: QuietIcon, Late: LateIcon, Unplaced: UnplacedIcon } satisfies Record<Flag["name"], unknown>;
 
 /** One of a task's flags, in its colour. */
 export const FlagLabel = ({ flag: { name, label } }: { flag: Flag }) => {

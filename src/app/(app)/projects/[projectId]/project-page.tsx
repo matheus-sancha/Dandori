@@ -17,6 +17,7 @@ export function ProjectPage({ project, viewer, fill, children }: ProjectPageProp
   const tabs = [
     { name: "Board", path: `/projects/${project.id}/board` },
     { name: "Gantt", path: `/projects/${project.id}/gantt` },
+    { name: "Milestones", path: `/projects/${project.id}/milestones` },
     { name: "Members", path: `/projects/${project.id}/members` },
     ...(may(viewer, "manage the project") ? [{ name: "Settings", path: `/projects/${project.id}/settings` }] : []),
   ];

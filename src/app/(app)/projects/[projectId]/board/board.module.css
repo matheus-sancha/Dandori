@@ -200,6 +200,17 @@
   color: var(--accent);
 }
 
+.date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.date[data-late="true"],
+.date[data-late="true"] svg {
+  color: var(--danger);
+}
+
 .addTask {
   display: flex;
   align-items: center;

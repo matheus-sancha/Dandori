@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import type { Bucket, Dependency, Member, Project, Task } from "@/model";
+import type { Bucket, Dependency, Goal, Member, Project, Task } from "@/model";
 import { isAllowed } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
@@ -11,7 +11,7 @@ const subtaskProgress = "case when subtasks.status = 'Completed' then 100 else s
 
 export const taskColumns = `
   tasks.id, tasks.project_id as "projectId", tasks.title, tasks.notes, tasks.duration,
-  tasks.earliest_start::text as "earliestStart", tasks.status,
+  tasks.earliest_start::text as "earliestStart", tasks.deadline::text, tasks.status,
   case when tasks.status = 'Completed' then 100 else coalesce(
     (select floor(avg(${subtaskProgress}))::integer from dandori.subtasks where task_id = tasks.id and status <> 'Cancelled'),
     tasks.progress) end as progress, tasks.priority,
@@ -31,6 +31,8 @@ export const taskColumns = `
 
 export const dependencyColumns = `
   dependencies.id, predecessor_id as predecessor, successor_id as successor, dependencies.type, dependencies.delay`;
+
+export const goalColumns = "goals.id, goals.statement, goals.milestone_id as milestone";
 
 const personColumns = `people.id, people.kind, people.name, people.github_login as "githubLogin"`;
 
@@ -114,6 +116,17 @@ export async function listDependencies(
     `select ${dependencyColumns} from dandori.dependencies
      join dandori.memberships on memberships.project_id = dependencies.project_id
      where dependencies.project_id = $1 and memberships.person_id = $2 order by dependencies.created_at, dependencies.id`,
+    [projectId, person.id],
+  );
+  return rows;
+}
+
+/** What a project is for, oldest first. There is nothing for someone who isn't a member of it. */
+export async function listGoals(person: Person, projectId: string): Promise<Goal[]> {
+  const { rows } = await database().query<Goal>(
+    `select ${goalColumns} from dandori.goals
+     join dandori.memberships on memberships.project_id = goals.project_id
+     where goals.project_id = $1 and memberships.person_id = $2 order by goals.created_at, goals.id`,
     [projectId, person.id],
   );
   return rows;

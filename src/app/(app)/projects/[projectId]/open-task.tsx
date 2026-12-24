@@ -39,6 +39,7 @@ export function OpenTask({ view, tasks: { tasks, dates, activityOf, flagsOf, mov
       dates={dates.get(task.id)}
       tasks={tasks}
       dependencies={view.dependencies}
+      goals={view.goals.filter(({ milestone }) => milestone === task.id)}
       activity={activityOf(task)}
       flags={flagsOf(task)}
       today={view.today}

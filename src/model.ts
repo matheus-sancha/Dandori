@@ -76,10 +76,12 @@ export type Task = {
   projectId: string;
   title: string;
   notes: string;
-  /** In whole calendar days. */
+  /** In whole calendar days, and 0 for a milestone. */
   duration: number;
   /** A day it isn't planned to start before. */
   earliestStart: string | null;
+  /** The day it has to be finished. It never moves the task, which is Late when it is planned to finish after it. */
+  deadline: string | null;
   status: TaskStatus;
   /**
    * A percentage. A Completed task is always at 100. Before that it is the mean of the subtasks, rounded down and
@@ -100,6 +102,22 @@ export type Task = {
   actualFinish: string | null;
   /** Oldest first, and also those from before it started. */
   pauses: Pause[];
+};
+
+/**
+ * A task of duration 0: a moment to work toward, and not work itself. It has no assignees or subtasks. It is Not Started
+ * until everything before it is done, and then completes by itself.
+ */
+export type Milestone = Task & { duration: 0 };
+
+export const isMilestone = <T extends Pick<Task, "duration">>(task: T): task is T & { duration: 0 } => task.duration === 0;
+
+/** What a project is for, in a sentence. It is reached when its milestone completes. */
+export type Goal = {
+  id: string;
+  statement: string;
+  /** The id of that milestone. */
+  milestone: string;
 };
 
 /** A time when a task was Paused: the day that began, and the day it went on, or null when it hasn't yet. */

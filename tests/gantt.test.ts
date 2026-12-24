@@ -166,6 +166,32 @@ test("a link leads from one bar to the other, also between the first bars of the
   expect(left).toBeGreaterThan(names.x + names.width);
 });
 
+test("a milestone is a diamond in the middle of its day, after the tasks of that day, and can be on the critical path", async () => {
+  await run("delete from dandori.dependencies where project_id = $1", [project]);
+  await run("update dandori.tasks set earliest_start = '2098-06-03' where project_id = $1 and title = 'Order the food'", [project]);
+  // Added before every task, so only the rule puts it after them.
+  await run(
+    `insert into dandori.tasks (project_id, title, duration, deadline, created_at)
+     values ($1, 'Hall is ready', 0, '2098-06-02', '2026-01-01')`,
+    [project],
+  );
+  await link("Book the hall", "Hall is ready");
+  await link("Hall is ready", "Print the posters");
+  await page.goto(`${gantt}?zoom=day`);
+  await bar("Hall is ready").waitFor();
+  expect(await bar("Hall is ready").getAttribute("title")).toBe(
+    "03/06/98, milestone not reached yet, late, deadline 02/06/98, no slack, so a delay moves the end of the project",
+  );
+  const starts = await rows().evaluateAll((rows) => rows.map((row) => row.querySelector("[role=img][title*='/']")!.getAttribute("title")!.slice(0, 20)));
+  expect(starts).toEqual(["01/06/98, Not Starte", "01/06/98 to 03/06/98", "03/06/98, Not Starte", "03/06/98, milestone ", "04/06/98 to 05/06/98"]);
+
+  const [hall, diamond] = [await measure(bar("Book the hall")), await measure(bar("Hall is ready"))];
+  expect(diamond.x + diamond.width / 2).toBeCloseTo(hall.x + (hall.width * 5) / 6, 0);
+  expect(await bar("Hall is ready").evaluate((diamond) => getComputedStyle(diamond).transform)).toContain("matrix(0.707");
+  expect(await bar("Hall is ready").getAttribute("data-critical")).toBe("true");
+  expect(await lines(true).count()).toBe(2);
+});
+
 test("clicking a bar opens the task, a change to it moves the bars, and closing it keeps what the Gantt shows", async () => {
   await page.goto(`${gantt}?zoom=day`);
   await bar("Book the hall").click();

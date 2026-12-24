@@ -1,15 +1,19 @@
 import { expect, test } from "vitest";
 import { isDueOutside, listFlags } from "../src/flags.ts";
 import { taskStatuses } from "../src/model.ts";
+import type { TaskDates } from "../src/schedule.ts";
 
-const flags = ({ status = "On Going", blockedBy = null, lastDay = "2026-03-10", quietDays = 3, today = "2026-03-10", isLinked = true }: {
+const flags = ({ status = "On Going", blockedBy = null, lastDay = "2026-03-10", quietDays = 3, today = "2026-03-10", isLinked = true, duration = 1, deadline = null, dates }: {
   status?: (typeof taskStatuses)[number];
   blockedBy?: string | null;
   lastDay?: string;
   quietDays?: number;
   today?: string;
   isLinked?: boolean;
-}) => listFlags({ status, blockedBy, lastDay, isLinked }, quietDays, today).map(({ label }) => label);
+  duration?: number;
+  deadline?: string | null;
+  dates?: TaskDates;
+}) => listFlags({ status, blockedBy, lastDay, isLinked, duration, deadline, dates }, quietDays, today).map(({ label }) => label);
 
 test("a running task is quiet once its last entry is as old as the limit", () => {
   expect(flags({ lastDay: "2026-03-08" })).toEqual([]);
@@ -33,6 +37,22 @@ test("a task without a link is unplaced unless it is Cancelled, and anything els
   const unplaced = taskStatuses.filter((status) => flags({ status, isLinked: false }).includes("Unplaced"));
   expect(unplaced).toEqual(taskStatuses.filter((status) => status !== "Cancelled"));
   expect(flags({ isLinked: false, blockedBy: "No key.", lastDay: "2026-03-07" })).toEqual(["Blocked", "Quiet for 3 days", "Unplaced"]);
+});
+
+test("a milestone without a link isn't unplaced", () => {
+  expect(flags({ status: "Not Started", isLinked: false, duration: 0 })).toEqual([]);
+});
+
+test("open work that is planned to finish after its deadline is late, and says for which day", () => {
+  const dates = { start: "2026-03-10", finish: "2026-03-12" };
+  expect(flags({ deadline: "2026-03-11", dates })).toEqual(["Late, deadline 11/03/26"]);
+  expect(flags({ deadline: "2026-03-12", dates })).toEqual([]);
+  expect(flags({ dates })).toEqual([]);
+  expect(flags({ deadline: "2026-03-11", dates, status: "Completed" })).toEqual([]);
+  // A Cancelled task has no dates.
+  expect(flags({ deadline: "2026-03-01", status: "Cancelled" })).toEqual([]);
+  const all = { blockedBy: "No key.", lastDay: "2026-03-07", isLinked: false, deadline: "2026-03-11", dates };
+  expect(flags(all)).toEqual(["Blocked", "Quiet for 3 days", "Late, deadline 11/03/26", "Unplaced"]);
 });
 
 test("a subtask is due outside its task's dates before the first day or after the last", () => {

@@ -101,6 +101,22 @@ export async function readActivity({ projectId, id }: TaskAddress, before?: stri
   return listActivity(await requireBoardUser(projectId), { projectId, taskId: id, before });
 }
 
+export async function createMilestone(projectId: string, fields: Omit<Parameters<typeof commands.createMilestone>[1], "projectId">) {
+  return show(await commands.createMilestone(await requireMilestonesUser(projectId), { projectId, ...fields }));
+}
+
+export async function createGoal(projectId: string, fields: Omit<Parameters<typeof commands.createGoal>[1], "projectId">) {
+  return show(await commands.createGoal(await requireMilestonesUser(projectId), { projectId, ...fields }));
+}
+
+export async function updateGoal(projectId: string, goalId: string, fields: Omit<Parameters<typeof commands.updateGoal>[1], "goalId">) {
+  return show(await commands.updateGoal(await requireMilestonesUser(projectId), { goalId, ...fields }));
+}
+
+export async function removeGoal(projectId: string, goalId: string) {
+  return show(await commands.removeGoal(await requireMilestonesUser(projectId), { goalId }));
+}
+
 export async function claimTask({ projectId, id }: TaskAddress) {
   return show(await commands.claimTask(await requireBoardUser(projectId), { taskId: id }));
 }
@@ -120,6 +136,7 @@ export async function updateSubtask(
 type TaskAddress = Pick<Task, "projectId" | "id">;
 
 const requireBoardUser = (projectId: string) => requirePerson(`/projects/${projectId}/board`);
+const requireMilestonesUser = (projectId: string) => requirePerson(`/projects/${projectId}/milestones`);
 const requireMembersUser = (projectId: string) => requirePerson(`/projects/${projectId}/members`);
 
 /** Shows the change on the screen it was made from. */
