@@ -80,6 +80,6 @@ An agent is a program that works in Dandori under its own name, such as a Claude
 
 5. **Check it:** ask Claude Code to list its Dandori projects.
 
-An agent has the rights of a Member. It can add tasks, take one that nobody holds, change its own, post notes, and hand its work over. Whatever an agent works on needs a reviewer before it can be completed. The project's Lead picks one in the open task, and until then the task shows **Needs reviewer**.
+An agent has the rights of a Member. It can add tasks, take one that nobody holds, change its own, post notes, and hand its work over. A task that is assigned to an agent needs a reviewer before it can be completed. The project's Lead picks one in the open task, and until then the task shows **Needs reviewer**.
 
 If a token gets out, or you no longer use an agent, open **Settings** and give the agent a new token or revoke it. The old token stops working at once.

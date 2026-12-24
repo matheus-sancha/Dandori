@@ -399,7 +399,10 @@ export function createTask(author: Participant, input: z.input<typeof createTask
   });
 }
 
-/** Changes a task's fields. With a status it also moves the task, by the same rules as setTaskStatus. */
+/**
+ * Changes a task's fields. With a status it also moves the task, by the rules of setTaskStatus. A reviewer who may not
+ * change the task gives a verdict with `approve` or `sendBack` instead.
+ */
 export function updateTask(author: Participant, input: z.input<typeof updateTaskInput>): Promise<Outcome<Task>> {
   return change(author, updateTaskInput, input, async (db, { taskId, status, ...fields }) => {
     const { title, notes, duration, progress, priority, bucket } = fields;

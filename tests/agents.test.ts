@@ -418,10 +418,10 @@ test("an agent hands a task over, and a person picks its reviewer and approves i
 
   await card.click();
   const details = page.getByRole("dialog");
-  // It wouldn't complete it.
-  expect(await details.getByRole("button", { name: "Complete this task" }).count()).toBe(0);
   await details.getByRole("combobox", { name: "Status", exact: true }).selectOption("Completed");
   await details.getByText("This task needs a reviewer first").waitFor();
+  // It wouldn't complete it.
+  expect(await details.getByRole("button", { name: "Complete this task" }).count()).toBe(0);
   await details.getByRole("combobox", { name: "Reviewer", exact: true }).selectOption("Ada Lovelace");
   await details.getByText("Needs reviewer").waitFor({ state: "detached" });
 
