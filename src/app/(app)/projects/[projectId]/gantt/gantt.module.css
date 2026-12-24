@@ -14,6 +14,14 @@
   cursor: pointer;
 }
 
+.tools a {
+  color: var(--accent);
+}
+
+.tools > [role="status"] {
+  color: var(--text-soft);
+}
+
 .tools input {
   position: relative;
   flex: none;
@@ -205,6 +213,14 @@
   background: var(--line-strong);
 }
 
+.baseline {
+  position: absolute;
+  z-index: 1;
+  border-radius: 2px;
+  background: var(--text-soft);
+  opacity: 0.6;
+}
+
 .diamond {
   position: absolute;
   z-index: 1;
@@ -323,6 +339,12 @@
   height: 9px;
   background: var(--text);
   transform: rotate(45deg);
+}
+
+.legend li[data-means="baseline"]::before {
+  height: 4px;
+  background: var(--text-soft);
+  opacity: 0.6;
 }
 
 .legend li[data-means="critical"]::before {

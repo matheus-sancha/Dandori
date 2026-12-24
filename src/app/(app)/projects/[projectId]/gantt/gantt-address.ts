@@ -1,20 +1,27 @@
 import { writeViewAddress, type OpenTaskAddress } from "../task-address";
 import { zooms, type Zoom } from "./time-line";
 
-/** What the Gantt shows. It starts with weeks and only the critical path's links, to stay calm. */
-export type Shown = { zoom: Zoom; hasCriticalPath: boolean; hasAllLinks: boolean };
+/** What the Gantt shows. It starts with weeks, only the critical path's links and no baseline, to stay calm. */
+export type Shown = {
+  zoom: Zoom;
+  hasCriticalPath: boolean;
+  hasAllLinks: boolean;
+  /** The id of the baseline under the bars. */
+  baseline?: string;
+};
 
-export const readShown = ({ zoom, critical, links }: Record<string, unknown>): Shown => ({
+export const readShown = ({ zoom, critical, links, baseline }: Record<string, unknown>): Shown => ({
   zoom: zooms.find((known) => known === zoom) ?? "week",
   hasCriticalPath: critical !== "off",
   hasAllLinks: links === "all",
+  baseline: typeof baseline === "string" ? baseline : undefined,
 });
 
 /** Where the Gantt is, with what it shows and the task that is open. */
-export const writeGanttAddress = (path: string, { zoom, hasCriticalPath, hasAllLinks, ...open }: Shown & OpenTaskAddress) =>
+export const writeGanttAddress = (path: string, { zoom, hasCriticalPath, hasAllLinks, ...others }: Shown & OpenTaskAddress) =>
   writeViewAddress(path, {
     zoom: zoom === "week" ? undefined : zoom,
     critical: hasCriticalPath ? undefined : "off",
     links: hasAllLinks ? "all" : undefined,
-    ...open,
+    ...others,
   });

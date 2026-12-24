@@ -13,12 +13,16 @@ import {
   createMilestone,
   createProject,
   createTask,
+  deleteBaseline,
+  pickBaseline,
   postNote,
   removeBucket,
   removeDependency,
   removeGoal,
   removeMember,
+  renameBaseline,
   setTaskStatus,
+  takeBaseline,
   updateBucket,
   updateDependency,
   updateGoal,
@@ -28,8 +32,19 @@ import {
   updateTask,
 } from "../src/server/commands.ts";
 import { listActivity, summarizeActivity } from "../src/server/activity.ts";
+import { today } from "../src/server/config.ts";
 import { database } from "../src/server/database.ts";
-import { getProject, listBuckets, listDependencies, listGoals, listMembers, listPeopleToAdd, listProjects, listTasks } from "../src/server/projects.ts";
+import {
+  getProject,
+  listBaselines,
+  listBuckets,
+  listDependencies,
+  listGoals,
+  listMembers,
+  listPeopleToAdd,
+  listProjects,
+  listTasks,
+} from "../src/server/projects.ts";
 import { listTags } from "../src/server/tags.ts";
 import { createDatabase } from "./support/database.ts";
 
@@ -1179,7 +1194,7 @@ test("only the Lead changes links and corrects dates, while an assignee sets the
   for (const { id } of [task, poster]) done(await updateTask(ada, { taskId: id, assign: [grace.id] }));
   done(await setTaskStatus(grace, { taskId: task.id, status: "On Going" }));
 
-  const refused = { ok: false, reason: "Only the project's Lead can change its links, milestones and goals, and correct the days that tasks started and finished." };
+  const refused = { ok: false, reason: "Only the project's Lead can change its links, milestones, goals and baselines, and correct the days that tasks started and finished." };
   for (const person of [grace, alan]) {
     expect(await addDependency(person, { predecessor: task.id, successor: poster.id })).toEqual(refused);
     expect(await updateDependency(person, { dependencyId: link.id, delay: 1 })).toEqual(refused);
@@ -1431,7 +1446,7 @@ test("only the Lead creates or changes milestones and goals, and only members se
   await add(alan, "Sponsor");
   const milestone = await addMilestone();
   const goal = done(await createGoal(ada, { projectId: project.id, statement: "Raise money", milestone: milestone.id }));
-  const refused = { ok: false, reason: "Only the project's Lead can change its links, milestones and goals, and correct the days that tasks started and finished." };
+  const refused = { ok: false, reason: "Only the project's Lead can change its links, milestones, goals and baselines, and correct the days that tasks started and finished." };
   const projectId = project.id;
   for (const person of [grace, alan]) {
     expect(await createMilestone(person, { projectId, title: "Mine" })).toEqual(refused);
@@ -1469,4 +1484,104 @@ test("a deadline is a real day that can be set, moved and taken away by whoever 
     'changed the title from "Print" to "Print the posters"',
     "removed the deadline",
   ]);
+});
+
+/* Baselines */
+
+const take = async (name: string) => done(await takeBaseline(ada, { projectId: project.id, name }));
+/** Every baseline, oldest first, with the picked one in brackets. */
+const readNames = async () => (await listBaselines(ada, project.id)).map(({ name, isPicked }) => (isPicked ? `[${name}]` : name));
+
+test("a baseline keeps each task's planned start, planned finish and duration, whatever happens to the plan", async () => {
+  done(await updateProject(ada, { projectId: project.id, startDate: "2098-06-01" }));
+  done(await updateTask(ada, { taskId: task.id, duration: 3 }));
+  const milestone = await addMilestone();
+  await linkTasks(task, milestone);
+  const clown = await addTask("Hire a clown");
+  await move(clown, "Cancelled");
+  const baseline = await take(" First plan ");
+  expect(baseline).toEqual({
+    id: expect.any(String),
+    name: "First plan",
+    takenOn: today(),
+    isPicked: true,
+    tasks: {
+      [task.id]: { start: "2098-06-01", finish: "2098-06-03", duration: 3 },
+      [milestone.id]: { start: "2098-06-03", finish: "2098-06-03", duration: 0 },
+    },
+  });
+
+  done(await updateTask(ada, { taskId: task.id, duration: 9 }));
+  await move(milestone, "Cancelled");
+  await move(clown, "Not Started");
+  await addTask("Order the food");
+  done(await updateProject(ada, { projectId: project.id, startDate: "2098-07-01" }));
+  expect(await listBaselines(ada, project.id)).toEqual([baseline]);
+});
+
+test("a project without tasks can have a baseline too", async () => {
+  await move(task, "Cancelled");
+  expect((await take("Nothing yet")).tasks).toEqual({});
+});
+
+test("the first baseline is the picked one until the Lead picks another, and the oldest that is left when the picked one is deleted", async () => {
+  const [first, second, third] = [await take("First"), await take("Second"), await take("Third")];
+  expect([first, second, third].map(({ isPicked }) => isPicked)).toEqual([true, false, false]);
+  expect(await readNames()).toEqual(["[First]", "Second", "Third"]);
+
+  expect(done(await pickBaseline(ada, { baselineId: third.id }))).toEqual({ ...third, isPicked: true });
+  expect(await readNames()).toEqual(["First", "Second", "[Third]"]);
+  done(await deleteBaseline(ada, { baselineId: second.id }));
+  expect(await readNames()).toEqual(["First", "[Third]"]);
+  const fourth = await take("Fourth");
+  done(await deleteBaseline(ada, { baselineId: third.id }));
+  expect(await readNames()).toEqual(["[First]", "Fourth"]);
+  done(await deleteBaseline(ada, { baselineId: first.id }));
+  expect(await readNames()).toEqual(["[Fourth]"]);
+  done(await deleteBaseline(ada, { baselineId: fourth.id }));
+  expect(await readNames()).toEqual([]);
+});
+
+test("a baseline can get another name, and the project's activity says what happened to it", async () => {
+  const [first, second] = [await take("First"), await take("Second")];
+  expect(done(await renameBaseline(ada, { baselineId: second.id, name: " After the storm " }))).toEqual({ ...second, name: "After the storm" });
+  done(await pickBaseline(ada, { baselineId: second.id }));
+  done(await pickBaseline(ada, { baselineId: second.id }));
+  done(await deleteBaseline(ada, { baselineId: first.id }));
+  const entry = { taskId: null, authorId: ada.id, isRecent: true };
+  expect((await listEntries()).filter(({ action }) => action.endsWith("a baseline"))).toEqual([
+    { ...entry, action: "took a baseline", changes: { baseline: { from: null, to: "First" } } },
+    { ...entry, action: "took a baseline", changes: { baseline: { from: null, to: "Second" } } },
+    { ...entry, action: "renamed a baseline", changes: { baseline: { from: "Second", to: "After the storm" } } },
+    { ...entry, action: "picked a baseline", changes: { pickedBaseline: { from: "First", to: "After the storm" } } },
+    { ...entry, action: "deleted a baseline", changes: { baseline: { from: "First", to: null } } },
+  ]);
+  const nameless = { ok: false, reason: "Give the baseline a name." };
+  expect(await takeBaseline(ada, { projectId: project.id, name: " " })).toEqual(nameless);
+  expect(await renameBaseline(ada, { baselineId: second.id, name: " " })).toEqual(nameless);
+  expect(await readNames()).toEqual(["[After the storm]"]);
+});
+
+test("only the Lead takes, renames, deletes or picks a baseline, and only members see them", async () => {
+  await add(grace);
+  await add(alan, "Sponsor");
+  const [first, second] = [await take("First"), await take("Second")];
+  const projectId = project.id;
+  const tryAll = async (person: typeof ada) => [
+    await renameBaseline(person, { baselineId: second.id, name: "Mine" }),
+    await deleteBaseline(person, { baselineId: second.id }),
+    await pickBaseline(person, { baselineId: second.id }),
+  ];
+  const refused = { ok: false, reason: "Only the project's Lead can change its links, milestones, goals and baselines, and correct the days that tasks started and finished." };
+  for (const person of [grace, alan]) {
+    expect(await takeBaseline(person, { projectId, name: "Mine" })).toEqual(refused);
+    expect(await tryAll(person)).toEqual([refused, refused, refused]);
+    expect(await listBaselines(person, projectId)).toEqual([first, second]);
+  }
+  const gone = { ok: false, reason: "There is no such baseline, or you aren't a member of its project." };
+  expect(await takeBaseline(mary, { projectId, name: "Mine" })).toEqual({ ok: false, reason: noSuchProject });
+  expect(await tryAll(mary)).toEqual([gone, gone, gone]);
+  expect(await listBaselines(mary, projectId)).toEqual([]);
+  expect(await deleteBaseline(ada, { baselineId: nobodysId })).toEqual(gone);
+  expect(await listBaselines(ada, projectId)).toEqual([first, second]);
 });

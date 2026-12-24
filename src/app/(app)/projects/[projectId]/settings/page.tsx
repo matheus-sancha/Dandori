@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import type { Project } from "@/model";
 import { may } from "@/rights";
-import { requirePerson } from "@/server/people";
-import { openProject } from "@/server/projects";
+import { copyPlan, countDrift, scheduleTasks } from "@/schedule";
+import { today } from "@/server/config";
+import { requirePerson, type Person } from "@/server/people";
+import { listBaselines, listDependencies, listTasks, openProject } from "@/server/projects";
 import { updateProject } from "../../actions";
 import { ProjectForm } from "../../project-form";
 import { ProjectPage } from "../project-page";
+import { Baselines } from "./baselines";
 
 export const metadata: Metadata = { title: "Project settings" };
 
@@ -18,10 +22,24 @@ export default async function ProjectSettings({ params }: PageProps<"/projects/[
   return (
     <ProjectPage project={project} viewer={viewer}>
       {may(viewer, "manage the project") ? (
-        <ProjectForm project={project} save={updateProject.bind(null, projectId)} saveLabel="Save" />
+        <>
+          <ProjectForm project={project} save={updateProject.bind(null, projectId)} saveLabel="Save" />
+          <Baselines projectId={projectId} baselines={await measureBaselines(person, project)} />
+        </>
       ) : (
         <p>Only the project’s Lead can change its settings.</p>
       )}
     </ProjectPage>
   );
+}
+
+/** The project's baselines, each with how far its finish has moved since. */
+async function measureBaselines(person: Person, project: Project) {
+  const [baselines, tasks, dependencies] = await Promise.all([
+    listBaselines(person, project.id),
+    listTasks(person, project.id),
+    listDependencies(person, project.id),
+  ]);
+  const plan = copyPlan(tasks, scheduleTasks(project, tasks, dependencies, today()));
+  return baselines.map(({ tasks, ...baseline }) => ({ ...baseline, drift: countDrift(tasks, plan) }));
 }

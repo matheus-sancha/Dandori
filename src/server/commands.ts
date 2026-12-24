@@ -9,6 +9,7 @@ import {
   tagColors,
   taskStatuses,
   type Attachment,
+  type Baseline,
   type Bucket,
   type Dependency,
   type Goal,
@@ -22,12 +23,22 @@ import {
   type TaskStatus,
 } from "@/model";
 import { may, mayChangeSubtask, type Action } from "@/rights";
-import { waitsOn } from "@/schedule";
+import { copyPlan, scheduleTasks, waitsOn } from "@/schedule";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { isAllowed, today } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
-import { dependencyColumns, goalColumns, listBuckets, listDependencies, listMembers, projectColumns, taskColumns } from "./projects";
+import {
+  dependencyColumns,
+  goalColumns,
+  listBaselines,
+  listBuckets,
+  listDependencies,
+  listMembers,
+  listTasks,
+  projectColumns,
+  taskColumns,
+} from "./projects";
 
 /*
  * Every change to a project goes through this file, whoever asks for it and from wherever. Each command checks the
@@ -86,6 +97,9 @@ const milestoneTitle = z.string().trim().min(1, "Give the milestone a title.").m
 const noSuchGoal = "There is no such goal, or you aren't a member of its project.";
 const goalId = z.uuid(noSuchGoal);
 const statement = z.string().trim().min(1, "Say what the goal is.").max(300, "Keep the goal under 300 characters.");
+const noSuchBaseline = "There is no such baseline, or you aren't a member of its project.";
+const baselineId = z.uuid(noSuchBaseline);
+const baselineName = z.string().trim().min(1, "Give the baseline a name.").max(100, "Keep the baseline's name under 100 characters.");
 const noSuchBucket = "There is no such bucket in this project.";
 const bucketId = z.uuid(noSuchBucket);
 const noSuchPlace = "A bucket's place is a whole number, where 1 is the first.";
@@ -140,6 +154,10 @@ export const createMilestoneInput = z.object({ projectId, title: milestoneTitle,
 export const createGoalInput = z.object({ projectId, statement, milestone: milestoneId.describe("The milestone that reaches it") });
 export const updateGoalInput = z.object({ goalId, statement: statement.optional(), milestone: milestoneId.optional() });
 export const removeGoalInput = z.object({ goalId });
+export const takeBaselineInput = z.object({ projectId, name: baselineName });
+export const renameBaselineInput = z.object({ baselineId, name: baselineName });
+export const deleteBaselineInput = z.object({ baselineId });
+export const pickBaselineInput = z.object({ baselineId });
 export const claimTaskInput = z.object({ taskId });
 export const setTaskStatusInput = z.object({ taskId, status: z.enum(taskStatuses, "There is no such status.") });
 export const correctActualDatesInput = z.object({ taskId, ...z.object({ actualStart: actualDate, actualFinish: actualDate }).partial().shape });
@@ -465,6 +483,59 @@ export function removeGoal(author: Person, input: z.input<typeof removeGoalInput
   });
 }
 
+/** Keeps the plan as it is now: when each task is planned, and for how long. */
+export function takeBaseline(author: Person, input: z.input<typeof takeBaselineInput>): Promise<Outcome<Baseline>> {
+  return change(author, takeBaselineInput, input, async (db, { projectId, name }) => {
+    const project = await enterProject(db, author, projectId, "change the plan");
+    const [tasks, dependencies] = [await listTasks(author, projectId, db), await listDependencies(author, projectId, db)];
+    const plan = Object.entries(copyPlan(tasks, scheduleTasks(project, tasks, dependencies, today())));
+    const { rows } = await db.query<Pick<Baseline, "id">>(
+      "insert into dandori.baselines (project_id, name, taken_on) values ($1, $2, $3) returning id",
+      [projectId, name, today()],
+    );
+    const { id } = rows[0]!;
+    await db.query(
+      `insert into dandori.baseline_tasks (baseline_id, project_id, task_id, planned_start, planned_finish, duration)
+       select $1, $2, * from unnest($3::uuid[], $4::date[], $5::date[], $6::integer[])`,
+      [id, projectId, plan.map(([task]) => task), ...(["start", "finish", "duration"] as const).map((field) => plan.map(([, planned]) => planned[field]))],
+    );
+    const baseline = findBaseline(await listBaselines(author, projectId, db), id);
+    return { value: baseline, entries: [describeBaselineChange(projectId, "took a baseline", null, baseline)] };
+  });
+}
+
+/** Gives a baseline another name, which is all that can change about it. */
+export function renameBaseline(author: Person, input: z.input<typeof renameBaselineInput>): Promise<Outcome<Baseline>> {
+  return change(author, renameBaselineInput, input, async (db, { baselineId, name }) => {
+    const { projectId, baseline: before } = await enterBaseline(db, author, baselineId);
+    await db.query("update dandori.baselines set name = $2 where id = $1", [baselineId, name]);
+    const baseline = { ...before, name };
+    return { value: baseline, entries: [describeBaselineChange(projectId, "renamed a baseline", before, baseline)] };
+  });
+}
+
+/** Deletes a baseline, and answers what it was. When it was the picked one, the oldest that is left takes its place. */
+export function deleteBaseline(author: Person, input: z.input<typeof deleteBaselineInput>): Promise<Outcome<Baseline>> {
+  return change(author, deleteBaselineInput, input, async (db, { baselineId }) => {
+    const { projectId, baseline } = await enterBaseline(db, author, baselineId);
+    await db.query("update dandori.projects set picked_baseline_id = null where picked_baseline_id = $1", [baselineId]);
+    await db.query("delete from dandori.baseline_tasks where baseline_id = $1", [baselineId]);
+    await db.query("delete from dandori.baselines where id = $1", [baselineId]);
+    return { value: baseline, entries: [describeBaselineChange(projectId, "deleted a baseline", baseline, null)] };
+  });
+}
+
+/** Measures the project against another baseline. */
+export function pickBaseline(author: Person, input: z.input<typeof pickBaselineInput>): Promise<Outcome<Baseline>> {
+  return change(author, pickBaselineInput, input, async (db, { baselineId }) => {
+    const { projectId, baseline, picked } = await enterBaseline(db, author, baselineId);
+    if (baseline === picked) return { value: baseline, entries: [] };
+    await db.query("update dandori.projects set picked_baseline_id = $2 where id = $1", [projectId, baselineId]);
+    const changes = { pickedBaseline: { from: picked.name, to: baseline.name } };
+    return { value: { ...baseline, isPicked: true }, entries: [{ projectId, action: "picked a baseline", changes }] };
+  });
+}
+
 /** Assigns a task to whoever asks, when nobody holds it. Of two who ask at the same moment, the second is refused. */
 export function claimTask(author: Person, input: z.input<typeof claimTaskInput>): Promise<Outcome<Task>> {
   return change(author, claimTaskInput, input, async (db, { taskId }) => {
@@ -738,9 +809,15 @@ function describeGoalChange(projectId: string, before: Goal | null, after: Goal 
   ];
 }
 
+const describeBaselineChange = (projectId: string, action: string, before: Baseline | null, after: Baseline | null): NewEntry => ({
+  projectId,
+  action,
+  changes: differences({ baseline: before?.name ?? null }, { baseline: after?.name ?? null }),
+});
+
 const refusals: Record<Action, string> = {
   "manage the project": "Only the project's Lead can change its settings, members and buckets.",
-  "change the plan": "Only the project's Lead can change its links, milestones and goals, and correct the days that tasks started and finished.",
+  "change the plan": "Only the project's Lead can change its links, milestones, goals and baselines, and correct the days that tasks started and finished.",
   "change tags": "The Sponsor can see a project but not change tags.",
   "add tasks": "The Sponsor can see a project but not add tasks to it.",
   "post notes": "The Sponsor can see a project but not post notes on its tasks.",
@@ -839,6 +916,22 @@ async function enterGoal(db: PoolClient, person: Person, id: string): Promise<{ 
   };
   await enterProject(db, person, (await read()).projectId, "change the plan");
   return read();
+}
+
+/** A baseline to change, and the project's picked one, with the whole project locked. */
+async function enterBaseline(db: PoolClient, person: Person, id: string): Promise<{ projectId: string; baseline: Baseline; picked: Baseline }> {
+  const { rows } = await db.query<{ projectId: string }>(
+    `select baselines.project_id as "projectId" from dandori.baselines
+     join dandori.memberships on memberships.project_id = baselines.project_id
+     where baselines.id = $1 and memberships.person_id = $2`,
+    [id, person.id],
+  );
+  if (!rows[0]) throw new Refusal(noSuchBaseline);
+  const { projectId } = rows[0];
+  await enterProject(db, person, projectId, "change the plan");
+  // Read after the lock, because someone else may have deleted it a moment ago.
+  const baselines = await listBaselines(person, projectId, db);
+  return { projectId, baseline: findBaseline(baselines, id), picked: baselines.find(({ isPicked }) => isPicked)! };
 }
 
 /** A subtask to change, and its task. The whole task is locked, because its progress and status depend on every subtask. */
@@ -1018,6 +1111,12 @@ async function addAttachments(db: PoolClient, taskId: string, attachments: Omit<
   for (const { name, url } of attachments) {
     await db.query("insert into dandori.attachments (task_id, name, url) values ($1, $2, $3)", [taskId, name, url]);
   }
+}
+
+function findBaseline(baselines: Baseline[], id: string): Baseline {
+  const baseline = baselines.find((baseline) => baseline.id === id);
+  if (!baseline) throw new Refusal(noSuchBaseline);
+  return baseline;
 }
 
 function findBucket(buckets: Bucket[], id: string): Bucket {

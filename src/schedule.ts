@@ -1,4 +1,4 @@
-import { isMilestone, type Dependency, type Project, type Task } from "@/model";
+import { isMilestone, type BaselineTask, type Dependency, type Project, type Task } from "@/model";
 
 /** What decides a task's dates, apart from its links. */
 export type ScheduledTask = Pick<
@@ -117,6 +117,28 @@ export function findCriticalPath(tasks: ScheduledTask[], dependencies: Dependenc
   for (const id of open.keys()) findSlack(id);
   const carriesSlip = (link: Dependency) => findGap(link) === 0 && slack.get(link.successor) === 0;
   return { slack, links: new Set(dependencies.filter(carriesSlip).map(({ id }) => id)) };
+}
+
+/** The day a plan finishes: that of its last milestone, or of its last task when it has no milestones. An empty plan has none. */
+function findFinish(plan: Pick<BaselineTask, "duration" | "finish">[]): string | null {
+  const milestones = plan.filter(isMilestone);
+  const days = (milestones.length > 0 ? milestones : plan).map(({ finish }) => finish);
+  return days.length > 0 ? latest(...days) : null;
+}
+
+/** Today's plan in the shape that a baseline keeps. A Cancelled task has no dates, so it is left out. */
+export const copyPlan = (tasks: Pick<Task, "id" | "duration">[], dates: Map<string, TaskDates>): Record<string, BaselineTask> =>
+  Object.fromEntries(
+    tasks.flatMap(({ id, duration }) => {
+      const planned = dates.get(id);
+      return planned ? [[id, { ...planned, duration }]] : [];
+    }),
+  );
+
+/** How many days later a plan finishes than another one, and below 0 how many days earlier. It is null when either is empty. */
+export function countDrift(before: Record<string, BaselineTask>, now: Record<string, BaselineTask>): number | null {
+  const [was, is] = [findFinish(Object.values(before)), findFinish(Object.values(now))];
+  return was && is ? countDays(was, is) : null;
 }
 
 /** Whether a task waits on another, directly or through the tasks between them. */

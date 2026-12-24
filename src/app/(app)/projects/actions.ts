@@ -19,7 +19,7 @@ export async function createProject(_: ProjectFormState, form: FormData): Promis
 
 export async function updateProject(projectId: string, _: ProjectFormState, form: FormData): Promise<ProjectFormState> {
   const fields = { ...readProjectForm(form), quietDays: Number(form.get("quietDays")) };
-  const person = await requirePerson(`/projects/${projectId}/settings`);
+  const person = await requireSettingsUser(projectId);
   const outcome = await commands.updateProject(person, { projectId, ...fields });
   if (!outcome.ok) return { ...fields, reason: outcome.reason };
   refresh();
@@ -117,6 +117,22 @@ export async function removeGoal(projectId: string, goalId: string) {
   return show(await commands.removeGoal(await requireMilestonesUser(projectId), { goalId }));
 }
 
+export async function takeBaseline(projectId: string, name: string) {
+  return show(await commands.takeBaseline(await requireSettingsUser(projectId), { projectId, name }));
+}
+
+export async function renameBaseline(projectId: string, baselineId: string, name: string) {
+  return show(await commands.renameBaseline(await requireSettingsUser(projectId), { baselineId, name }));
+}
+
+export async function deleteBaseline(projectId: string, baselineId: string) {
+  return show(await commands.deleteBaseline(await requireSettingsUser(projectId), { baselineId }));
+}
+
+export async function pickBaseline(projectId: string, baselineId: string) {
+  return show(await commands.pickBaseline(await requireSettingsUser(projectId), { baselineId }));
+}
+
 export async function claimTask({ projectId, id }: TaskAddress) {
   return show(await commands.claimTask(await requireBoardUser(projectId), { taskId: id }));
 }
@@ -137,6 +153,7 @@ type TaskAddress = Pick<Task, "projectId" | "id">;
 
 const requireBoardUser = (projectId: string) => requirePerson(`/projects/${projectId}/board`);
 const requireMilestonesUser = (projectId: string) => requirePerson(`/projects/${projectId}/milestones`);
+const requireSettingsUser = (projectId: string) => requirePerson(`/projects/${projectId}/settings`);
 const requireMembersUser = (projectId: string) => requirePerson(`/projects/${projectId}/members`);
 
 /** Shows the change on the screen it was made from. */

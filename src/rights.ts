@@ -4,7 +4,7 @@ import type { Member, Subtask, Task } from "@/model";
 export type Action =
   /** Its settings, its members and its buckets. */
   | "manage the project"
-  /** The links between its tasks, its milestones and goals, and the days its tasks really started and finished. */
+  /** The links between its tasks, its milestones, goals and baselines, and the days its tasks really started and finished. */
   | "change the plan"
   /** And subtasks, also to a task of someone else. */
   | "add tasks"

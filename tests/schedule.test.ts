@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Dependency } from "../src/model.ts";
-import { findCriticalPath, findMissedDay, scheduleTasks, waitsOn, type ScheduledTask } from "../src/schedule.ts";
+import { copyPlan, countDrift, findCriticalPath, findMissedDay, scheduleTasks, waitsOn, type ScheduledTask } from "../src/schedule.ts";
 
 type Link = [predecessor: string, successor: string, type?: Dependency["type"], delay?: number];
 
@@ -238,4 +238,35 @@ test("a Completed or Cancelled task is never critical, and one that started no l
   const links: Link[] = [["A", "B"], ["A", "D"], ["B", "C"], ["D", "B"], ["X", "C"]];
   expect(findPath(tasks, links, "2026-06-03")).toEqual({ slack: { B: 0, C: 0, D: 1 }, critical: ["B-C"] });
   expect(findPath({ A: done }, [], "2026-06-03")).toEqual({ slack: {}, critical: [] });
+});
+
+/** A plan as a baseline keeps it, from when each task finishes. */
+const plan = (finishes: Record<string, string>, duration = 1) =>
+  Object.fromEntries(Object.entries(finishes).map(([id, finish]) => [id, { start: finish, finish, duration }]));
+
+test("a plan is copied without its Cancelled tasks", () => {
+  const tasks = complete({ A: { duration: 3 }, B: { status: "Cancelled" }, M: milestone });
+  const dates = scheduleTasks({ startDate: "2026-06-01" }, tasks, dependencies([["A", "M"]]), "2026-06-01");
+  expect(copyPlan(tasks, dates)).toEqual({
+    A: { start: "2026-06-01", finish: "2026-06-03", duration: 3 },
+    M: { start: "2026-06-03", finish: "2026-06-03", duration: 0 },
+  });
+});
+
+test("how far a plan moved is counted at its last milestone, or at its last finish without any", () => {
+  const before = plan({ A: "2026-06-04", B: "2026-06-10" });
+  expect(countDrift(before, plan({ A: "2026-06-12", B: "2026-06-10" }))).toBe(2);
+  expect(countDrift(before, plan({ A: "2026-06-04", B: "2026-06-09" }))).toBe(-1);
+  expect(countDrift(before, plan({ A: "2026-06-10", C: "2026-06-01" }))).toBe(0);
+
+  // Tasks after the last milestone don't count, on either side.
+  const reached = { ...before, ...plan({ M: "2026-06-05", N: "2026-06-03" }, 0) };
+  expect(countDrift(reached, { ...plan({ A: "2026-07-30" }), ...plan({ M: "2026-06-05", N: "2026-06-08" }, 0) })).toBe(3);
+  // A plan that got its first milestone later is measured there, and the baseline at its last finish.
+  expect(countDrift(before, { ...before, ...plan({ M: "2026-06-07" }, 0) })).toBe(-3);
+});
+
+test("a plan without tasks has no finish to count from", () => {
+  expect(countDrift({}, plan({ A: "2026-06-04" }))).toBeNull();
+  expect(countDrift(plan({ A: "2026-06-04" }), {})).toBeNull();
 });

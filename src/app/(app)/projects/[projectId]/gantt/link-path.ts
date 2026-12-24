@@ -7,6 +7,8 @@ export const rowHeight = 40;
 export const barHeight = 18;
 /** A diamond is a square on its corner, so it reaches a little further than this. */
 export const milestoneWidth = 12;
+/** The thin bar under a task's own, where a baseline had it. */
+export const baselineHeight = 4;
 /** How far a line keeps from the ends of the bars it joins. */
 const gap = 6;
 

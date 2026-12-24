@@ -120,6 +120,21 @@ export type Goal = {
   milestone: string;
 };
 
+/** A named copy of a project's plan, to see later how far it has moved. Only its name ever changes. */
+export type Baseline = {
+  id: string;
+  name: string;
+  /** The day it was taken. */
+  takenOn: string;
+  /** Whether it is the one that the project is measured against. When there are any, one of them is. */
+  isPicked: boolean;
+  /** By the task's id. A task that was Cancelled then, or added later, isn't in it. */
+  tasks: Record<string, BaselineTask>;
+};
+
+/** A task as it was planned when a baseline was taken. */
+export type BaselineTask = Pick<Task, "duration"> & { start: string; finish: string };
+
 /** A time when a task was Paused: the day that began, and the day it went on, or null when it hasn't yet. */
 export type Pause = { from: string; to: string | null };
 
