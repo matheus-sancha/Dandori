@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { startTransition, useOptimistic, useState, type SubmitEvent } from "react";
+import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState, type SubmitEvent } from "react";
 import { taskStatuses, type Task, type TaskStatus } from "@/model";
 import { Button } from "@/ui/button";
+import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
-import { ChevronRightIcon } from "@/ui/icons";
+import { AddIcon, CalendarIcon, ChevronRightIcon } from "@/ui/icons";
 import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
 import { createTask, setTaskStatus } from "../../actions";
@@ -128,6 +129,7 @@ function Column({ status, tasks, canDrop, onDrop, onDrag, children }: ColumnProp
 
 function Card({ task, onDrag }: { task: Task; onDrag: (task: Task | null) => void }) {
   const address = `${usePathname()}?task=${task.id}`;
+  const day = describeDay(task);
   return (
     <Link
       href={address}
@@ -143,19 +145,35 @@ function Card({ task, onDrag }: { task: Task; onDrag: (task: Task | null) => voi
         window.history.pushState(null, "", address);
       }}
     >
-      <StatusIcon status={task.status} />
-      <span>
-        <strong>{task.title}</strong>
-        <span className={styles.facts}>
-          <span>{task.duration === 1 ? "1 day" : `${task.duration} days`}</span>
-          {task.status !== "Completed" && task.progress > 0 && <span>{task.progress}% done</span>}
+      <span className={styles.body}>
+        <StatusIcon status={task.status} />
+        <span>
+          <span className={styles.title}>{task.title}</span>
+          <span className={styles.facts}>
+            <span>{task.duration === 1 ? "1 day" : `${task.duration} days`}</span>
+            {task.status !== "Completed" && task.progress > 0 && <span>{task.progress}%</span>}
+          </span>
         </span>
       </span>
+      {day && (
+        <span className={styles.footer}>
+          <CalendarIcon />
+          {day}
+        </span>
+      )}
     </Link>
   );
 }
 
+function describeDay({ actualStart, actualFinish }: Task): string | null {
+  if (actualFinish) return `Finished ${formatDay(actualFinish)}`;
+  return actualStart && `Started ${formatDay(actualStart)}`;
+}
+
+/** A button that turns into a field for a title, and stays open to add one task after another. */
 function NewTask({ projectId }: { projectId: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   const [title, setTitle] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -172,18 +190,43 @@ function NewTask({ projectId }: { projectId: string }) {
     });
   }
 
+  // Closing it moves the cards up, so it waits for the whole click. On blur, a pressed card would slip away.
+  const closeWhenEmpty = useEffectEvent((event: MouseEvent) => {
+    if (!title && !refusal && !form.current?.contains(event.target as Node)) setIsOpen(false);
+  });
+  useEffect(() => {
+    if (!isOpen) return;
+    const onClick = (event: MouseEvent) => closeWhenEmpty(event);
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [isOpen]);
+
+  if (!isOpen) {
+    return (
+      <button type="button" className={styles.addTask} onClick={() => setIsOpen(true)}>
+        <AddIcon />
+        Add task
+      </button>
+    );
+  }
   return (
-    <form className={styles.newTask} onSubmit={add}>
+    <form
+      ref={form}
+      className={styles.newTask}
+      onSubmit={add}
+      onKeyDown={(event) => event.key === "Escape" && setIsOpen(false)}
+    >
       <Field label="Title of the new task" hideLabel reason={refusal}>
         <input
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          placeholder="Add a task"
+          placeholder="Name the task"
           autoComplete="off"
+          autoFocus
           required
         />
       </Field>
-      <Button>Add</Button>
+      <Button primary>Add task</Button>
     </form>
   );
 }

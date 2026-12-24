@@ -40,11 +40,13 @@ beforeEach(async () => {
 
 const column = (status: string) => page.getByRole("region", { name: status, exact: true });
 const card = (title: string) => page.getByRole("link", { name: title });
+const newTitle = () => page.getByLabel("Title of the new task");
 const details = () => page.getByRole("dialog");
 const reasonIn = (place: Page | Locator) => place.locator("[role=alert]:not(#__next-route-announcer__)").textContent();
 
 async function addTask(title: string) {
-  await page.getByLabel("Title of the new task").fill(title);
+  if (!(await newTitle().isVisible())) await page.getByRole("button", { name: "Add task" }).click();
+  await newTitle().fill(title);
   await page.keyboard.press("Enter");
   await column("Not Started").getByRole("link", { name: title }).waitFor();
 }
@@ -78,6 +80,37 @@ test("the Board has a column per status, and dragging a card to another one chan
   await page.reload();
   expect(await column("On Going").getByRole("link").allTextContents()).toEqual([expect.stringContaining("Book the hall")]);
   expect(await column("Not Started").getByRole("link").count()).toBe(1);
+});
+
+test("Add task turns into a field that stays open for the next title, and closes when it is left empty", async () => {
+  const button = page.getByRole("button", { name: "Add task" });
+  await button.click();
+  await page.keyboard.type("Book the hall");
+  await page.keyboard.press("Enter");
+  await card("Book the hall 1 day").waitFor();
+  await page.keyboard.type("Print the posters");
+  await page.keyboard.press("Enter");
+  await card("Print the posters 1 day").waitFor();
+
+  await page.getByRole("heading", { name: "Paused" }).click();
+  await newTitle().waitFor({ state: "detached" });
+  await button.waitFor();
+});
+
+test("a card says how long the task takes, how far it is and when it started or finished", async () => {
+  await addTask("Book the hall");
+  await card("Book the hall").click();
+  await saved(async () => {
+    await details().getByLabel("Progress in %").fill("40");
+    await page.keyboard.press("Enter");
+  });
+  await saved(async () => void (await details().getByLabel("Status").selectOption("On Going")));
+  await details().getByRole("button", { name: "Close" }).click();
+  await column("On Going").getByRole("link", { name: /^Book the hall 1 day 40% Started \w{3} \d+, \d{4}$/ }).waitFor();
+
+  await saved(() => card("Book the hall").dragTo(column("Completed")));
+  await column("Completed").getByText("Completed tasks").click();
+  await column("Completed").getByRole("link", { name: /^Book the hall 1 day Finished \w{3} \d+, \d{4}$/ }).waitFor();
 });
 
 test("dropping something else on the Board moves nothing", async () => {
@@ -146,10 +179,10 @@ test("a change that can't reach Dandori says so, and the card goes back", async 
   expect(await reasonIn(page)).toBe("Book the hall: That wasn’t saved. Check your connection and try again.");
   await column("Not Started").getByRole("link", { name: "Book the hall" }).waitFor();
 
-  await page.getByLabel("Title of the new task").fill("Print the posters");
+  await newTitle().fill("Print the posters");
   await page.keyboard.press("Enter");
   await column("Not Started").getByText("That wasn’t saved.").waitFor();
-  expect(await page.getByLabel("Title of the new task").inputValue()).toBe("Print the posters");
+  expect(await newTitle().inputValue()).toBe("Print the posters");
 
   // Notes typed without a connection are sent again when the task is closed.
   await card("Book the hall").click();
