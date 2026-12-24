@@ -12,7 +12,9 @@ export async function summarizeActivity(person: Person, projectId: string): Prom
        to_char(coalesce(max(at), tasks.created_at) at time zone $3, 'YYYY-MM-DD') as "lastDay",
        -- A note and a move to another status each decide whether the task is blocked, and the last one counts.
        (array_agg(case when is_blocked then note end order by entries.id desc)
-         filter (where note is not null or (subtask_id is null and changes ? 'status')))[1] as "blockedBy"
+         filter (where note is not null or (subtask_id is null and changes ? 'status')))[1] as "blockedBy",
+       case when tasks.status = 'In Review' then to_char(max(at)
+         filter (where subtask_id is null and changes -> 'status' ->> 'to' = 'In Review') at time zone $3, 'YYYY-MM-DD') end as "inReviewSince"
      from dandori.tasks
      join dandori.memberships on memberships.project_id = tasks.project_id
      left join dandori.activity_entries entries on entries.task_id = tasks.id

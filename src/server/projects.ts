@@ -17,6 +17,7 @@ export const taskColumns = `
     (select floor(avg(${subtaskProgress}))::integer from dandori.subtasks where task_id = tasks.id and status <> 'Cancelled'),
     tasks.progress) end as progress, tasks.priority,
   array(select person_id::text from dandori.task_assignees where task_id = tasks.id order by assigned_at, person_id) as assignees,
+  tasks.reviewer_id as reviewer,
   (select json_build_object('id', id, 'name', name) from dandori.buckets where id = tasks.bucket_id) as bucket,
   (select coalesce(json_agg(json_build_object('id', tags.id, 'name', tags.name, 'color', tags.color) order by task_tags.added_at), '[]')
    from dandori.task_tags join dandori.tags on tags.id = task_tags.tag_id where task_tags.task_id = tasks.id) as tags,

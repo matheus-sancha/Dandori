@@ -30,6 +30,7 @@ const listTasks = (plan: Plan) =>
       progress: 0,
       priority: "Medium",
       assignees: [],
+      reviewer: null,
       bucket: null,
       tags: [],
       attachments: [],

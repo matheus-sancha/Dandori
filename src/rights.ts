@@ -6,6 +6,7 @@ export type Action =
   | "manage the project"
   /** The links between its tasks, its milestones, goals and baselines, and the days its tasks really started and finished. */
   | "change the plan"
+  | "pick a reviewer"
   /** And subtasks, also to a task of someone else. */
   | "add tasks"
   /** On any task's activity. */
@@ -23,12 +24,16 @@ export function may(member: Pick<Member, "id" | "role">, action: Action, task?: 
   if (member.role === "Lead") return true;
   if (member.role === "Sponsor") return false;
   if (action === "change a task") return task !== undefined && task.assignees.includes(member.id);
-  return action !== "manage the project" && action !== "change the plan";
+  return action !== "manage the project" && action !== "change the plan" && action !== "pick a reviewer";
 }
 
-/** Whether a member can take a task for themselves, which works while nobody holds it. */
-export const mayTake = (member: Pick<Member, "id" | "role">, task: Pick<Task, "assignees">) =>
-  task.assignees.length === 0 && may(member, "take a task");
+/** Whether a member can take a task for themselves, which works while nobody holds it. Its reviewer can't do the work too. */
+export const mayTake = (member: Pick<Member, "id" | "role">, task: Pick<Task, "assignees" | "reviewer">) =>
+  task.assignees.length === 0 && task.reviewer !== member.id && may(member, "take a task");
+
+/** Whether a member can approve a task or send it back, which only its reviewer can, also when someone else is the Lead. */
+export const mayReview = (member: Pick<Member, "id">, task: Pick<Task, "status" | "reviewer">) =>
+  task.status === "In Review" && task.reviewer === member.id;
 
 /** Whether a member can change a subtask, which its own assignees can too. */
 export const mayChangeSubtask = (member: Pick<Member, "id" | "role">, task: Pick<Task, "assignees">, subtask: Pick<Subtask, "assignees">) =>

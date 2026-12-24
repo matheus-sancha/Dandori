@@ -91,6 +91,8 @@ export type Task = {
   priority: Priority;
   /** The ids of the members it is assigned to, in the order they were. */
   assignees: string[];
+  /** The id of the member who has to approve it before it is Completed. They aren't one of the assignees. */
+  reviewer: string | null;
   bucket: Bucket | null;
   /** In the order they were added, and so are the attachments. */
   tags: Tag[];
@@ -179,6 +181,8 @@ export type ActivitySummary = {
   notes: number;
   /** The Blocked note that no later note or move to another status has answered yet. */
   blockedBy: string | null;
+  /** The day it was last moved to In Review, for as long as it is. */
+  inReviewSince: string | null;
   /** The day of the last entry. */
   lastDay: string;
   /** The last entry's id, which tells whether anything was added since. */

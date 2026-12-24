@@ -41,12 +41,13 @@ import {
   updateTask,
 } from "../actions";
 import { attempt } from "../attempt";
-import { Assignees } from "./assignees";
+import { Assignees, findAssignable } from "./assignees";
 import { Attachments } from "./attachments";
 import { EditableField, parseNumber } from "./editable-field";
 import { Fact } from "./fact";
 import { LinkedTasks } from "./linked-tasks";
 import { MilestoneFields, MilestoneGoals } from "./milestone-details";
+import { Review } from "./review";
 import { StatusCircle } from "./status-circle";
 import { Subtasks } from "./subtasks";
 import { Tags } from "./tags";
@@ -83,6 +84,10 @@ type TaskDetailsProps = {
   /** Forgets that refusal, and not one that came after it. */
   onCloseMoveRefusal: () => void;
   onMove: (status: TaskStatus) => void;
+  onHandOver: () => void;
+  onApprove: () => void;
+  onSendBack: () => void;
+  onChangeReviewer: (reviewer: string | null) => void;
   onChangeBucket: (bucket: Bucket | null) => void;
   onChangePriority: (priority: Priority) => void;
   /** Whether the address still names this task. Back changes that before the details go. */
@@ -117,6 +122,10 @@ export function TaskDetails({
   moveRefusal,
   onCloseMoveRefusal,
   onMove,
+  onHandOver,
+  onApprove,
+  onSendBack,
+  onChangeReviewer,
   onChangeBucket,
   onChangePriority,
   isInAddress,
@@ -140,9 +149,13 @@ export function TaskDetails({
   const isCompleted = task.status === "Completed";
   const canChange = may(viewer, "change a task", task);
   const canPlan = may(viewer, "change the plan");
+  const canPickReviewer = may(viewer, "pick a reviewer");
+  const possibleReviewers = findAssignable(members).filter(({ id }) => !task.assignees.includes(id));
+  const reviewer = members.find(({ id }) => id === task.reviewer);
   const canCorrect = canPlan && task.status !== "Not Started";
   const isStarted = hasStarted(task);
-  const canComplete = canChange && !isCompleted && task.status !== "Cancelled";
+  // With a reviewer, a click would complete nothing. They have a button to approve it.
+  const canComplete = canChange && !task.reviewer && !isCompleted && task.status !== "Cancelled";
   const canSetProgress = canChange && !isCompleted && listCountedSubtasks(task).length === 0;
   const settle = async (change: Promise<Outcome<unknown>>) => {
     const reason = await attempt(change);
@@ -208,6 +221,16 @@ export function TaskDetails({
               <FlagLabel key={flag.name} flag={flag} />
             ),
           )}
+          <Review
+            task={task}
+            members={members}
+            viewer={viewer}
+            since={activity.inReviewSince}
+            today={today}
+            onHandOver={onHandOver}
+            onApprove={onApprove}
+            onSendBack={onSendBack}
+          />
           {!isMilestone(task) && (
             <Assignees
               task={task}
@@ -261,6 +284,18 @@ export function TaskDetails({
                       ))}
                     </select>
                   </Field>
+                  {canPickReviewer && possibleReviewers.length > 0 && (
+                    <Field label="Reviewer">
+                      <select value={task.reviewer ?? ""} onChange={(event) => onChangeReviewer(event.target.value || null)}>
+                        <option value="">No reviewer</option>
+                        {possibleReviewers.map(({ id, name }) => (
+                          <option key={id} value={id}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
                   <div className={styles.priority}>
                     <PriorityIcon priority={task.priority} />
                     <Field label="Priority">
@@ -324,6 +359,7 @@ export function TaskDetails({
                     {task.deadline && <Fact name="Deadline">{formatDay(task.deadline)}</Fact>}
                   </>
                 )}
+                {!canPickReviewer && reviewer && <Fact name="Reviewer">{reviewer.name}</Fact>}
                 {!canSetProgress && <Fact name="Progress">{task.progress}%</Fact>}
                 {dates && !isStarted && !task.actualFinish && <Fact name="Starts">{formatDay(dates.start)}</Fact>}
                 {!canCorrect && isStarted && <Fact name="Started">{formatDay(task.actualStart!)}</Fact>}

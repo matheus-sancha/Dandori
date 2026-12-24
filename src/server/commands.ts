@@ -22,7 +22,7 @@ import {
   type Task,
   type TaskStatus,
 } from "@/model";
-import { may, mayChangeSubtask, type Action } from "@/rights";
+import { may, mayChangeSubtask, mayReview, type Action } from "@/rights";
 import { copyPlan, scheduleTasks, waitsOn } from "@/schedule";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { isAllowed, today } from "./config";
@@ -160,6 +160,8 @@ export const deleteBaselineInput = z.object({ baselineId });
 export const pickBaselineInput = z.object({ baselineId });
 export const claimTaskInput = z.object({ taskId });
 export const setTaskStatusInput = z.object({ taskId, status: z.enum(taskStatuses, "There is no such status.") });
+export const setReviewerInput = z.object({ taskId, reviewer: z.uuid("A task's reviewer has to be a member of its project.").nullable() });
+export const reviewInput = z.object({ taskId });
 export const correctActualDatesInput = z.object({ taskId, ...z.object({ actualStart: actualDate, actualFinish: actualDate }).partial().shape });
 export const addDependencyInput = z.object({
   predecessor: taskId.describe("The task that comes first"),
@@ -258,8 +260,8 @@ export function changeRole(author: Person, input: z.input<typeof changeRoleInput
     }
     if (role === "Sponsor") {
       refuseSecondSponsor(members);
-      const held = await listTasksOf(db, projectId, memberId);
-      if (held.length > 0) throw new Refusal(`The Sponsor holds no tasks or subtasks. Take ${member.name} off theirs first.`);
+      const theirs = await listTasksOf(db, projectId, memberId);
+      if (theirs.length > 0) throw new Refusal(`The Sponsor holds no tasks or subtasks, and reviews none. Take ${member.name} off theirs first.`);
     }
 
     const setRole = async (member: Member, role: Member["role"]) => {
@@ -273,7 +275,7 @@ export function changeRole(author: Person, input: z.input<typeof changeRoleInput
   });
 }
 
-/** Takes someone out of a project, and off its tasks, so that others can take those. */
+/** Takes someone out of a project, and off its tasks, so that others can take those. What they had to review has no reviewer then. */
 export function removeMember(author: Person, input: z.input<typeof removeMemberInput>): Promise<Outcome<Member>> {
   return change(author, removeMemberInput, input, async (db, { projectId, memberId }) => {
     await enterProject(db, author, projectId, "manage the project");
@@ -283,10 +285,11 @@ export function removeMember(author: Person, input: z.input<typeof removeMemberI
     const tasks = await listTasksOf(db, projectId, memberId);
     await db.query("delete from dandori.task_assignees where project_id = $1 and person_id = $2", [projectId, memberId]);
     await db.query("delete from dandori.subtask_assignees where project_id = $1 and person_id = $2", [projectId, memberId]);
+    await db.query("update dandori.tasks set reviewer_id = null where project_id = $1 and reviewer_id = $2", [projectId, memberId]);
     await db.query("delete from dandori.memberships where project_id = $1 and person_id = $2", [projectId, memberId]);
     const withoutThem = <T extends Task | Subtask>(work: T): T => ({ ...work, assignees: work.assignees.filter((id) => id !== memberId) });
     const entries = tasks.flatMap((task) => [
-      describeTaskChange("changed the task", task, withoutThem(task)),
+      describeTaskChange("changed the task", task, { ...withoutThem(task), reviewer: task.reviewer === memberId ? null : task.reviewer }),
       ...task.subtasks.map((subtask) => describeSubtaskChange(task, "changed the subtask", subtask, withoutThem(subtask))),
     ]);
     return { value: member, entries: [describeRoleChange(projectId, "removed a member", member, member.role, null), ...entries] };
@@ -552,19 +555,83 @@ export function claimTask(author: Person, input: z.input<typeof claimTaskInput>)
   });
 }
 
-/** Moves a task to another status. A task that leaves Completed is no longer finished, so it loses its finish day. */
+/** Picks who has to approve a task before it is Completed, or lets it be completed directly again. */
+export function setReviewer(author: Person, input: z.input<typeof setReviewerInput>): Promise<Outcome<Task>> {
+  return change(author, setReviewerInput, input, async (db, { taskId, reviewer }) => {
+    const before = await enterTask(db, author, taskId, "pick a reviewer");
+    refuseMilestone(before);
+    const member = (await listMembers(author, before.projectId, db)).find(({ id }) => id === reviewer);
+    if (reviewer && !member) throw new Refusal("A task's reviewer has to be a member of its project.");
+    if (member?.role === "Sponsor") throw new Refusal(`${member.name} is the Sponsor, who can't review tasks.`);
+    if (member && before.assignees.includes(member.id)) {
+      throw new Refusal(`${member.name} is assigned to this task, and nobody reviews their own work.`);
+    }
+    await db.query("update dandori.tasks set reviewer_id = $2 where id = $1", [taskId, reviewer]);
+    const task = await readTask(db, taskId);
+    return { value: task, entries: [describeTaskChange("picked the reviewer", before, task)] };
+  });
+}
+
+/** Hands a task over to its reviewer. */
+export const submitForReview = (author: Person, { taskId }: z.input<typeof reviewInput>): Promise<Outcome<Task>> =>
+  setTaskStatus(author, { taskId, status: "In Review" });
+
+/** Completes a task that its reviewer finds good. */
+export const approve = (author: Person, input: z.input<typeof reviewInput>): Promise<Outcome<Task>> => review(author, input, "Completed");
+
+/** Gives a task back to whoever it is assigned to, because its reviewer wants something changed. */
+export const sendBack = (author: Person, input: z.input<typeof reviewInput>): Promise<Outcome<Task>> => review(author, input, "On Going");
+
+function review(author: Person, input: z.input<typeof reviewInput>, verdict: "Completed" | "On Going"): Promise<Outcome<Task>> {
+  return change(author, reviewInput, input, async (db, { taskId }) => {
+    const { task, role } = await lockTask(db, author, await findProjectOf(db, author, taskId), taskId, "update");
+    if (!task.reviewer) throw new Refusal("This task has no reviewer.");
+    if (task.status !== "In Review") throw new Refusal(`This task isn't In Review. It is ${task.status}.`);
+    return moveByHand(db, author, role, task, verdict);
+  });
+}
+
+/**
+ * Moves a task to another status. A task that leaves Completed is no longer finished, so it loses its finish day. For the
+ * reviewer of a task that is In Review, moving it to Completed or On Going approves it or sends it back.
+ */
 export function setTaskStatus(author: Person, input: z.input<typeof setTaskStatusInput>): Promise<Outcome<Task>> {
   return change(author, setTaskStatusInput, input, async (db, { taskId, status }) => {
-    const before = await enterTask(db, author, taskId, "change a task", "update");
-    const isReplanned = status === "Not Started" && before.status !== "Completed";
-    if (isMilestone(before) && status !== "Cancelled" && !isReplanned) {
-      throw new Refusal("A milestone completes by itself, once everything before it is done. By hand it can only be cancelled and planned again.");
-    }
-    if (isWorkDone(status)) refuseOpenSubtasks(before);
-    const task = await moveTask(db, before, status);
-    const entries = [describeTaskChange("moved the task", before, task), ...(await settleMilestones(db, author, task.projectId))];
-    return { value: await readTask(db, taskId), entries };
+    const { task, role } = await lockTask(db, author, await findProjectOf(db, author, taskId), taskId, "update");
+    return moveByHand(db, author, role, task, status);
   });
+}
+
+/** Makes a move that a member asked for, when they may. It needs the whole project locked, like settleMilestones. */
+async function moveByHand(db: PoolClient, author: Person, role: Member["role"], before: Task, status: TaskStatus) {
+  const isVerdict = before.reviewer !== null && before.status === "In Review" && (status === "Completed" || status === "On Going");
+  if (isVerdict && !mayReview(author, before)) {
+    throw new Refusal(`Only ${await nameReviewer(db, author, before)}, this task's reviewer, can approve it or send it back.`);
+  }
+  if (!isVerdict && !may({ id: author.id, role }, "change a task", before)) throw new Refusal(refusals["change a task"]);
+  if (before.reviewer && status === "Completed" && before.status !== "Completed" && !isVerdict) {
+    throw new Refusal(`${await nameReviewer(db, author, before)} has to approve this task first. Move it to In Review to hand it over.`);
+  }
+  const isReplanned = status === "Not Started" && before.status !== "Completed";
+  if (isMilestone(before) && status !== "Cancelled" && !isReplanned) {
+    throw new Refusal("A milestone completes by itself, once everything before it is done. By hand it can only be cancelled and planned again.");
+  }
+  if (isWorkDone(status)) refuseOpenSubtasks(before);
+  const task = await moveTask(db, before, status);
+  const entries = [describeTaskChange(nameMove(before, status), before, task), ...(await settleMilestones(db, author, task.projectId))];
+  return { value: await readTask(db, before.id), entries };
+}
+
+async function nameReviewer(db: PoolClient, author: Person, task: Task): Promise<string> {
+  return findMember(await listMembers(author, task.projectId, db), task.reviewer!).name;
+}
+
+/** What a move is called in the activity. Between a task and its reviewer it is more than another status. */
+function nameMove({ status: from, reviewer }: Task, to: TaskStatus): string {
+  if (reviewer && to === "In Review") return "handed the task over for review";
+  if (reviewer && from === "In Review" && to === "Completed") return "approved the task";
+  if (reviewer && from === "In Review" && to === "On Going") return "sent the task back";
+  return "moved the task";
 }
 
 /** Corrects the days a task really started and finished, when its status was changed on another day. */
@@ -818,6 +885,7 @@ const describeBaselineChange = (projectId: string, action: string, before: Basel
 const refusals: Record<Action, string> = {
   "manage the project": "Only the project's Lead can change its settings, members and buckets.",
   "change the plan": "Only the project's Lead can change its links, milestones, goals and baselines, and correct the days that tasks started and finished.",
+  "pick a reviewer": "Only the project's Lead can pick a task's reviewer.",
   "change tags": "The Sponsor can see a project but not change tags.",
   "add tasks": "The Sponsor can see a project but not add tasks to it.",
   "post notes": "The Sponsor can see a project but not post notes on its tasks.",
@@ -962,12 +1030,13 @@ async function readTask(db: PoolClient, id: string): Promise<Task> {
   return rows[0]!;
 }
 
-/** The tasks where a member holds the task itself or one of its subtasks, oldest first. */
+/** The tasks that a member reviews or holds, or holds a subtask of, oldest first. */
 async function listTasksOf(db: PoolClient, projectId: string, memberId: string): Promise<Task[]> {
   const { rows } = await db.query<Task>(
     `select ${taskColumns} from dandori.tasks
      where id in (
-       select task_id from dandori.task_assignees where project_id = $1 and person_id = $2
+       select id from dandori.tasks where project_id = $1 and reviewer_id = $2
+       union select task_id from dandori.task_assignees where project_id = $1 and person_id = $2
        union select task_id from dandori.subtasks join dandori.subtask_assignees on subtask_id = subtasks.id
        where subtasks.project_id = $1 and person_id = $2
      ) order by created_at, id`,
@@ -1051,7 +1120,7 @@ async function setAssignees(
   db: PoolClient,
   author: Person,
   kind: "task" | "subtask",
-  work: { id: string; projectId: string; assignees: string[] },
+  work: { id: string; projectId: string; assignees: string[]; reviewer?: string | null },
   assignees: string[],
 ) {
   const members = await listMembers(author, work.projectId, db);
@@ -1059,6 +1128,7 @@ async function setAssignees(
     const member = members.find(({ id }) => id === assignee);
     if (!member) throw new Refusal("A task can only be assigned to members of its project.");
     if (member.role === "Sponsor") throw new Refusal(`${member.name} is the Sponsor, who can't work on tasks.`);
+    if (assignee === work.reviewer) throw new Refusal(`${member.name} is this task's reviewer, and nobody reviews their own work.`);
   }
   await db.query(`delete from dandori.${kind}_assignees where ${kind}_id = $1 and person_id <> all ($2)`, [work.id, assignees]);
   for (const assignee of new Set(assignees).difference(new Set(work.assignees))) {
