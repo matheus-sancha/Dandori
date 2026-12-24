@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { today } from "@/server/config";
 import { requirePerson } from "@/server/people";
 import { getProject, listTasks } from "@/server/projects";
 import { ProjectPage } from "../project-page";
@@ -16,7 +17,7 @@ export default async function ProjectBoard({ params, searchParams }: PageProps<"
   if (!project) notFound();
   return (
     <ProjectPage project={project} fill>
-      <Board projectId={project.id} tasks={await listTasks(person, project.id)} />
+      <Board project={project} tasks={await listTasks(person, project.id)} today={today()} />
     </ProjectPage>
   );
 }

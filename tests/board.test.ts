@@ -85,6 +85,7 @@ test("the Board has a column per status, and dragging a card to another one chan
 test("Add task turns into a field that stays open for the next title, and closes when it is left empty", async () => {
   const button = page.getByRole("button", { name: "Add task" });
   await button.click();
+  await newTitle().click();
   await page.keyboard.type("Book the hall");
   await page.keyboard.press("Enter");
   await card("Book the hall 1 day").waitFor();
@@ -128,22 +129,36 @@ test("a new task that can't be saved comes back with the reason, also when its f
   await newTitle().waitFor();
   expect(await newTitle().inputValue()).toBe("Book the hall");
   expect(await reasonIn(column("Not Started"))).toContain("wasn’t saved");
+
+  await newTitle().press("Escape");
+  await page.keyboard.press("Enter");
+  await newTitle().waitFor();
+  expect(await column("Not Started").getByRole("alert").count()).toBe(0);
 });
 
-test("a card says how long the task takes, how far it is and when it started or finished", async () => {
+test("a card says how long the task takes, how far it is and when it is due or finished", async () => {
   await addTask("Book the hall");
+  const today = await card("Book the hall").textContent().then((text) => new Date(text!.match(/\w{3} \d+, \d{4}$/)![0]));
+  const inTwoDays = new Date(today);
+  inTwoDays.setDate(today.getDate() + 2);
+  const write = (day: Date) => day.toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+
   await card("Book the hall").click();
+  await saved(async () => {
+    await details().getByLabel("Duration in days").fill("3");
+    await page.keyboard.press("Enter");
+  });
   await saved(async () => {
     await details().getByLabel("Progress in %").fill("40");
     await page.keyboard.press("Enter");
   });
   await saved(async () => void (await details().getByLabel("Status").selectOption("On Going")));
   await details().getByRole("button", { name: "Close" }).click();
-  await column("On Going").getByRole("link", { name: /^Book the hall 1 day 40% Started \w{3} \d+, \d{4}$/ }).waitFor();
+  await column("On Going").getByRole("link", { name: `Book the hall 3 days 40% Due ${write(inTwoDays)}`, exact: true }).waitFor();
 
   await saved(() => card("Book the hall").dragTo(column("Completed")));
   await column("Completed").getByText("Completed tasks").click();
-  await column("Completed").getByRole("link", { name: /^Book the hall 1 day Finished \w{3} \d+, \d{4}$/ }).waitFor();
+  await column("Completed").getByRole("link", { name: `Book the hall 3 days Finished ${write(today)}`, exact: true }).waitFor();
 });
 
 test("dropping something else on the Board moves nothing", async () => {

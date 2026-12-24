@@ -92,6 +92,7 @@
 }
 
 .footer svg {
+  display: block;
   color: var(--accent);
 }
 
