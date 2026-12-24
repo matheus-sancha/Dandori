@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
-import { taskStatuses, type Task, type TaskStatus } from "@/model";
+import { taskStatuses, type Project, type Task, type TaskStatus } from "@/model";
+import { findDueDate } from "@/schedule";
 import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
@@ -17,7 +18,7 @@ import { TaskDetails } from "../task-details";
 import styles from "./board.module.css";
 
 /** A project's tasks as cards, in one column per status. Dragging a card to another column changes its status. */
-export function Board({ projectId, tasks: savedTasks }: { projectId: string; tasks: Task[] }) {
+export function Board({ project, tasks: savedTasks, today }: { project: Project; tasks: Task[]; today: string }) {
   const [tasks, showMove] = useOptimistic(savedTasks, (tasks, { id, status }: Pick<Task, "id" | "status">) =>
     tasks.map((task) => (task.id === id ? { ...task, status } : task)),
   );
@@ -57,8 +58,9 @@ export function Board({ projectId, tasks: savedTasks }: { projectId: string; tas
               setDraggedTask(null);
             }}
             onDrag={setDraggedTask}
+            dueDateOf={(task) => findDueDate(task, project.startDate, today)}
           >
-            {status === "Not Started" && <NewTask projectId={projectId} />}
+            {status === "Not Started" && <NewTask projectId={project.id} />}
           </Column>
         ))}
       </div>
@@ -83,12 +85,13 @@ type ColumnProps = {
   onDrop: () => void;
   /** A card of this column is being dragged, or no longer is. */
   onDrag: (task: Task | null) => void;
+  dueDateOf: (task: Task) => string | null;
   children: React.ReactNode;
 };
 
-function Column({ status, tasks, canDrop, onDrop, onDrag, children }: ColumnProps) {
+function Column({ status, tasks, canDrop, onDrop, onDrag, dueDateOf, children }: ColumnProps) {
   const [isOver, setIsOver] = useState(false);
-  const cards = tasks.map((task) => <Card key={task.id} task={task} onDrag={onDrag} />);
+  const cards = tasks.map((task) => <Card key={task.id} task={task} dueDate={dueDateOf(task)} onDrag={onDrag} />);
   return (
     <section
       className={styles.column}
@@ -128,9 +131,11 @@ function Column({ status, tasks, canDrop, onDrop, onDrag, children }: ColumnProp
   );
 }
 
-function Card({ task, onDrag }: { task: Task; onDrag: (task: Task | null) => void }) {
+type CardProps = { task: Task; dueDate: string | null; onDrag: (task: Task | null) => void };
+
+function Card({ task, dueDate, onDrag }: CardProps) {
   const address = `${usePathname()}?task=${task.id}`;
-  const day = describeDay(task);
+  const dateName = task.status === "Completed" ? "Finished" : "Due";
   return (
     <Link
       href={address}
@@ -156,19 +161,16 @@ function Card({ task, onDrag }: { task: Task; onDrag: (task: Task | null) => voi
           </span>
         </span>
       </span>
-      {day && (
+      {dueDate && (
         <span className={styles.footer}>
-          <CalendarIcon />
-          {day}
+          <span role="img" aria-label={dateName} title={dateName}>
+            <CalendarIcon />
+          </span>
+          {formatDay(dueDate)}
         </span>
       )}
     </Link>
   );
-}
-
-function describeDay({ actualStart, actualFinish }: Task): string | null {
-  if (actualFinish) return `Finished ${formatDay(actualFinish)}`;
-  return actualStart && `Started ${formatDay(actualStart)}`;
 }
 
 /** A button that turns into a field for a title, and stays open to add one task after another. */

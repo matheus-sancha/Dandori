@@ -20,6 +20,7 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 | `src/app/` | Pages and HTTP routes, kept thin. Screens inside the app frame are in `(app)/` |
 | `src/ui/` | The shared look: `theme.css` holds the colours and sizes, and the components use them |
 | `src/model.ts` | The shape of projects and tasks, for the server and the screens |
+| `src/schedule.ts` | Works out the dates of tasks from what is known about them, with no database |
 | `src/server/` | Code that runs only on the server. `people.ts` says who is asking, `commands.ts` makes every change to a project, and `projects.ts` reads them |
 | `src/mcp/tools.ts` | The tools agents can call |
 | `db/migrations/` | Database changes. Read its `README.md` before adding one |
