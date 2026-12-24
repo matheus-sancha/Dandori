@@ -22,7 +22,8 @@
   color: var(--text-soft);
 }
 
-.field :is(input, select, textarea) {
+/* With :where, what a screen says about its own field wins, in whatever order the styles load. */
+:where(.field) :is(input, select, textarea) {
   display: block;
   width: 100%;
   min-height: 32px;
@@ -34,7 +35,7 @@
   color: var(--text);
 }
 
-.field textarea {
+:where(.field) textarea {
   field-sizing: content;
   min-height: 112px;
   max-height: 50vh;
@@ -47,7 +48,7 @@
 }
 
 @media (max-width: 700px) {
-  .field :is(input, select, textarea) {
+  :where(.field) :is(input, select, textarea) {
     min-height: 40px;
     /* Anything smaller makes an iPhone zoom in on the field. */
     font-size: 16px;

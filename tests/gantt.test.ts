@@ -170,6 +170,8 @@ test("clicking a bar opens the task, a change to it moves the bars, and closing 
   await page.goto(`${gantt}?zoom=day`);
   await bar("Book the hall").click();
   const details = page.getByRole("dialog", { name: "Book the hall" });
+  // The priority leaves room for its icon, in whatever order the styles of this view load.
+  expect(await details.getByLabel("Priority").evaluate((select) => getComputedStyle(select).paddingLeft)).toBe("30px");
   await details.getByLabel("Duration in days").fill("5");
   await page.keyboard.press("Enter");
   await expect.poll(() => bar("Print the posters").getAttribute("title")).toMatch(/^06\/06\/98 to 07\/06\/98/);
