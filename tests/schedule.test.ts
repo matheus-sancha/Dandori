@@ -266,9 +266,14 @@ test("how far a plan moved is counted at its last milestone, or at its last fini
   const withMilestone = { ...before, ...plan({ M: "2026-06-07" }, 0) };
   expect(countDrift(before, withMilestone)).toBe(0);
   expect(countDrift(withMilestone, plan({ A: "2026-06-04", B: "2026-06-11" }))).toBe(1);
+  // Neither has it when that milestone is after every task.
+  const withLateMilestone = { ...before, ...plan({ M: "2026-06-13" }, 0) };
+  expect(countDrift(before, withLateMilestone)).toBe(0);
+  expect(countDrift(withLateMilestone, plan({ A: "2026-06-04", B: "2026-06-12" }))).toBe(2);
 });
 
 test("a plan without tasks has no finish to count from", () => {
+  expect(countDrift(plan({ M: "2026-06-04" }, 0), plan({ A: "2026-06-04" }))).toBeNull();
   expect(countDrift({}, plan({ A: "2026-06-04" }))).toBeNull();
   expect(countDrift(plan({ A: "2026-06-04" }), {})).toBeNull();
 });

@@ -14,7 +14,8 @@ export const metadata: Metadata = { title: "Projects" };
 
 export default async function Projects() {
   const plans = await listPlans(await requirePerson("/projects"));
-  const projects = plans.map(({ lead, ...plan }) => ({ ...summarizeProject(plan, today()), ...plan.project, lead })).sort(compareProjects);
+  const day = today();
+  const projects = plans.map(({ lead, ...plan }) => ({ ...summarizeProject(plan, day), ...plan.project, lead })).sort(compareProjects);
   const create = (
     <ButtonLink primary href="/projects/new">
       Create a project

@@ -74,6 +74,9 @@ test("a project is Not started until a task has started, also when it is already
   const links: Links = [["hall", "doors"]];
   expect(readStatus(plan, links)).toEqual({ name: "Not started", reason: "Starts on 03/06/26" });
   expect(readStatus({ ...plan, hall: { ...plan.hall, ...running } }, links).name).toBe("On track");
+  // Nobody moved these to On Going first, so the day they started isn't known.
+  expect(readStatus({ ...plan, clown: { ...completed, actualStart: null } }, links).name).toBe("Off track");
+  expect(readStatus({ ...plan, clown: { status: "In Review" } }, links).name).toBe("Off track");
   // Moved back, so its work is ahead again.
   expect(readStatus({ ...plan, hall: { ...plan.hall, actualStart: "2026-06-01" } }, links).name).toBe("Not started");
   expect(readStatus({})).toEqual({ name: "Not started", reason: "No tasks yet" });

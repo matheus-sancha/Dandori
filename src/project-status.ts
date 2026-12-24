@@ -1,5 +1,5 @@
 import { isMilestone, type Baseline, type Dependency, type Project, type Task } from "@/model";
-import { copyPlan, countDrift, findFinish, findMissedDay, hasStarted, scheduleTasks, type TaskDates } from "@/schedule";
+import { copyPlan, countDrift, findFinish, findMissedDay, scheduleTasks, type TaskDates } from "@/schedule";
 import { describeShift, formatDay } from "@/ui/day";
 
 /** In the order of the list of projects, so that those in trouble come first. */
@@ -59,7 +59,7 @@ function findStatus({ tasks, dates, baseline, finish, drift }: Measured): Projec
   }
 
   const work = planned.filter((task) => !isMilestone(task));
-  if (!work.some((task) => hasStarted(task) || task.status === "Completed")) {
+  if (work.every(({ status }) => status === "Not Started")) {
     const [start] = work.map(({ id }) => dates.get(id)!.start).sort();
     return { name: "Not started", reason: start ? `Starts on ${formatDay(start)}` : "No tasks yet" };
   }

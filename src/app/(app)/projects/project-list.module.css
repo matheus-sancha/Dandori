@@ -79,14 +79,14 @@
   background: var(--accent-fill);
 }
 
-.row small {
+.wide small {
   display: block;
   color: var(--text-soft);
   font-size: 12px;
   line-height: 16px;
 }
 
-.row small[data-late="true"] {
+.wide small[data-late="true"] {
   color: var(--danger);
 }
 

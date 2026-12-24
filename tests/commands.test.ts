@@ -1595,6 +1595,9 @@ test("the plans of someone's projects hold what is in each, its picked baseline 
   const second = await take("Second");
   done(await pickBaseline(ada, { baselineId: second.id }));
   const empty = done(await createProject(ada, { name: "Autumn fair", startDate: "2026-03-01" }));
+  // Nobody picked one in this project, so it is the first of its own.
+  const other = done(await createProject(ada, { name: "Winter fair", startDate: "2026-03-01" }));
+  const others = done(await takeBaseline(ada, { projectId: other.id, name: "First here" }));
   const plan = {
     project,
     lead: "Ada Lovelace",
@@ -1606,6 +1609,7 @@ test("the plans of someone's projects hold what is in each, its picked baseline 
   const plans = await listPlans(ada);
   expect(plans).toContainEqual(plan);
   expect(plans).toContainEqual({ project: empty, lead: "Ada Lovelace", tasks: [], dependencies: [], baseline: null });
+  expect(plans).toContainEqual({ project: other, lead: "Ada Lovelace", tasks: [], dependencies: [], baseline: others });
 
   const readsIt = async (person: typeof ada) => (await listPlans(person)).some((plan) => plan.project.id === project.id);
   expect(await readsIt(grace)).toBe(false);
