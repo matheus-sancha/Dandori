@@ -119,15 +119,21 @@ export function findCriticalPath(tasks: ScheduledTask[], dependencies: Dependenc
   return { slack, links: new Set(dependencies.filter(carriesSlip).map(({ id }) => id)) };
 }
 
+/** A plan in the shape that a baseline keeps, by the task's id. */
+type Plan = Record<string, BaselineTask>;
+
 /** The day a plan finishes: that of its last milestone, or of its last task when it has no milestones. An empty plan has none. */
-function findFinish(plan: Pick<BaselineTask, "duration" | "finish">[]): string | null {
-  const milestones = plan.filter(isMilestone);
-  const days = (milestones.length > 0 ? milestones : plan).map(({ finish }) => finish);
+export const findFinish = (plan: Plan): string | null => findLastDay(plan, hasMilestones(plan));
+
+const hasMilestones = (plan: Plan) => Object.values(plan).some(isMilestone);
+
+function findLastDay(plan: Plan, onlyMilestones: boolean): string | null {
+  const days = Object.values(plan).flatMap((task) => (onlyMilestones && !isMilestone(task) ? [] : [task.finish]));
   return days.length > 0 ? latest(...days) : null;
 }
 
 /** Today's plan in the shape that a baseline keeps. A Cancelled task has no dates, so it is left out. */
-export const copyPlan = (tasks: Pick<Task, "id" | "duration">[], dates: Map<string, TaskDates>): Record<string, BaselineTask> =>
+export const copyPlan = (tasks: Pick<Task, "id" | "duration">[], dates: Map<string, TaskDates>): Plan =>
   Object.fromEntries(
     tasks.flatMap(({ id, duration }) => {
       const planned = dates.get(id);
@@ -135,9 +141,13 @@ export const copyPlan = (tasks: Pick<Task, "id" | "duration">[], dates: Map<stri
     }),
   );
 
-/** How many days later a plan finishes than another one, and below 0 how many days earlier. It is null when either is empty. */
-export function countDrift(before: Record<string, BaselineTask>, now: Record<string, BaselineTask>): number | null {
-  const [was, is] = [findFinish(Object.values(before)), findFinish(Object.values(now))];
+/**
+ * How many days later a plan finishes than another one, and below 0 how many days earlier. It is null when either is empty.
+ * When only one of them has milestones, both count at their last task, so that adding the first one moves nothing.
+ */
+export function countDrift(before: Plan, now: Plan): number | null {
+  const onlyMilestones = hasMilestones(before) && hasMilestones(now);
+  const [was, is] = [findLastDay(before, onlyMilestones), findLastDay(now, onlyMilestones)];
   return was && is ? countDays(was, is) : null;
 }
 

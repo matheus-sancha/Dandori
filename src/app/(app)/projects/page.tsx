@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { compareProjects, summarizeProject } from "@/project-status";
+import { today } from "@/server/config";
 import { requirePerson } from "@/server/people";
-import { listProjects } from "@/server/projects";
+import { listPlans } from "@/server/projects";
 import { ButtonLink } from "@/ui/button";
-import { formatDay } from "@/ui/day";
 import { EmptyState } from "@/ui/empty-state";
 import { ProjectsIcon } from "@/ui/icons";
 import { Page } from "@/ui/page";
+import { ProjectList } from "./project-list";
 import styles from "./projects.module.css";
 
 export const metadata: Metadata = { title: "Projects" };
 
 export default async function Projects() {
-  const projects = await listProjects(await requirePerson("/projects"));
+  const plans = await listPlans(await requirePerson("/projects"));
+  const projects = plans.map(({ lead, ...plan }) => ({ ...summarizeProject(plan, today()), ...plan.project, lead })).sort(compareProjects);
   const create = (
     <ButtonLink primary href="/projects/new">
       Create a project
@@ -30,16 +32,7 @@ export default async function Projects() {
   }
   return (
     <Page title="Projects" tools={<div className={styles.create}>{create}</div>}>
-      <ul className={styles.list}>
-        {projects.map(({ id, name, startDate }) => (
-          <li key={id}>
-            <Link href={`/projects/${id}/board`}>
-              <strong>{name}</strong>
-              <span className={styles.start}>Starts {formatDay(startDate)}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <ProjectList projects={projects} />
     </Page>
   );
 }

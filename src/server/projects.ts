@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import type { Baseline, Bucket, Dependency, Goal, Member, Project, Task } from "@/model";
+import type { ProjectPlan } from "@/project-status";
 import { isAllowed } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
@@ -59,12 +60,43 @@ export async function getProject(person: Person, id: string): Promise<Project | 
   return rows[0] ?? null;
 }
 
-/** A project's tasks, oldest first. There are none for someone who isn't a member of it. */
-export async function listTasks(person: Person, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Task[]> {
+/** The projects this person is a member of, each with its plan and the name of its Lead. */
+export async function listPlans(person: Person): Promise<(ProjectPlan & { lead: string })[]> {
+  const [{ rows: projects }, tasks, dependencies, baselines] = await Promise.all([
+    database().query<Project & { lead: string }>(
+      `select ${projectColumns}, people.name as lead from dandori.projects
+       join dandori.memberships on memberships.project_id = projects.id
+       join dandori.memberships as leads on leads.project_id = projects.id and leads.role = 'Lead'
+       join dandori.people on people.id = leads.person_id
+       where memberships.person_id = $1 order by projects.name, projects.id`,
+      [person.id],
+    ),
+    listTasks(person, null),
+    listDependencies(person, null),
+    listBaselines(person, null),
+  ]);
+  const projectOf = new Map(tasks.map((task) => [task.id, task.projectId]));
+  const tasksIn = Map.groupBy(tasks, ({ projectId }) => projectId);
+  const dependenciesIn = Map.groupBy(dependencies, ({ successor }) => projectOf.get(successor));
+  const picked = new Map(baselines.filter(({ isPicked }) => isPicked).map((baseline) => [baseline.projectId, baseline]));
+  return projects.map(({ lead, ...project }) => ({
+    project,
+    lead,
+    tasks: tasksIn.get(project.id) ?? [],
+    dependencies: dependenciesIn.get(project.id) ?? [],
+    baseline: picked.get(project.id) ?? null,
+  }));
+}
+
+/**
+ * A project's tasks, oldest first, or those of all this person's projects when it is null. There are none for someone who
+ * isn't a member of it.
+ */
+export async function listTasks(person: Person, projectId: string | null, db: Pick<PoolClient, "query"> = database()): Promise<Task[]> {
   const { rows } = await db.query<Task>(
     `select ${taskColumns} from dandori.tasks
      join dandori.memberships on memberships.project_id = tasks.project_id
-     where tasks.project_id = $1 and memberships.person_id = $2 order by tasks.created_at, tasks.id`,
+     where ($1::uuid is null or tasks.project_id = $1) and memberships.person_id = $2 order by tasks.created_at, tasks.id`,
     [projectId, person.id],
   );
   return rows;
@@ -106,16 +138,16 @@ export async function listBuckets(person: Person, projectId: string, db: Pick<Po
   return rows;
 }
 
-/** The links between a project's tasks, oldest first. There are none for someone who isn't a member of it. */
+/** The links between a project's tasks, oldest first, or for null those in all this person's projects. There are none for someone who isn't a member of it. */
 export async function listDependencies(
   person: Person,
-  projectId: string,
+  projectId: string | null,
   db: Pick<PoolClient, "query"> = database(),
 ): Promise<Dependency[]> {
   const { rows } = await db.query<Dependency>(
     `select ${dependencyColumns} from dandori.dependencies
      join dandori.memberships on memberships.project_id = dependencies.project_id
-     where dependencies.project_id = $1 and memberships.person_id = $2 order by dependencies.created_at, dependencies.id`,
+     where ($1::uuid is null or dependencies.project_id = $1) and memberships.person_id = $2 order by dependencies.created_at, dependencies.id`,
     [projectId, person.id],
   );
   return rows;
@@ -132,17 +164,22 @@ export async function listGoals(person: Person, projectId: string): Promise<Goal
   return rows;
 }
 
-/** A project's baselines, oldest first. There are none for someone who isn't a member of it. */
-export async function listBaselines(person: Person, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Baseline[]> {
+/** A project's baselines, oldest first, or for null those of all this person's projects. There are none for someone who isn't a member of it. */
+export async function listBaselines(
+  person: Person,
+  projectId: string | null,
+  db: Pick<PoolClient, "query"> = database(),
+): Promise<Baseline[]> {
   const { rows } = await db.query<Baseline>(
-    `select baselines.id, baselines.name, baselines.taken_on::text as "takenOn",
-       baselines.id = coalesce(projects.picked_baseline_id, first_value(baselines.id) over (order by baselines.created_at, baselines.id)) as "isPicked",
+    `select baselines.id, baselines.project_id as "projectId", baselines.name, baselines.taken_on::text as "takenOn",
+       baselines.id = coalesce(projects.picked_baseline_id, first_value(baselines.id) over (
+         partition by baselines.project_id order by baselines.created_at, baselines.id)) as "isPicked",
        (select coalesce(json_object_agg(task_id, json_build_object('start', planned_start, 'finish', planned_finish, 'duration', duration)), '{}')
         from dandori.baseline_tasks where baseline_id = baselines.id) as tasks
      from dandori.baselines
      join dandori.projects on projects.id = baselines.project_id
      join dandori.memberships on memberships.project_id = baselines.project_id
-     where baselines.project_id = $1 and memberships.person_id = $2 order by baselines.created_at, baselines.id`,
+     where ($1::uuid is null or baselines.project_id = $1) and memberships.person_id = $2 order by baselines.created_at, baselines.id`,
     [projectId, person.id],
   );
   return rows;
