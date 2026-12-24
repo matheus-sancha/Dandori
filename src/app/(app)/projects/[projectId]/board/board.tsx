@@ -154,7 +154,7 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
           allTags={allTags}
           viewer={viewer}
           moveRefusal={refusal?.task.id === openTask.id ? refusal.reason : null}
-          onCloseMoveRefusal={() => setRefusal((refusal) => (refusal?.task.id === openTask.id ? null : refusal))}
+          onCloseMoveRefusal={() => setRefusal((latest) => (latest === refusal && latest?.task.id === openTask.id ? null : latest))}
           onMove={(status) => move(openTask, { status }, (task) => setTaskStatus(task, status))}
           onChangeBucket={(bucket) => move(openTask, { bucket }, (task) => updateTask(task, { bucket: bucket?.id ?? null }))}
           onChangePriority={(priority) => move(openTask, { priority }, (task) => updateTask(task, { priority }))}

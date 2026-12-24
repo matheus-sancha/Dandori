@@ -2,6 +2,7 @@
 
 import { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Field } from "@/ui/field";
+import { notSent } from "../attempt";
 
 /** An empty field isn't the number 0. */
 export const parseNumber = (text: string) => (text.trim() ? Number(text) : NaN);
@@ -21,7 +22,7 @@ export function EditableField({ label, hideLabel, kind, value, save }: EditableF
   /** What was typed and isn't saved, or null when the field shows the saved value. */
   const [draft, setDraft] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
-  /** What was typed last. It is sent once, and again after it was refused. */
+  /** What was typed last. It is sent once, and again when it never arrived. */
   const lastEdit = useRef({ text: value, isSent: true });
 
   function send() {
@@ -32,7 +33,7 @@ export function EditableField({ label, hideLabel, kind, value, save }: EditableF
       const reason = await save(edit.text);
       // Something newer was typed since, and what comes of that is what counts.
       if (lastEdit.current !== edit) return;
-      edit.isSent = reason === null;
+      edit.isSent = reason !== notSent;
       startTransition(() => {
         setRefusal(reason);
         if (!reason) setDraft(null);

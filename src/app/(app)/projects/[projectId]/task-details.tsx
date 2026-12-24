@@ -40,6 +40,7 @@ type TaskDetailsProps = {
   viewer: Member;
   /** Why the last move was refused. */
   moveRefusal: string | null;
+  /** Forgets that refusal, and not one that came after it. */
   onCloseMoveRefusal: () => void;
   onMove: (status: TaskStatus) => void;
   onChangeBucket: (bucket: Bucket | null) => void;
@@ -71,9 +72,12 @@ export function TaskDetails({
 }: TaskDetailsProps) {
   const panel = useRef<HTMLDialogElement>(null);
   useEffect(() => panel.current!.showModal(), []);
-  // It has been read here, so it doesn't come back on the view behind, also when Back closes the details.
-  const forgetMoveRefusal = useEffectEvent(onCloseMoveRefusal);
-  useEffect(() => () => forgetMoveRefusal(), []);
+  // What was read here doesn't come back on the view behind. Back closes the details without telling the dialog.
+  const isClosed = useRef(false);
+  const leave = useEffectEvent(() => {
+    if (!isClosed.current) onCloseMoveRefusal();
+  });
+  useEffect(() => () => leave(), []);
 
   const isCompleted = task.status === "Completed";
   const canChange = may(viewer, "change a task", task);
@@ -81,7 +85,8 @@ export function TaskDetails({
   const canSetProgress = canChange && !isCompleted && listCountedSubtasks(task).length === 0;
   const settle = async (change: Promise<Outcome<unknown>>) => {
     const reason = await attempt(change);
-    if (reason && !panel.current?.open) onLateRefusal(reason);
+    if (!reason) onCloseMoveRefusal();
+    else if (!panel.current?.open) onLateRefusal(reason);
     return reason;
   };
   const save = (fields: Parameters<typeof updateTask>[1]) => settle(updateTask(task, fields));
@@ -90,7 +95,11 @@ export function TaskDetails({
       ref={panel}
       className={styles.panel}
       aria-label={task.title}
-      onClose={onClose}
+      onClose={() => {
+        isClosed.current = true;
+        onCloseMoveRefusal();
+        onClose();
+      }}
       onPointerDown={(event) => {
         // The shade around the panel belongs to the dialog itself.
         if (event.target === event.currentTarget) event.currentTarget.close();
