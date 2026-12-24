@@ -10,7 +10,9 @@ type ScheduledTask = Pick<Task, "status" | "duration" | "actualStart" | "actualF
 export function findDueDate(task: ScheduledTask, projectStart: string, today: string): string | null {
   if (task.status === "Cancelled") return null;
   if (task.actualFinish) return task.actualFinish;
-  const start = task.actualStart ?? latest(projectStart, today);
+  // A task moved back to Not Started keeps the day it once started, but all of its work is ahead again.
+  const hasStarted = task.actualStart !== null && task.status !== "Not Started";
+  const start = hasStarted ? task.actualStart! : latest(projectStart, today);
   return latest(addDays(start, task.duration - 1), today);
 }
 

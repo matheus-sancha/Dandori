@@ -67,7 +67,7 @@ test("a project is listed under its name, and both its name and start date can c
   expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe("Summer fair");
 
   await page.getByRole("link", { name: "Projects" }).click();
-  await page.getByRole("link", { name: "Summer fair Starts Jun 1, 2026" }).click();
+  await page.getByRole("link", { name: "Summer fair Starts 01/06/26" }).click();
   await page.waitForURL("**/board");
 });
 
@@ -138,10 +138,10 @@ test("a new task that can't be saved comes back with the reason, also when its f
 
 test("a card says how long the task takes, how far it is and when it is due or finished", async () => {
   await addTask("Book the hall");
-  const today = await card("Book the hall").textContent().then((text) => new Date(text!.match(/\w{3} \d+, \d{4}$/)![0]));
-  const inTwoDays = new Date(today);
-  inTwoDays.setDate(today.getDate() + 2);
-  const write = (day: Date) => day.toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+  const today = await card("Book the hall").textContent().then((text) => text!.match(/\d\d\/\d\d\/\d\d$/)![0]);
+  const [day, month, year] = today.split("/").map(Number) as [number, number, number];
+  const later = new Date(2000 + year, month - 1, day + 2);
+  const inTwoDays = later.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "2-digit" });
 
   await card("Book the hall").click();
   await saved(async () => {
@@ -154,11 +154,37 @@ test("a card says how long the task takes, how far it is and when it is due or f
   });
   await saved(async () => void (await details().getByLabel("Status").selectOption("On Going")));
   await details().getByRole("button", { name: "Close" }).click();
-  await column("On Going").getByRole("link", { name: `Book the hall 3 days 40% Due ${write(inTwoDays)}`, exact: true }).waitFor();
+  await column("On Going").getByRole("link", { name: `Book the hall 3 days 40% Due ${inTwoDays}`, exact: true }).waitFor();
 
   await saved(() => card("Book the hall").dragTo(column("Completed")));
   await column("Completed").getByText("Completed tasks").click();
-  await column("Completed").getByRole("link", { name: `Book the hall 3 days Finished ${write(today)}`, exact: true }).waitFor();
+  await column("Completed").getByRole("link", { name: `Book the hall 3 days Finished ${today}`, exact: true }).waitFor();
+});
+
+test("a card's date is called due until the finish is saved", async () => {
+  await addTask("Book the hall");
+  let answer = () => {};
+  const isTimeToAnswer = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/board*", async (route) => {
+    await isTimeToAnswer;
+    await route.continue();
+  }, { times: 1 });
+
+  await card("Book the hall").dragTo(column("Completed"));
+  await column("Completed").getByText("Completed tasks").click();
+  await column("Completed").getByRole("img", { name: "Due" }).waitFor();
+  answer();
+  await column("Completed").getByRole("img", { name: "Finished" }).waitFor();
+});
+
+test("a task of a project that starts later is due counting from that start", async () => {
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByLabel("Start date").fill("2098-03-31");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByText("Saved").waitFor();
+  await page.getByRole("link", { name: "Board" }).click();
+  await addTask("Book the hall");
+  await card("Book the hall 1 day Due 31/03/98").waitFor();
 });
 
 test("dropping something else on the Board moves nothing", async () => {
