@@ -1,0 +1,7 @@
+.people {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 24px;
+  margin-left: auto;
+}

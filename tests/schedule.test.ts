@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Dependency } from "../src/model.ts";
-import { scheduleTasks, waitsOn, type ScheduledTask } from "../src/schedule.ts";
+import { findCriticalPath, scheduleTasks, waitsOn, type ScheduledTask } from "../src/schedule.ts";
 
 type Link = [predecessor: string, successor: string, type?: Dependency["type"], delay?: number];
 
@@ -10,10 +10,21 @@ function schedule(
   links: Link[] = [],
   { startDate = "2026-06-01", today = "2026-06-01" } = {},
 ) {
-  const all = Object.entries(tasks).map(([id, task]): ScheduledTask => ({ ...unstarted, id, ...task }));
-  const dates = scheduleTasks({ startDate }, all, dependencies(links), today);
+  const dates = scheduleTasks({ startDate }, complete(tasks), dependencies(links), today);
   return Object.fromEntries([...dates].map(([id, { start, finish }]) => [id, `${start.slice(5)} to ${finish.slice(5)}`]));
 }
+
+/** Every open task's slack in days, and the links on the critical path, written as "A-B". */
+function findPath(tasks: Record<string, Partial<ScheduledTask>>, links: Link[] = [], today = "2026-06-01") {
+  const all = complete(tasks);
+  const between = dependencies(links);
+  const { slack, links: critical } = findCriticalPath(all, between, scheduleTasks({ startDate: "2026-06-01" }, all, between, today));
+  const names = between.filter(({ id }) => critical.has(id)).map(({ predecessor, successor }) => `${predecessor}-${successor}`);
+  return { slack: Object.fromEntries(slack), critical: names };
+}
+
+const complete = (tasks: Record<string, Partial<ScheduledTask>>) =>
+  Object.entries(tasks).map(([id, task]): ScheduledTask => ({ ...unstarted, id, ...task }));
 
 const unstarted = {
   status: "Not Started",
@@ -135,6 +146,12 @@ test("only the paused days after a task started count, also when its start is co
   expect(finish("2026-05-30", "2026-06-04")).toBe("05-30 to 06-04");
 });
 
+test("a pause that nobody ended stops counting when the task isn't Paused any more", () => {
+  const task: Partial<ScheduledTask> = { status: "On Going", duration: 3, actualStart: "2026-06-01", pauses: [{ from: "2026-06-02", to: null }] };
+  expect(schedule({ A: task }, [], { today: "2026-06-03" })).toEqual({ A: "06-01 to 06-03" });
+  expect(schedule({ A: { ...task, status: "Paused" } }, [], { today: "2026-06-03" })).toEqual({ A: "06-01 to 06-04" });
+});
+
 test("a Cancelled task has no dates, and nothing waits for it", () => {
   const tasks = { A: { duration: 3 }, B: { status: "Cancelled", duration: 4, actualStart: "2026-06-01" }, C: {} } as const;
   expect(schedule(tasks, [["A", "B"], ["B", "C"]])).toEqual({ A: "06-01 to 06-03", C: "06-01 to 06-01" });
@@ -145,4 +162,42 @@ test("a task waits on another directly and through others, and never on what com
   const waits = ["B", "C", "D"].map((other) => [waitsOn(other, "A", links), waitsOn("A", other, links)]);
   expect(waits).toEqual([[true, false], [true, false], [true, false]]);
   expect(waitsOn("D", "B", links)).toBe(false);
+});
+
+test("every task of a single chain is critical, and one beside it can slip until the chain ends", () => {
+  // A is June 1 to 3, B June 4 to 5 and C June 6. D is June 1.
+  const tasks = { C: {}, A: { duration: 3 }, B: { duration: 2 }, D: {} };
+  // A link that skips B leaves C two days to spare, so it carries nothing.
+  expect(findPath(tasks, [["A", "B"], ["B", "C"], ["A", "C"]])).toEqual({ slack: { A: 0, B: 0, C: 0, D: 5 }, critical: ["A-B", "B-C"] });
+});
+
+test("of two chains that meet, the longer one is critical and the shorter one can slip by the difference", () => {
+  // A is June 1 to 3 and B June 4 to 5. C is June 1 and D June 2 to 3. E waits for both, and is June 6.
+  const tasks = { A: { duration: 3 }, B: { duration: 2 }, C: {}, D: { duration: 2 }, E: {} };
+  const links: Link[] = [["A", "B"], ["B", "E"], ["C", "D"], ["D", "E"]];
+  expect(findPath(tasks, links)).toEqual({ slack: { A: 0, B: 0, C: 2, D: 2, E: 0 }, critical: ["A-B", "B-E"] });
+});
+
+test("slack counts delays, and a Start to Start link carries a slip of the start", () => {
+  // A is June 1 to 5, B June 2 to 3, C June 6 to 8, and D June 5 to 6.
+  const tasks = { A: { duration: 5 }, B: { duration: 2 }, C: { duration: 3 }, D: { duration: 2 } };
+  const links: Link[] = [["A", "B", "Start to Start", 1], ["B", "C", "Finish to Start", 2], ["A", "D", "Finish to Start", -1]];
+  expect(findPath(tasks, links)).toEqual({ slack: { A: 0, B: 0, C: 0, D: 2 }, critical: ["A-B", "B-C"] });
+  // Once A has started, only a later finish can move something, and that is D.
+  const running = { ...tasks, A: { duration: 5, status: "On Going", actualStart: "2026-06-01" } } as const;
+  expect(findPath(running, links)).toEqual({ slack: { A: 2, B: 0, C: 0, D: 2 }, critical: ["B-C"] });
+});
+
+test("a task can also slip until the earliest start of the one after it", () => {
+  expect(findPath({ A: {}, B: { earliestStart: "2026-06-05" } }, [["A", "B"]])).toEqual({ slack: { A: 3, B: 0 }, critical: [] });
+});
+
+test("a Completed or Cancelled task is never critical, and one that started no longer waits", () => {
+  const done = { status: "Completed", duration: 2, actualStart: "2026-06-01", actualFinish: "2026-06-02" } as const;
+  const running = { status: "On Going", duration: 4, actualStart: "2026-06-02" } as const;
+  // B is June 2 to 5, C June 6 and D June 3 to 5.
+  const tasks = { A: done, B: running, C: {}, D: { duration: 3 }, X: { status: "Cancelled", duration: 9 } } as const;
+  const links: Link[] = [["A", "B"], ["A", "D"], ["B", "C"], ["D", "B"], ["X", "C"]];
+  expect(findPath(tasks, links, "2026-06-03")).toEqual({ slack: { B: 0, C: 0, D: 1 }, critical: ["B-C"] });
+  expect(findPath({ A: done }, [], "2026-06-03")).toEqual({ slack: {}, critical: [] });
 });

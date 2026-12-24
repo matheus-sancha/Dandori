@@ -17,11 +17,11 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 
 | Folder | Holds |
 |---|---|
-| `src/app/` | Pages and HTTP routes, kept thin. Screens inside the app frame are in `(app)/` |
+| `src/app/` | Pages and HTTP routes, kept thin. Screens inside the app frame are in `(app)/`. The views of a project's tasks share what is beside them in `[projectId]/`: `project-view.ts` reads the data, `use-project-tasks.ts` works out dates and flags, and `open-task.tsx` shows the open task |
 | `src/ui/` | The shared look: `theme.css` holds the colours and sizes, and the components use them |
 | `src/model.ts` | The shape of projects and tasks, for the server and the screens |
 | `src/rights.ts` | What each role may do, for the commands that refuse it and the screens that don't offer it |
-| `src/schedule.ts` | The Scheduler: works out the dates of a project's tasks from their links and what really happened, with no database. Dates are never stored |
+| `src/schedule.ts` | The Scheduler: works out the dates of a project's tasks from their links and what really happened, and with them the slack and the critical path, with no database. None of it is stored |
 | `src/flags.ts` | Works out what about a task needs attention: Blocked, Quiet and Unplaced, and a subtask that is due outside its task's dates |
 | `src/subtasks.ts` | Which subtasks are open and which count, for the commands and the screens |
 | `src/server/` | Code that runs only on the server. `people.ts` says who is asking, `commands.ts` makes every change to a project, `projects.ts` reads them, `activity.ts` reads what happened to tasks, with `activity-words.ts` to say it in words, and `tags.ts` reads the tags that all projects share |

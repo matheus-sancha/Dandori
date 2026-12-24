@@ -1,6 +1,7 @@
 import { priorities, taskStatuses, type Bucket, type Member, type Outcome, type Priority, type Task } from "@/model";
 import { claimTask, setTaskStatus, updateTask } from "../../actions";
 import { findAssignable } from "../assignees";
+import { writeViewAddress, type OpenTask } from "../task-address";
 
 /** What the Board can have a column for. */
 export const groupings = ["status", "bucket", "priority", "member"] as const;
@@ -22,25 +23,9 @@ export type BoardColumn = {
 
 export const readGrouping = (value: unknown): Grouping => groupings.find((grouping) => grouping === value) ?? "status";
 
-/** The two sides of an open task. */
-export type TaskTab = "details" | "activity";
-export const readTaskTab = (value: unknown): TaskTab => (value === "activity" ? value : "details");
-
-/** Where the Board is, with what it is grouped by, the task that is open and which side of it. */
-export function writeBoardAddress(path: string, { group = "status", task, tab }: { group?: Grouping; task?: string; tab?: TaskTab }) {
-  const query = new URLSearchParams({
-    ...(group !== "status" && { group }),
-    ...(task && { task }),
-    ...(task && tab === "activity" && { tab }),
-  });
-  return query.size > 0 ? `${path}?${query}` : path;
-}
-
-/** Opens an address of this same page when its link is clicked. What it shows is already here, so nothing is fetched. */
-export const openInPage = (address: string) => (event: { preventDefault: () => void }) => {
-  event.preventDefault();
-  window.history.pushState(null, "", address);
-};
+/** Where the Board is, with what it is grouped by and the task that is open. */
+export const writeBoardAddress = (path: string, { group = "status", ...open }: { group?: Grouping } & OpenTask) =>
+  writeViewAddress(path, { group: group === "status" ? undefined : group, ...open });
 
 export function listColumns(grouping: Grouping, buckets: Bucket[], members: Member[], viewer: Member): BoardColumn[] {
   if (grouping === "bucket") return [null, ...buckets].map(describeBucket);

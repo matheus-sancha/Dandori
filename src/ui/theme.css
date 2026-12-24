@@ -9,6 +9,7 @@
   --accent-fill: light-dark(#5b5fc7, #4f52b2);
   --accent-fill-hover: light-dark(#4f52b2, #5b5fc7);
   --on-accent: #fff;
+  --accent-soft: color-mix(in srgb, var(--accent-fill) 30%, var(--surface));
 }
 
 :root {
@@ -30,6 +31,8 @@
   --danger-surface: light-dark(#fdf3f4, #3b0509);
   --warning: light-dark(#bc4b09, #faa06b);
   --success: light-dark(#107c10, #54b054);
+  --critical: light-dark(#dc626d, #d33f4c);
+  --critical-soft: light-dark(#f6d1d5, #6e0811);
   --calm: light-dark(#2c72a8, #83bdeb);
   --person: light-dark(#c8d1fa, #2c3c85);
   --on-person: light-dark(#2c3c85, #c8d1fa);
