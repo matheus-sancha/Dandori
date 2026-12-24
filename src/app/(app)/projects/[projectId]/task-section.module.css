@@ -1,37 +1,54 @@
-.assignees {
+.section {
   display: grid;
   gap: 8px;
 }
 
-.assignees h3 {
+.section h3 {
   margin: 0;
   color: var(--text-soft);
   font-size: 14px;
   font-weight: 400;
 }
 
-.assignees ul {
+.chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.assignees li {
+.chips li,
+.files li {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 32px;
-  padding: 3px 10px 3px 4px;
+}
+
+.chips li {
+  padding: 3px 10px;
   border: 1px solid var(--line);
   border-radius: 16px;
 }
 
-.assignees li:has(button) {
+.chips .tag {
+  border-color: transparent;
+}
+
+.chips li:has(> [aria-hidden]) {
+  padding-left: 4px;
+}
+
+.chips li:has(button) {
   padding-right: 2px;
 }
 
-.assignees li button {
+.files a {
+  color: var(--accent);
+}
+
+.section li button {
   display: grid;
+  flex: none;
   place-items: center;
   width: 26px;
   height: 26px;
@@ -43,11 +60,15 @@
   cursor: pointer;
 }
 
-.assignees li button:hover {
+.section li button:hover {
   background: var(--surface-hover);
 }
 
-.assignees li svg {
+.section .tag button {
+  color: inherit;
+}
+
+.section li svg {
   width: 16px;
   height: 16px;
 }
@@ -62,13 +83,22 @@
   display: none;
 }
 
+.newFile {
+  display: grid;
+  gap: 12px;
+}
+
 @media (max-width: 700px) {
-  .assignees li {
+  .chips li,
+  .files li {
     min-height: 40px;
+  }
+
+  .chips li {
     border-radius: 20px;
   }
 
-  .assignees li button {
+  .section li button {
     width: 34px;
     height: 34px;
   }

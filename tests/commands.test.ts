@@ -1,19 +1,23 @@
 import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
-import { taskStatuses, type Outcome, type Project, type Role, type Task } from "../src/model.ts";
+import { tagColors, taskStatuses, type Outcome, type Project, type Role, type Task } from "../src/model.ts";
 import {
+  addBucket,
   addMember,
   changeRole,
   claimTask,
   createProject,
   createTask,
+  removeBucket,
   removeMember,
   setTaskStatus,
+  updateBucket,
   updateProject,
   updateTask,
 } from "../src/server/commands.ts";
 import { database } from "../src/server/database.ts";
-import { getProject, listMembers, listPeopleToAdd, listProjects, listTasks } from "../src/server/projects.ts";
+import { getProject, listBuckets, listMembers, listPeopleToAdd, listProjects, listTasks } from "../src/server/projects.ts";
+import { listTags } from "../src/server/tags.ts";
 import { createDatabase } from "./support/database.ts";
 
 const ada = { id: "0b0e7a52-6a0f-4f0e-9a55-3f1f5e3c9a01", githubLogin: "ada-l", name: "Ada Lovelace" };
@@ -98,6 +102,9 @@ test("a task needs only a title", async () => {
     status: "Not Started",
     progress: 0,
     assignees: [],
+    bucket: null,
+    tags: [],
+    attachments: [],
     actualStart: null,
     actualFinish: null,
   });
@@ -221,8 +228,13 @@ test("someone who isn't a member can't read or change a project", async () => {
   expect(await listTasks(grace, project.id)).toEqual([]);
   expect(await listMembers(grace, project.id)).toEqual([]);
   expect(await listPeopleToAdd(grace, project.id)).toEqual([]);
+  const [food] = done(await addBucket(ada, { projectId: project.id, name: "Food" }));
+  expect(await listBuckets(grace, project.id)).toEqual([]);
 
   const refusals = [
+    [await addBucket(grace, { projectId: project.id, name: "Mine" }), noSuchProject],
+    [await updateBucket(grace, { projectId: project.id, bucketId: food!.id, name: "Mine" }), noSuchProject],
+    [await removeBucket(grace, { projectId: project.id, bucketId: food!.id }), noSuchProject],
     [await updateProject(grace, { projectId: project.id, name: "Mine" }), noSuchProject],
     [await createTask(grace, { projectId: project.id, title: "Mine" }), noSuchProject],
     [await updateTask(grace, { taskId: task.id, title: "Mine" }), noSuchTask],
@@ -263,7 +275,7 @@ test("two changes to one task at the same moment both hold", async () => {
 
 /* Members and rights */
 
-const onlyTheLead = "Only the project's Lead can change its settings and members.";
+const onlyTheLead = "Only the project's Lead can change its settings, members and buckets.";
 const notYourTask = "Only the Lead and whoever a task is assigned to can change it.";
 
 test.each([
@@ -295,13 +307,19 @@ test.each([
   expect(await listPeopleToAdd(grace, project.id)).toEqual([]);
 
   const inProject = { projectId: project.id };
+  const [food] = done(await addBucket(lead, { ...inProject, name: "Food" }));
+  expect(reason(await addBucket(grace, { ...inProject, name: "Stage" }))).toBe(expected.manage);
+  expect(reason(await updateBucket(grace, { ...inProject, bucketId: food!.id, name: "Drinks" }))).toBe(expected.manage);
+  expect(reason(await updateBucket(grace, { ...inProject, bucketId: food!.id, position: 1 }))).toBe(expected.manage);
   expect(reason(await claimTask(grace, { taskId: freeTask }))).toBe(expected.take);
   expect(reason(await createTask(grace, { ...inProject, title: "Buy tape" }))).toBe(expected.add);
   for (const [taskId, answer] of [[alansTask, expected.changeOthers], [gracesTask, expected.changeOwn]] as const) {
     expect(reason(await updateTask(grace, { taskId, title: "Print more" }))).toBe(answer);
     expect(reason(await updateTask(grace, { taskId, assign: [alan.id] }))).toBe(answer);
+    expect(reason(await updateTask(grace, { taskId, bucket: food!.id, tag: ["paper"] }))).toBe(answer);
     expect(reason(await setTaskStatus(grace, { taskId, status: "On Going" }))).toBe(answer);
   }
+  expect(reason(await removeBucket(grace, { ...inProject, bucketId: food!.id }))).toBe(expected.manage);
   expect(reason(await updateProject(grace, { ...inProject, name: "Summer fair" }))).toBe(expected.manage);
   expect(reason(await removeMember(grace, { ...inProject, memberId: alan.id }))).toBe(expected.manage);
   expect(reason(await addMember(grace, { ...inProject, memberId: alan.id, role: "Member" }))).toBe(expected.manage);
@@ -502,4 +520,165 @@ test("changes to members and assignees write entries that say who they are about
     about(grace.id, "removed a member", "Member", null),
     assignees("changed the task", [grace.id], []),
   ]);
+});
+
+/* Buckets, tags and attachments */
+
+const addBuckets = async (...names: string[]) => {
+  for (const name of names) done(await addBucket(ada, { projectId: project.id, name }));
+  return listBuckets(ada, project.id);
+};
+const readBuckets = async () => (await listBuckets(ada, project.id)).map(({ name }) => name);
+const tagNames = ({ tags }: Task) => tags.map(({ name }) => name);
+
+test("the Lead adds buckets, renames them and changes their order", async () => {
+  const [food, , music] = await addBuckets("Food", "Stage", "Music");
+  expect(await readBuckets()).toEqual(["Food", "Stage", "Music"]);
+  const change = (bucketId: string, fields: { name?: string; position?: number }) =>
+    updateBucket(ada, { projectId: project.id, bucketId, ...fields });
+
+  expect(done(await change(music!.id, { position: 1 })).map(({ name }) => name)).toEqual(["Music", "Food", "Stage"]);
+  done(await change(food!.id, { position: 3, name: " Food and drinks " }));
+  expect(await readBuckets()).toEqual(["Music", "Stage", "Food and drinks"]);
+  done(await change(music!.id, { position: 9 }));
+  const refused = { ok: false, reason: "A bucket's place is a whole number, where 1 is the first." };
+  expect(await change(music!.id, { position: 0 })).toEqual(refused);
+  expect(await readBuckets()).toEqual(["Stage", "Food and drinks", "Music"]);
+
+  expect(await change(food!.id, { name: " " })).toEqual({ ok: false, reason: "Give the bucket a name." });
+  expect((await listEntries()).slice(-3).map(({ action, changes }) => [action, changes])).toEqual([
+    ["changed the buckets", { buckets: { from: ["Food", "Stage", "Music"], to: ["Music", "Food", "Stage"] } }],
+    ["changed the buckets", { buckets: { from: ["Music", "Food", "Stage"], to: ["Music", "Stage", "Food and drinks"] } }],
+    ["changed the buckets", { buckets: { from: ["Music", "Stage", "Food and drinks"], to: ["Stage", "Food and drinks", "Music"] } }],
+  ]);
+});
+
+test("a task sits in at most one bucket of its own project", async () => {
+  const [food, stage] = await addBuckets("Food", "Stage");
+  expect(done(await updateTask(ada, { taskId: task.id, bucket: food!.id })).bucket).toEqual(food);
+  expect(done(await updateTask(ada, { taskId: task.id, bucket: stage!.id })).bucket).toEqual(stage);
+  done(await updateTask(ada, { taskId: task.id, title: "Book a hall" }));
+  expect(await readTask()).toMatchObject({ bucket: stage });
+  expect(done(await updateTask(ada, { taskId: task.id, bucket: null })).bucket).toBeNull();
+
+  const other = done(await createProject(ada, { name: "Summer fair", startDate: "2026-06-01" }));
+  const [elsewhere] = done(await addBucket(ada, { projectId: other.id, name: "Food" }));
+  const unknown = { ok: false, reason: "There is no such bucket in this project." };
+  expect(await updateTask(ada, { taskId: task.id, bucket: elsewhere!.id })).toEqual(unknown);
+  expect(await createTask(ada, { projectId: project.id, title: "Print", bucket: elsewhere!.id })).toEqual(unknown);
+  expect(await removeBucket(ada, { projectId: project.id, bucketId: elsewhere!.id })).toEqual(unknown);
+  expect(await updateBucket(ada, { projectId: project.id, bucketId: elsewhere!.id, name: "Mine" })).toEqual(unknown);
+  expect(await listTasks(ada, project.id)).toHaveLength(1);
+});
+
+test("removing a bucket leaves its tasks with none, and says so on each", async () => {
+  const [food, stage] = await addBuckets("Food", "Stage");
+  done(await updateTask(ada, { taskId: task.id, bucket: food!.id }));
+  const staged = done(await createTask(ada, { projectId: project.id, title: "Rent a stage", bucket: stage!.id }));
+
+  expect(done(await removeBucket(ada, { projectId: project.id, bucketId: food!.id }))).toEqual([stage]);
+  expect(await listTasks(ada, project.id)).toEqual([{ ...task, title: "Book the hall", bucket: null }, staged]);
+  expect((await listEntries()).slice(-2)).toMatchObject([
+    { taskId: null, action: "changed the buckets", changes: { buckets: { from: ["Food", "Stage"], to: ["Stage"] } } },
+    { taskId: task.id, action: "changed the task", changes: { bucket: { from: food, to: null } } },
+  ]);
+});
+
+test("a tag is reused whatever its capitals, also in another project", async () => {
+  expect(tagNames(done(await updateTask(ada, { taskId: task.id, tag: ["Décor", " décor ", "Print"] })))).toEqual(["Décor", "Print"]);
+  const other = done(await createProject(grace, { name: "Summer fair", startDate: "2026-06-01" }));
+  const poster = done(await createTask(grace, { projectId: other.id, title: "Draw a poster", tags: ["DÉCOR"] }));
+  expect(poster.tags).toEqual([(await readTask())!.tags[0]]);
+  expect((await listTags()).filter(({ name }) => /décor/i.test(name))).toHaveLength(1);
+
+  expect(tagNames(done(await updateTask(ada, { taskId: task.id, untag: ["DÉCOR", "never used"] })))).toEqual(["Print"]);
+  expect(await updateTask(ada, { taskId: task.id, tag: [" "] })).toEqual({ ok: false, reason: "Give the tag a name." });
+  expect((await listTasks(grace, other.id))[0]!.tags).toHaveLength(1);
+});
+
+test("a new tag gets the colour that the fewest tags have, and keeps it", async () => {
+  const names = tagColors.map((color) => `Season ${color}`);
+  await updateTask(ada, { taskId: task.id, tag: names });
+  const counts = Object.values(Object.groupBy(await listTags(), ({ color }) => color)).map((tags) => tags!.length);
+  expect(counts).toHaveLength(tagColors.length);
+  expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+
+  const second = done(await createTask(ada, { projectId: project.id, title: "Print", tags: [names[0]!.toUpperCase()] }));
+  expect(second.tags).toEqual([(await readTask())!.tags[0]]);
+});
+
+test("two people who create the same tag at the same moment share it", async () => {
+  const second = done(await createTask(ada, { projectId: project.id, title: "Print" }));
+  await Promise.all([1, 2].map(() => database().query("select pg_sleep(0.1)")));
+  for (let round = 0; round < 10; round++) {
+    const outcomes = await Promise.all([
+      updateTask(ada, { taskId: task.id, tag: [`Shift ${round}`] }),
+      updateTask(ada, { taskId: second.id, tag: [`SHIFT ${round}`] }),
+    ]);
+    const [one, other] = outcomes.map((outcome) => done(outcome).tags);
+    expect(one).toHaveLength(round + 1);
+    expect(other).toEqual(one);
+  }
+});
+
+test("two people who create the same tags in a different order don't block each other", async () => {
+  const second = done(await createTask(ada, { projectId: project.id, title: "Print" }));
+  for (let round = 0; round < 10; round++) {
+    const names = ["Lights", "Sound", "Tents", "Chairs", "Signs"].map((name) => `${name} ${round}`);
+    const outcomes = await Promise.all([
+      updateTask(ada, { taskId: task.id, tag: names }),
+      updateTask(ada, { taskId: second.id, tag: names.toReversed() }),
+    ]);
+    for (const outcome of outcomes) expect(done(outcome).tags).toHaveLength(names.length * (round + 1));
+  }
+});
+
+test("an agent uses the tags there are, and can't create one", async () => {
+  await add(grace);
+  done(await updateTask(ada, { taskId: task.id, tag: ["Venue"], assign: [grace.id] }));
+  done(await updateTask(ada, { taskId: task.id, untag: ["Venue"] }));
+  await database().query("update dandori.people set kind = 'agent' where id = $1", [grace.id]);
+  onTestFinished(async () => void (await database().query("update dandori.people set kind = 'person' where id = $1", [grace.id])));
+
+  expect(tagNames(done(await updateTask(grace, { taskId: task.id, tag: ["venue"] })))).toEqual(["Venue"]);
+  const refused = { ok: false, reason: 'There is no tag "Robots", and only a person can create one.' };
+  expect(await updateTask(grace, { taskId: task.id, tag: ["Robots"] })).toEqual(refused);
+  expect(await createTask(grace, { projectId: project.id, title: "Print", tags: ["Robots"] })).toEqual(refused);
+  expect((await listTags()).map(({ name }) => name)).not.toContain("Robots");
+});
+
+test("an attachment is a name and a web address, and can be taken off again", async () => {
+  const plan = { name: "Floor plan", url: "https://files.example.com/plan.pdf?page=2#hall" };
+  const offer = { name: "Offer", url: "http://example.com/offer" };
+  const { attachments } = done(await updateTask(ada, { taskId: task.id, attach: [plan, offer] }));
+  expect(attachments).toEqual([{ id: expect.any(String), ...plan }, { id: expect.any(String), ...offer }]);
+
+  // Another task's file isn't this one's to take off.
+  const second = done(await createTask(ada, { projectId: project.id, title: "Print", attachments: [plan] }));
+  done(await updateTask(ada, { taskId: task.id, detach: [attachments[0]!.id, second.attachments[0]!.id] }));
+  expect(await listTasks(ada, project.id)).toMatchObject([{ attachments: [offer] }, { attachments: [plan] }]);
+});
+
+test.each([
+  [{ name: " ", url: "https://example.com" }, "Give the file a name."],
+  [{ name: "Plan", url: "" }, "Give the file's address, starting with https:// or http://."],
+  [{ name: "Plan", url: "example.com/plan" }, "Give the file's address, starting with https:// or http://."],
+  [{ name: "Plan", url: "ftp://example.com/plan" }, "Give the file's address, starting with https:// or http://."],
+  [{ name: "Plan", url: "javascript:alert(1)" }, "Give the file's address, starting with https:// or http://."],
+])("the attachment %o is refused with the reason", async (file, reason) => {
+  expect(await updateTask(ada, { taskId: task.id, attach: [file] })).toEqual({ ok: false, reason });
+  expect(await createTask(ada, { projectId: project.id, title: "Print", attachments: [file] })).toEqual({ ok: false, reason });
+  expect(await listTasks(ada, project.id)).toEqual([task]);
+});
+
+test("a new task can have a bucket, tags and attachments at once, and its entry says so", async () => {
+  const [food] = await addBuckets("Food");
+  const file = { name: "Menu", url: "https://example.com/menu" };
+  const added = done(await createTask(ada, { projectId: project.id, title: "Plan the menu", bucket: food!.id, tags: ["Food"], attachments: [file] }));
+  expect(added).toMatchObject({ bucket: food, tags: [{ name: "Food" }], attachments: [file] });
+  const { title, bucket, tags, attachments } = added;
+  expect((await listEntries()).at(-1)).toMatchObject({
+    action: "added the task",
+    changes: { title: { to: title }, bucket: { to: bucket }, tags: { to: tags }, attachments: { to: attachments } },
+  });
 });

@@ -1,11 +1,11 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { roles, taskStatuses, type Member, type Outcome, type Project, type Task } from "@/model";
+import { roles, tagColors, taskStatuses, type Attachment, type Bucket, type Member, type Outcome, type Project, type Task } from "@/model";
 import { may, type Action } from "@/rights";
 import { isAllowed, today } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
-import { listMembers, projectColumns, taskColumns } from "./projects";
+import { listBuckets, listMembers, projectColumns, taskColumns } from "./projects";
 
 /*
  * Every change to a project goes through this file, whoever asks for it and from wherever. Each command checks the
@@ -33,19 +33,44 @@ const noSuchMember = "There is no such member in this project.";
 const memberId = z.uuid(noSuchMember);
 const role = z.enum(roles, "There is no such role.");
 const assignees = z.array(z.uuid("A task can only be assigned to members of its project."));
+const noSuchBucket = "There is no such bucket in this project.";
+const bucketId = z.uuid(noSuchBucket);
+const noSuchPlace = "A bucket's place is a whole number, where 1 is the first.";
+const bucketName = z.string().trim().min(1, "Give the bucket a name.").max(100, "Keep the bucket's name under 100 characters.");
+const tags = z.array(z.string().trim().min(1, "Give the tag a name.").max(50, "Keep the tag under 50 characters."));
+const attachment = z.object({
+  name: z.string().trim().min(1, "Give the file a name.").max(200, "Keep the file's name under 200 characters."),
+  url: z
+    .url({ protocol: /^https?$/, normalize: true, error: "Give the file's address, starting with https:// or http://." })
+    .max(2_000, "Keep the file's address under 2,000 characters."),
+});
 
 export const createProjectInput = z.object({ name: projectName, startDate });
 export const updateProjectInput = z.object({ projectId, ...createProjectInput.partial().shape });
 export const addMemberInput = z.object({ projectId, memberId, role });
 export const changeRoleInput = z.object({ projectId, memberId, role });
 export const removeMemberInput = z.object({ projectId, memberId });
-export const createTaskInput = z.object({ projectId, title, ...z.object({ notes, duration, assignees }).partial().shape });
+export const addBucketInput = z.object({ projectId, name: bucketName });
+export const updateBucketInput = z.object({
+  projectId,
+  bucketId,
+  name: bucketName.optional(),
+  position: z.int(noSuchPlace).min(1, noSuchPlace).optional().describe("Its place in the order, where 1 is the first"),
+});
+export const removeBucketInput = z.object({ projectId, bucketId });
+export const createTaskInput = z.object({
+  projectId,
+  title,
+  ...z.object({ notes, duration, assignees, bucket: bucketId, tags, attachments: z.array(attachment) }).partial().shape,
+});
 export const updateTaskInput = z.object({
   taskId,
   ...z.object({ title, notes, duration, progress }).partial().shape,
-  // Who to add and who to take off, not the whole list, so that two people who change it don't undo each other.
-  assign: assignees.optional(),
-  unassign: assignees.optional(),
+  bucket: bucketId.nullable().optional(),
+  // What to add and what to take off, not the whole list, so that two people who change it don't undo each other.
+  ...z.object({ assign: assignees, unassign: assignees, tag: tags, untag: tags }).partial().shape,
+  attach: z.array(attachment).optional(),
+  detach: z.array(z.uuid("There is no such file on this task.")).optional(),
 });
 export const claimTaskInput = z.object({ taskId });
 export const setTaskStatusInput = z.object({ taskId, status: z.enum(taskStatuses, "There is no such status.") });
@@ -151,24 +176,82 @@ export function removeMember(author: Person, input: z.input<typeof removeMemberI
   });
 }
 
+/** Adds a bucket after the others. Each of these commands answers all buckets of the project. */
+export function addBucket(author: Person, input: z.input<typeof addBucketInput>): Promise<Outcome<Bucket[]>> {
+  return change(author, addBucketInput, input, async (db, { projectId, name }) => {
+    await enterProject(db, author, projectId, "manage the project");
+    const before = await listBuckets(author, projectId, db);
+    await db.query(
+      `insert into dandori.buckets (project_id, name, position)
+       select $1, $2, coalesce(max(position), 0) + 1 from dandori.buckets where project_id = $1`,
+      [projectId, name],
+    );
+    const buckets = await listBuckets(author, projectId, db);
+    return { value: buckets, entries: [describeBucketChange(projectId, before, buckets)] };
+  });
+}
+
+/** Gives a bucket another name, another place in the order, or both. */
+export function updateBucket(author: Person, input: z.input<typeof updateBucketInput>): Promise<Outcome<Bucket[]>> {
+  return change(author, updateBucketInput, input, async (db, { projectId, bucketId, name, position }) => {
+    await enterProject(db, author, projectId, "manage the project");
+    const before = await listBuckets(author, projectId, db);
+    const bucket = findBucket(before, bucketId);
+    if (name !== undefined) await db.query("update dandori.buckets set name = $2 where id = $1", [bucketId, name]);
+    if (position !== undefined) {
+      const order = before.filter((other) => other !== bucket).toSpliced(position - 1, 0, bucket);
+      await db.query("update dandori.buckets set position = array_position($2::uuid[], id) where project_id = $1", [
+        projectId,
+        order.map(({ id }) => id),
+      ]);
+    }
+    const buckets = await listBuckets(author, projectId, db);
+    return { value: buckets, entries: [describeBucketChange(projectId, before, buckets)] };
+  });
+}
+
+/** Removes a bucket. Its tasks stay, without one. */
+export function removeBucket(author: Person, input: z.input<typeof removeBucketInput>): Promise<Outcome<Bucket[]>> {
+  return change(author, removeBucketInput, input, async (db, { projectId, bucketId }) => {
+    await enterProject(db, author, projectId, "manage the project");
+    const before = await listBuckets(author, projectId, db);
+    findBucket(before, bucketId);
+    const { rows: tasks } = await db.query<Task>(
+      `select ${taskColumns} from dandori.tasks where bucket_id = $1 order by created_at, id`,
+      [bucketId],
+    );
+    await db.query("update dandori.tasks set bucket_id = null where bucket_id = $1", [bucketId]);
+    await db.query("delete from dandori.buckets where id = $1", [bucketId]);
+    const buckets = await listBuckets(author, projectId, db);
+    const entries = tasks.map((task) => describeTaskChange("changed the task", task, { ...task, bucket: null }));
+    return { value: buckets, entries: [describeBucketChange(projectId, before, buckets), ...entries] };
+  });
+}
+
 /** Adds a task. Whoever adds it may fill it in at once, also when it isn't theirs to change afterwards. */
 export function createTask(author: Person, input: z.input<typeof createTaskInput>): Promise<Outcome<Task>> {
-  return change(author, createTaskInput, input, async (db, { projectId, title, notes, duration, assignees }) => {
+  return change(author, createTaskInput, input, async (db, { projectId, ...fields }) => {
+    const { title, notes, duration, assignees = [], bucket, tags = [], attachments = [] } = fields;
     await enterProject(db, author, projectId, "add tasks");
     const { rows } = await db.query<{ id: string }>(
       `insert into dandori.tasks (project_id, title, notes, duration) values ($1, $2, coalesce($3, ''), coalesce($4, 1)) returning id`,
       [projectId, title, notes, duration],
     );
     const { id } = rows[0]!;
-    if (assignees) await setAssignees(db, author, { id, projectId, assignees: [] }, assignees);
+    await setAssignees(db, author, { id, projectId, assignees: [] }, assignees);
+    if (bucket) await setBucket(db, author, { id, projectId }, bucket);
+    await addTags(db, author, id, tags);
+    await addAttachments(db, id, attachments);
     const task = await readTask(db, id);
-    const given = Object.fromEntries(Object.entries({ title, notes, duration, assignees }).filter(([, value]) => value !== undefined));
+    const given = Object.fromEntries(Object.entries(task).filter(([field]) => fields[field as keyof typeof fields] !== undefined));
     return { value: task, entries: [{ projectId, taskId: id, action: "added the task", changes: differences({}, given) }] };
   });
 }
 
 export function updateTask(author: Person, input: z.input<typeof updateTaskInput>): Promise<Outcome<Task>> {
-  return change(author, updateTaskInput, input, async (db, { taskId, title, notes, duration, progress, assign = [], unassign = [] }) => {
+  return change(author, updateTaskInput, input, async (db, { taskId, ...fields }) => {
+    const { title, notes, duration, progress, bucket } = fields;
+    const { assign = [], unassign = [], tag = [], untag = [], attach = [], detach = [] } = fields;
     const before = await enterTask(db, author, taskId, "change a task");
     if (progress !== undefined && before.status === "Completed") {
       throw new Refusal("A Completed task is always at 100%. Move it to another status to change its progress.");
@@ -180,6 +263,15 @@ export function updateTask(author: Person, input: z.input<typeof updateTaskInput
       [taskId, title, notes, duration, progress],
     );
     await setAssignees(db, author, before, [...before.assignees.filter((id) => !unassign.includes(id)), ...assign]);
+    if (bucket !== undefined) await setBucket(db, author, before, bucket);
+    await db.query(
+      `delete from dandori.task_tags using dandori.tags
+       where tags.id = tag_id and task_id = $1 and lower(name) in (select lower(untag) from unnest($2::text[]) as untag)`,
+      [taskId, untag],
+    );
+    await addTags(db, author, taskId, tag);
+    await db.query("delete from dandori.attachments where task_id = $1 and id = any ($2)", [taskId, detach]);
+    await addAttachments(db, taskId, attach);
     const task = await readTask(db, taskId);
     return { value: task, entries: [describeTaskChange("changed the task", before, task)] };
   });
@@ -276,8 +368,14 @@ function describeRoleChange(projectId: string, action: string, { id }: Member, f
   return { projectId, memberId: id, action, changes: { role: { from, to } } };
 }
 
+const describeBucketChange = (projectId: string, before: Bucket[], after: Bucket[]): ActivityEntry => ({
+  projectId,
+  action: "changed the buckets",
+  changes: differences({ buckets: before.map(({ name }) => name) }, { buckets: after.map(({ name }) => name) }),
+});
+
 const refusals: Record<Action, string> = {
-  "manage the project": "Only the project's Lead can change its settings and members.",
+  "manage the project": "Only the project's Lead can change its settings, members and buckets.",
   "add tasks": "The Sponsor can see a project but not add tasks to it.",
   "take a task": "The Sponsor can see a project but not take its tasks.",
   "change a task": "Only the Lead and whoever a task is assigned to can change it.",
@@ -355,6 +453,51 @@ async function setAssignees(db: PoolClient, author: Person, task: Pick<Task, "id
       assignee,
     ]);
   }
+}
+
+async function setBucket(db: PoolClient, author: Person, task: Pick<Task, "id" | "projectId">, bucket: string | null) {
+  if (bucket) findBucket(await listBuckets(author, task.projectId, db), bucket);
+  await db.query("update dandori.tasks set bucket_id = $2 where id = $1", [task.id, bucket]);
+}
+
+/** Puts tags on a task. A person who names one that doesn't exist creates it. */
+async function addTags(db: PoolClient, author: Person, taskId: string, names: string[]) {
+  // In one order for everyone, so that two commands with the same new tags never wait for each other.
+  for (const name of names.toSorted((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1))) {
+    const known = await db.query("select from dandori.tags where lower(name) = lower($1)", [name]);
+    if (known.rowCount === 0) {
+      const { rows } = await db.query<Pick<Member, "kind">>("select kind from dandori.people where id = $1", [author.id]);
+      if (rows[0]?.kind !== "person") throw new Refusal(`There is no tag "${name}", and only a person can create one.`);
+      // Someone else may be creating it right now.
+      // It gets the colour that the fewest tags have, so that colours only repeat when they have to.
+      await db.query(
+        `insert into dandori.tags (name, color)
+         select $1, color from unnest($2::text[]) with ordinality as colors (color, place)
+         order by (select count(*) from dandori.tags where tags.color = colors.color), place limit 1
+         on conflict do nothing`,
+        [name, tagColors],
+      );
+    }
+  }
+  for (const name of names) {
+    await db.query(
+      `insert into dandori.task_tags (task_id, tag_id) select $1, id from dandori.tags where lower(name) = lower($2)
+       on conflict do nothing`,
+      [taskId, name],
+    );
+  }
+}
+
+async function addAttachments(db: PoolClient, taskId: string, attachments: Omit<Attachment, "id">[]) {
+  for (const { name, url } of attachments) {
+    await db.query("insert into dandori.attachments (task_id, name, url) values ($1, $2, $3)", [taskId, name, url]);
+  }
+}
+
+function findBucket(buckets: Bucket[], id: string): Bucket {
+  const bucket = buckets.find((bucket) => bucket.id === id);
+  if (!bucket) throw new Refusal(noSuchBucket);
+  return bucket;
 }
 
 function findMember(members: Member[], id: string): Member {

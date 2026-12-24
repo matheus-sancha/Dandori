@@ -19,6 +19,19 @@ export type Member = {
   role: Role;
 };
 
+/** One of the groups a project's Lead sorts its tasks into. */
+export type Bucket = { id: string; name: string };
+
+/** A word to find related tasks by. All projects share one list. */
+export type Tag = { id: string; name: string; color: TagColor };
+
+/** Ordered so that the first few tags look as different as they can. `theme.css` holds the colours themselves. */
+export const tagColors = ["blue", "orange", "green", "pink", "yellow", "purple", "teal", "red"] as const;
+export type TagColor = (typeof tagColors)[number];
+
+/** A link to a file that is kept elsewhere. */
+export type Attachment = { id: string; name: string; url: string };
+
 /** In the order the Board shows them. */
 export const taskStatuses = ["Not Started", "On Going", "In Review", "Completed", "Paused", "Cancelled"] as const;
 export type TaskStatus = (typeof taskStatuses)[number];
@@ -35,6 +48,10 @@ export type Task = {
   progress: number;
   /** The ids of the members it is assigned to, in the order they were. */
   assignees: string[];
+  bucket: Bucket | null;
+  /** In the order they were added, and so are the attachments. */
+  tags: Tag[];
+  attachments: Attachment[];
   /** The day it first entered On Going. */
   actualStart: string | null;
   /** The day it reached Completed, for as long as it is Completed. */

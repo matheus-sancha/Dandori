@@ -4,49 +4,61 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
-import { taskStatuses, type Member, type Project, type Task, type TaskStatus } from "@/model";
-import { may } from "@/rights";
+import type { Bucket, Member, Outcome, Project, Tag, Task } from "@/model";
+import { may, mayTake } from "@/rights";
 import { findDueDate } from "@/schedule";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
-import { AddIcon, CalendarIcon, ChevronRightIcon, PersonAddIcon } from "@/ui/icons";
+import { AddIcon, AttachIcon, CalendarIcon, ChevronRightIcon, MoreIcon, PersonAddIcon } from "@/ui/icons";
 import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
-import { createTask, setTaskStatus } from "../../actions";
+import { tagColor } from "@/ui/tag-color";
+import { createTask, setTaskStatus, updateTask } from "../../actions";
 import { attempt } from "../../attempt";
 import { findAssignable, findAssignees } from "../assignees";
 import { TaskDetails } from "../task-details";
+import { BucketDialog, NewBucket } from "./buckets";
+import { groupings, listColumns, readGrouping, writeBoardAddress, type BoardColumn, type Grouping } from "./groupings";
 import styles from "./board.module.css";
 
 type BoardProps = {
   project: Project;
   tasks: Task[];
+  buckets: Bucket[];
+  allTags: Tag[];
   members: Member[];
   /** Who is looking at it, which decides what they can change. */
   viewer: Member;
   today: string;
 };
 
-/** A project's tasks as cards, in one column per status. Dragging a card to another column changes its status. */
-export function Board({ project, tasks: savedTasks, members, viewer, today }: BoardProps) {
-  const [tasks, showMove] = useOptimistic(savedTasks, (tasks, { id, status }: Pick<Task, "id" | "status">) =>
-    tasks.map((task) => (task.id === id ? { ...task, status } : task)),
+/** A project's tasks as cards, with a column per status, bucket or member. Dragging a card to another column changes that. */
+export function Board({ project, tasks: savedTasks, buckets, allTags, members, viewer, today }: BoardProps) {
+  const [tasks, showMove] = useOptimistic(savedTasks, (tasks, { id, ...fields }: Pick<Task, "id"> & Partial<Task>) =>
+    tasks.map((task) => (task.id === id ? { ...task, ...fields } : task)),
   );
   /** Why the last change to a task wasn't made, unless the task's own field says it. */
   const [refusal, setRefusal] = useState<{ task: Task; reason: string } | null>(null);
-  const [draggedTask, setDraggedTask] = useState<Task | null>(null);
+  /** The card being dragged, and the key of the column it comes from. */
+  const [dragged, setDragged] = useState<{ task: Task; from: string } | null>(null);
+  const [openBucketId, setOpenBucketId] = useState<string | null>(null);
 
-  // The open task is in the address, so that a link can open it and Back closes it.
+  // The grouping and the open task are in the address, so that a link can open them and Back closes the task.
   const pathname = usePathname();
-  const openTaskId = useSearchParams().get("task");
-  const openTask = tasks.find(({ id }) => id === openTaskId);
+  const query = useSearchParams();
+  const grouping = readGrouping(query.get("group"));
+  const openTask = tasks.find(({ id }) => id === query.get("task"));
+  const columns = listColumns(grouping, buckets, members, viewer);
+  const canManage = may(viewer, "manage the project");
+  const openBucket = buckets.find(({ id }) => id === openBucketId);
 
-  const move = (task: Task, status: TaskStatus) =>
+  /** Shows a change to a task at once, and takes it back when it is refused. */
+  const move = (task: Task, fields: Partial<Task>, save: (task: Task) => Promise<Outcome<Task>>) =>
     startTransition(async () => {
-      showMove({ id: task.id, status });
-      const reason = await attempt(setTaskStatus(task, status));
+      showMove({ id: task.id, ...fields });
+      const reason = await attempt(save(task));
       startTransition(() => setRefusal(reason ? { task, reason } : null));
     });
 
@@ -57,42 +69,90 @@ export function Board({ project, tasks: savedTasks, members, viewer, today }: Bo
           <Refusal reason={`${refusal.task.title}: ${refusal.reason}`} />
         </div>
       )}
+      <label className={styles.grouping}>
+        Group by
+        <select
+          value={grouping}
+          onChange={(event) => {
+            const group = event.target.value as Grouping;
+            window.history.replaceState(null, "", writeBoardAddress(pathname, { group }));
+          }}
+        >
+          {groupings.map((grouping) => (
+            <option key={grouping} value={grouping}>
+              {groupingNames[grouping]}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className={styles.board}>
-        {taskStatuses.map((status) => (
+        {columns.map((column) => (
           <Column
-            key={status}
-            status={status}
-            tasks={tasks.filter((task) => task.status === status)}
-            canDrop={draggedTask !== null && draggedTask.status !== status}
+            key={column.key}
+            name={column.name}
+            menu={
+              canManage &&
+              column.bucket && (
+                <button
+                  type="button"
+                  className={styles.menu}
+                  aria-label={`Change the bucket ${column.name}`}
+                  onClick={() => setOpenBucketId(column.key)}
+                >
+                  <MoreIcon />
+                </button>
+              )
+            }
+            tasks={tasks.filter(column.holds)}
+            // Another column can hold the task too, and dropping it there has to say why it can't move.
+            canDrop={dragged !== null && dragged.from !== column.key}
             onDrop={() => {
-              if (draggedTask) move(draggedTask, status);
+              if (dragged) move(dragged.task, column.shows, column.take);
               // The card leaves its column at once, and then Chrome doesn't say that the drag ended.
-              setDraggedTask(null);
+              setDragged(null);
             }}
             cardOf={(task) => (
               <Card
                 key={task.id}
                 task={task}
+                address={writeBoardAddress(pathname, { group: grouping, task: task.id })}
                 dueDate={findDueDate(task, project.startDate, today)}
                 assignees={findAssignees(task, members)}
-                canMove={may(viewer, "change a task", task)}
-                onDrag={setDraggedTask}
+                canMove={canMove(task, grouping, viewer)}
+                onDrag={(isDragged) => setDragged(isDragged ? { task, from: column.key } : null)}
               />
             )}
           >
-            {status === "Not Started" && may(viewer, "add tasks") && <NewTask projectId={project.id} members={members} />}
+            {column.start && may(viewer, "add tasks") && (
+              <NewTask projectId={project.id} members={members} start={column.start} />
+            )}
           </Column>
         ))}
+        {grouping === "bucket" && canManage && <NewBucket projectId={project.id} />}
       </div>
+      {openBucket && (
+        // Outside the columns, because Chrome lets go of an open dialog that moves along with its column.
+        <BucketDialog
+          key={openBucket.id}
+          projectId={project.id}
+          bucket={openBucket}
+          position={buckets.indexOf(openBucket) + 1}
+          isLast={openBucket === buckets.at(-1)}
+          onClose={() => setOpenBucketId(null)}
+        />
+      )}
       {openTask && (
         <TaskDetails
           key={openTask.id}
           task={openTask}
           members={members}
+          buckets={buckets}
+          allTags={allTags}
           viewer={viewer}
           moveRefusal={refusal?.task.id === openTask.id ? refusal.reason : null}
-          onMove={(status) => move(openTask, status)}
-          onClose={() => window.history.replaceState(null, "", pathname)}
+          onMove={(status) => move(openTask, { status }, (task) => setTaskStatus(task, status))}
+          onChangeBucket={(bucket) => move(openTask, { bucket }, (task) => updateTask(task, { bucket: bucket?.id ?? null }))}
+          onClose={() => window.history.replaceState(null, "", writeBoardAddress(pathname, { group: grouping }))}
           onLateRefusal={(reason) => setRefusal({ task: openTask, reason })}
         />
       )}
@@ -100,8 +160,17 @@ export function Board({ project, tasks: savedTasks, members, viewer, today }: Bo
   );
 }
 
+const groupingNames: Record<Grouping, string> = { status: "Status", bucket: "Bucket", member: "Member" };
+
+/** Whoever may take a free task can also drag it to themselves, on the Board with a column per member. */
+const canMove = (task: Task, grouping: Grouping, viewer: Member) =>
+  may(viewer, "change a task", task) ||
+  (grouping === "member" && mayTake(viewer, task));
+
 type ColumnProps = {
-  status: TaskStatus;
+  name: string;
+  /** What can be done with the column itself. */
+  menu: React.ReactNode;
   tasks: Task[];
   canDrop: boolean;
   onDrop: () => void;
@@ -109,13 +178,13 @@ type ColumnProps = {
   children: React.ReactNode;
 };
 
-function Column({ status, tasks, canDrop, onDrop, cardOf, children }: ColumnProps) {
+function Column({ name, menu, tasks, canDrop, onDrop, cardOf, children }: ColumnProps) {
   const [isOver, setIsOver] = useState(false);
-  const cards = tasks.map(cardOf);
+  const completed = tasks.filter(({ status }) => status === "Completed");
   return (
     <section
       className={styles.column}
-      aria-label={status}
+      aria-label={name}
       data-over={canDrop && isOver}
       onDragOver={(event) => {
         if (!canDrop) return;
@@ -132,20 +201,20 @@ function Column({ status, tasks, canDrop, onDrop, cardOf, children }: ColumnProp
       }}
     >
       <header>
-        <h2>{status}</h2>
+        <h2>{name}</h2>
         {tasks.length > 0 && <span className={styles.count}>{tasks.length}</span>}
+        {menu}
       </header>
       {children}
-      {status === "Completed" && cards.length > 0 ? (
+      {tasks.filter((task) => !completed.includes(task)).map(cardOf)}
+      {completed.length > 0 && (
         <details className={styles.fold}>
           <summary>
             <ChevronRightIcon />
             Completed tasks
           </summary>
-          {cards}
+          {completed.map(cardOf)}
         </details>
-      ) : (
-        cards
       )}
     </section>
   );
@@ -153,15 +222,16 @@ function Column({ status, tasks, canDrop, onDrop, cardOf, children }: ColumnProp
 
 type CardProps = {
   task: Task;
+  /** The Board with this task open. */
+  address: string;
   dueDate: string | null;
   assignees: Member[];
   canMove: boolean;
   /** The card is being dragged, or no longer is. */
-  onDrag: (task: Task | null) => void;
+  onDrag: (isDragged: boolean) => void;
 };
 
-function Card({ task, dueDate, assignees, canMove, onDrag }: CardProps) {
-  const address = `${usePathname()}?task=${task.id}`;
+function Card({ task, address, dueDate, assignees, canMove, onDrag }: CardProps) {
   const dateName = task.actualFinish ? "Finished" : "Due";
   return (
     <Link
@@ -171,14 +241,21 @@ function Card({ task, dueDate, assignees, canMove, onDrag }: CardProps) {
       data-status={task.status}
       // A link can be dragged unless it says otherwise.
       draggable={canMove}
-      onDragStart={() => onDrag(task)}
-      onDragEnd={() => onDrag(null)}
+      onDragStart={() => onDrag(true)}
+      onDragEnd={() => onDrag(false)}
       onNavigate={(event) => {
         // The task is already here, so there is nothing to fetch.
         event.preventDefault();
         window.history.pushState(null, "", address);
       }}
     >
+      {task.tags.length > 0 && (
+        <span className={styles.tags}>
+          {task.tags.map(({ id, name, color }) => (
+            <span key={id} style={tagColor(color)}>{name}</span>
+          ))}
+        </span>
+      )}
       <span className={styles.body}>
         <StatusIcon status={task.status} />
         <span>
@@ -186,6 +263,7 @@ function Card({ task, dueDate, assignees, canMove, onDrag }: CardProps) {
           <span className={styles.facts}>
             <span>{task.duration === 1 ? "1 day" : `${task.duration} days`}</span>
             {task.status !== "Completed" && task.progress > 0 && <span>{task.progress}%</span>}
+            <FileCount count={task.attachments.length} />
           </span>
         </span>
       </span>
@@ -201,6 +279,18 @@ function Card({ task, dueDate, assignees, canMove, onDrag }: CardProps) {
         <People assignees={assignees} />
       </span>
     </Link>
+  );
+}
+
+function FileCount({ count }: { count: number }) {
+  const label = count === 1 ? "1 file" : `${count} files`;
+  return (
+    count > 0 && (
+      <span className={styles.files} role="img" aria-label={label} title={label}>
+        <AttachIcon />
+        {count}
+      </span>
+    )
   );
 }
 
@@ -224,13 +314,20 @@ function People({ assignees }: { assignees: Member[] }) {
   );
 }
 
+type NewTaskProps = {
+  projectId: string;
+  members: Member[];
+  /** What puts the task in the column it is added to. */
+  start: NonNullable<BoardColumn["start"]>;
+};
+
 /** A button that turns into a field for a title, and stays open to add one task after another. */
-function NewTask({ projectId, members }: { projectId: string; members: Member[] }) {
+function NewTask({ projectId, members, start }: NewTaskProps) {
   const [isOpen, setIsOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const [title, setTitle] = useState("");
-  const [assignee, setAssignee] = useState("");
+  const [assignee, setAssignee] = useState(start.assignee ?? "");
   const [refusal, setRefusal] = useState<string | null>(null);
 
   function add(event: SubmitEvent) {
@@ -238,7 +335,7 @@ function NewTask({ projectId, members }: { projectId: string; members: Member[] 
     // Emptied at once, so that the next title can be typed while this one is saved.
     setTitle("");
     startTransition(async () => {
-      const reason = await attempt(createTask(projectId, { title, assignees: assignee ? [assignee] : [] }));
+      const reason = await attempt(createTask(projectId, { title, assignees: assignee ? [assignee] : [], bucket: start.bucket }));
       startTransition(() => {
         setRefusal(reason);
         if (!reason) return;
@@ -250,7 +347,7 @@ function NewTask({ projectId, members }: { projectId: string; members: Member[] 
   }
 
   function close() {
-    setAssignee("");
+    setAssignee(start.assignee ?? "");
     setIsOpen(false);
   }
 

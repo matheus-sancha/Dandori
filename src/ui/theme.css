@@ -30,6 +30,23 @@
   --person: light-dark(#c8d1fa, #2c3c85);
   --on-person: light-dark(#2c3c85, #c8d1fa);
 
+  --tag-blue: light-dark(#a9d3f2, #004377);
+  --on-tag-blue: light-dark(#004377, #a9d3f2);
+  --tag-orange: light-dark(#fdcfb4, #8a3707);
+  --on-tag-orange: light-dark(#8a3707, #fdcfb4);
+  --tag-green: light-dark(#9fd89f, #094509);
+  --on-tag-green: light-dark(#094509, #9fd89f);
+  --tag-pink: light-dark(#f7c0e3, #80215d);
+  --on-tag-pink: light-dark(#80215d, #f7c0e3);
+  --tag-yellow: light-dark(#ecdfa5, #6c5700);
+  --on-tag-yellow: light-dark(#6c5700, #ecdfa5);
+  --tag-purple: light-dark(#d2ccf8, #3f3682);
+  --on-tag-purple: light-dark(#3f3682, #d2ccf8);
+  --tag-teal: light-dark(#9bd9db, #02494c);
+  --on-tag-teal: light-dark(#02494c, #9bd9db);
+  --tag-red: light-dark(#f1bbbc, #751d1f);
+  --on-tag-red: light-dark(#751d1f, #f1bbbc);
+
   --shadow-low: 0 0 2px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 24%)),
     0 1px 2px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 28%));
   --shadow-high: 0 0 2px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 24%)),

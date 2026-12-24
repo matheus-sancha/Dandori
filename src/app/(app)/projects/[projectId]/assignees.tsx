@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
 import type { Member, Task } from "@/model";
-import { may } from "@/rights";
+import { may, mayTake } from "@/rights";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { CloseIcon } from "@/ui/icons";
-import { Refusal } from "@/ui/refusal";
-import styles from "./assignees.module.css";
+import { useSave } from "../use-save";
+import { TaskSection } from "./task-section";
+import styles from "./task-section.module.css";
 
 type AssigneesProps = {
   task: Task;
@@ -22,22 +22,14 @@ type AssigneesProps = {
 
 /** Who a task is assigned to, with what the viewer may change about it. */
 export function Assignees({ task, members, viewer, assign, unassign, take }: AssigneesProps) {
-  const [isSaving, startSaving] = useTransition();
-  const [refusal, setRefusal] = useState<string | null>(null);
-  const save = (change: () => Promise<string | null>) =>
-    startSaving(async () => {
-      const reason = await change();
-      startSaving(() => setRefusal(reason));
-    });
-
+  const { isSaving, refusal, save } = useSave();
   const canChange = may(viewer, "change a task", task);
   const assignees = findAssignees(task, members);
   const others = findAssignable(members).filter(({ id }) => !task.assignees.includes(id));
   return (
-    <section className={styles.assignees} aria-label="Assigned to">
-      <h3>Assigned to</h3>
+    <TaskSection title="Assigned to" refusal={refusal}>
       {assignees.length > 0 ? (
-        <ul>
+        <ul className={styles.chips}>
           {assignees.map(({ id, name }) => (
             <li key={id}>
               <Avatar name={name} small />
@@ -80,14 +72,13 @@ export function Assignees({ task, members, viewer, assign, unassign, take }: Ass
             </select>
           </Field>
         )}
-        {assignees.length === 0 && may(viewer, "take a task") && (
+        {mayTake(viewer, task) && (
           <Button type="button" disabled={isSaving} onClick={() => save(take)}>
             Take this task
           </Button>
         )}
       </div>
-      <Refusal reason={refusal} />
-    </section>
+    </TaskSection>
   );
 }
 

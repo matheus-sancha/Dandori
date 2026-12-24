@@ -1,6 +1,5 @@
 "use client";
 
-import { useState, useTransition } from "react";
 import type { Member, Outcome, Role } from "@/model";
 import { may } from "@/rights";
 import { Avatar } from "@/ui/avatar";
@@ -10,6 +9,7 @@ import { Field } from "@/ui/field";
 import { Refusal } from "@/ui/refusal";
 import { addMember, changeRole, removeMember } from "../../actions";
 import { attempt } from "../../attempt";
+import { useSave } from "../../use-save";
 import styles from "./members.module.css";
 
 type MembersProps = {
@@ -22,13 +22,8 @@ type MembersProps = {
 
 /** Who is in a project and as what. Its Lead can change that here. */
 export function Members({ projectId, members, viewer, peopleToAdd }: MembersProps) {
-  const [isSaving, startSaving] = useTransition();
-  const [refusal, setRefusal] = useState<string | null>(null);
-  const save = (change: () => Promise<Outcome<unknown>>) =>
-    startSaving(async () => {
-      const reason = await attempt(change());
-      startSaving(() => setRefusal(reason));
-    });
+  const { isSaving, refusal, save: saveChange } = useSave();
+  const save = (change: () => Promise<Outcome<unknown>>) => saveChange(() => attempt(change()));
 
   const canManage = may(viewer, "manage the project");
   return (
@@ -60,7 +55,7 @@ export function Members({ projectId, members, viewer, peopleToAdd }: MembersProp
                   <ConfirmButton
                     action="Make Lead"
                     fullAction={`Make ${member.name} the Lead`}
-                    consequence="You stay in the project as a Member. From then on, only the new Lead can change its settings and members."
+                    consequence="You stay in the project as a Member. From then on, only the new Lead can change its settings, members and buckets."
                     disabled={isSaving}
                     onConfirm={() => save(() => changeRole(projectId, member.id, "Lead"))}
                   />

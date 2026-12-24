@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import type { Member, Project, Task } from "@/model";
+import type { Bucket, Member, Project, Task } from "@/model";
 import { isAllowed } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
@@ -11,6 +11,11 @@ export const taskColumns = `
   tasks.id, tasks.project_id as "projectId", tasks.title, tasks.notes, tasks.duration, tasks.status,
   case when tasks.status = 'Completed' then 100 else tasks.progress end as progress,
   array(select person_id::text from dandori.task_assignees where task_id = tasks.id order by assigned_at, person_id) as assignees,
+  (select json_build_object('id', id, 'name', name) from dandori.buckets where id = tasks.bucket_id) as bucket,
+  (select coalesce(json_agg(json_build_object('id', tags.id, 'name', tags.name, 'color', tags.color) order by task_tags.added_at), '[]')
+   from dandori.task_tags join dandori.tags on tags.id = task_tags.tag_id where task_tags.task_id = tasks.id) as tags,
+  (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'url', url) order by added_at), '[]')
+   from dandori.attachments where task_id = tasks.id) as attachments,
   tasks.actual_start::text as "actualStart", tasks.actual_finish::text as "actualFinish"`;
 
 const personColumns = `people.id, people.kind, people.name, people.github_login as "githubLogin"`;
@@ -69,6 +74,17 @@ export async function listMembers(person: Person, projectId: string, db: Pick<Po
      where memberships.project_id = $1
        and exists (select from dandori.memberships where project_id = $1 and person_id = $2)
      order by memberships.role <> 'Lead', people.name, people.id`,
+    [projectId, person.id],
+  );
+  return rows;
+}
+
+/** A project's buckets, in the Lead's order. There are none for someone who isn't a member of it. */
+export async function listBuckets(person: Person, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Bucket[]> {
+  const { rows } = await db.query<Bucket>(
+    `select buckets.id, buckets.name from dandori.buckets
+     join dandori.memberships on memberships.project_id = buckets.project_id
+     where buckets.project_id = $1 and memberships.person_id = $2 order by buckets.position`,
     [projectId, person.id],
   );
   return rows;
