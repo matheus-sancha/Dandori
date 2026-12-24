@@ -5,6 +5,7 @@ import { listActivity, summarizeActivity } from "@/server/activity";
 import { noSuchProject, noSuchTask } from "@/server/commands";
 import { today } from "@/server/config";
 import { findProjectId, listBuckets, listGoals, listMembers, listPlans } from "@/server/projects";
+import { nameAuthor } from "@/ui/author-words";
 
 /*
  * What the tools answer, written for a reader who has only this answer: it names people, buckets and other tasks beside
@@ -90,9 +91,9 @@ export async function getTask(caller: Participant, taskId: string) {
   return {
     ...task,
     activity: {
-      newestFirst: entries.map(({ day, time, author, ...entry }) => ({
+      newestFirst: entries.map(({ day, time, ...entry }) => ({
         at: `${day} ${time}`,
-        by: author.name,
+        by: nameAuthor(entry),
         ...(entry.kind === "note" ? { note: entry.text, isBlocked: entry.isBlocked } : { change: entry.text }),
       })),
       hasOlder,

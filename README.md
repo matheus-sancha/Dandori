@@ -49,7 +49,18 @@ Dandori runs on the free plans of Vercel and Supabase. Below, APP is the app's a
 
 Every push to `main` is then deployed. The deployment first applies new database migrations, and stops if one fails, so the version that is online stays online.
 
-To use Dandori from the Claude app, add a custom connector with the address `APP/api/mcp`.
+## Connect the Claude app
+
+With this connector you can ask Claude in a chat to list, add or change your tasks, hand them over, approve them or post notes. Below, APP is the app's address.
+
+1. **Sign in once at APP** in your browser, so that Dandori knows you.
+2. **Add the connector:** in Claude, open **Customize → Connectors**, choose **+ Add** and then **Add custom connector**. Name it Dandori, with `APP/api/mcp` as its address, and choose to sign in now.
+3. **Allow it:** Claude sends you to Dandori, which asks whether Claude may use it as you. Choose **Allow**.
+4. **Check it:** turn the connector on in a chat, and ask Claude to list your Dandori projects.
+
+Claude works as you, with your rights, and the activity shows what it did as "Your Name via Claude". It can't change links, milestones or baselines.
+
+If Claude says that it has to connect to Dandori again, do that under **Customize → Connectors**. A connection from before Dandori kept the names of apps needs that once.
 
 ## Connect an agent
 

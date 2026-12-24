@@ -1,4 +1,3 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, expect, inject, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
@@ -26,6 +25,7 @@ import { listMembers, listPeopleToAdd, listTasks } from "../src/server/projects.
 import { startApp } from "./support/app.ts";
 import { launchChrome } from "./support/chrome.ts";
 import { createDatabase } from "./support/database.ts";
+import { askTool, connect, initialize } from "./support/mcp-client.ts";
 import { expectAccentToBeReplaceable, findSidewaysScrolling, phone, signIn } from "./support/screens.ts";
 
 const ada = { id: "0b0e7a52-6a0f-4f0e-9a55-3f1f5e3c9a01", kind: "person" as const, githubLogin: "ada-l", name: "Ada Lovelace" };
@@ -78,44 +78,8 @@ function done<T>(outcome: Outcome<T>): T {
 const addTask = async (title: string, fields: Partial<Parameters<typeof createTask>[1]> = {}): Promise<Task> =>
   done(await createTask(ada, { projectId: project.id, title, ...fields }));
 
-function call(token: string | null) {
-  return fetch(`${app.url}/api/mcp`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json, text/event-stream",
-      "Content-Type": "application/json",
-      ...(token !== null && { Authorization: `Bearer ${token}` }),
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } },
-    }),
-  });
-}
-
-/** An agent's app, which calls tools over HTTP with its token. */
-async function connect(token: string) {
-  const client = new Client({ name: "test", version: "1" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(`${app.url}/api/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }),
-  );
-  return client;
-}
-
-async function callTool(name: string, input: Record<string, unknown> = {}, as = token) {
-  const client = await connect(as);
-  const { isError, content } = await client.callTool({ name, arguments: input });
-  await client.close();
-  return { isError, text: (content[0] as { text: string }).text };
-}
-
-/** Calls a tool that answers data, and reads it. */
-async function ask(...toolCall: Parameters<typeof callTool>) {
-  const { isError, text } = await callTool(...toolCall);
-  return isError ? { refused: text } : JSON.parse(text);
-}
+/** Calls a tool as the engineer, or with another agent's token. */
+const ask = (name: string, input: Record<string, unknown> = {}, as = token) => askTool(app.url, as, name, input);
 
 const openPage = async () => {
   const page = await chrome.newPage({ baseURL: app.url, storageState: session });
@@ -131,18 +95,17 @@ test("a token is kept only as a hash", async () => {
 });
 
 test("a call with an agent's token acts as that agent, and one without a token is told where to sign in", async () => {
-  expect((await call(token)).status).toBe(200);
-  expect((await callTool("whoami")).text).toBe("Engineer");
+  expect((await initialize(app.url, token)).status).toBe(200);
   expect((await ask("get_project", { projectId: project.id })).you).toEqual({ id: engineer.id, role: "Member" });
 
-  const missing = await call(null);
+  const missing = await initialize(app.url);
   expect(missing.status).toBe(401);
   expect(missing.headers.get("www-authenticate")).toMatch(/^Bearer resource_metadata=/);
 });
 
 test("a replaced or revoked token is refused from the next call on, and a new one works", async () => {
   const expectRefusal = async (token: string) => {
-    const response = await call(token);
+    const response = await initialize(app.url, token);
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toMatch(/^Bearer error="invalid_token", resource_metadata=/);
   };
@@ -150,19 +113,19 @@ test("a replaced or revoked token is refused from the next call on, and a new on
 
   const second = done(await replaceToken(ada, engineer.id)).token;
   await expectRefusal(token);
-  expect((await call(second)).status).toBe(200);
+  expect((await initialize(app.url, second)).status).toBe(200);
 
   done(await revokeToken(ada, engineer.id));
   await expectRefusal(second);
 
   const third = done(await replaceToken(ada, engineer.id)).token;
   await expectRefusal(second);
-  expect((await call(third)).status).toBe(200);
+  expect((await initialize(app.url, third)).status).toBe(200);
 });
 
 test("an agent of someone who may no longer use Dandori is refused, and can't be added to a project", async () => {
   const { id, token } = done(await createAgent(mary, { name: "Mary's agent", icon: "Writer" }));
-  expect((await call(token)).status).toBe(401);
+  expect((await initialize(app.url, token)).status).toBe(401);
   expect((await listPeopleToAdd(ada, project.id)).map(({ id }) => id)).not.toContain(id);
   expect((await addMember(ada, { projectId: project.id, memberId: id, role: "Member" })).ok).toBe(false);
 });
@@ -394,7 +357,7 @@ test("each tool refuses what the agent may not do, with the reason that a person
 });
 
 test("the tools offer every field that the commands take, and refuse one that doesn't exist", async () => {
-  const client = await connect(token);
+  const client = await connect(app.url, token);
   const { tools } = await client.listTools();
   await client.close();
   const fieldsOf = (name: string) => Object.keys(tools.find((tool) => tool.name === name)!.inputSchema.properties!);

@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Agent, Outcome, Participant, Task } from "@/model";
+import type { Outcome, Participant, Task } from "@/model";
 import * as commands from "@/server/commands";
 import { getProject, getTask, listProjects, listTasks, readTask } from "./reads";
 
@@ -9,17 +9,6 @@ const { projectId, taskId } = commands;
 /** Every tool the MCP endpoint offers. `caller` is the person or agent the request acts as. */
 export function registerTools(server: McpServer, caller: Participant): void {
   const annotations = { readOnlyHint: true, openWorldHint: false };
-
-  server.registerTool(
-    "whoami",
-    {
-      title: "Who am I",
-      description: "Returns the GitHub login of the person signed in to Dandori, or the name of the agent whose token this is.",
-      inputSchema: z.object({}),
-      annotations,
-    },
-    async () => ({ content: [{ type: "text", text: caller.kind === "agent" ? caller.name : caller.githubLogin }] }),
-  );
 
   server.registerTool(
     "list_projects",
@@ -72,15 +61,14 @@ export function registerTools(server: McpServer, caller: Participant): void {
     async ({ taskId }) => answer(await getTask(caller, taskId)),
   );
 
-  // What a person changes through an app would look as if they did it by hand.
-  if (caller.kind === "agent") registerChanges(server, caller);
+  registerChanges(server, caller);
 }
 
 /**
  * The tools that change something. Each hands its input to a command, with the command's own schema, so the rules and the
  * fields are the same as on the screens. They answer the task as it is afterwards.
  */
-function registerChanges(server: McpServer, agent: Agent): void {
+function registerChanges(server: McpServer, caller: Participant): void {
   function register<Input extends z.ZodObject>(
     name: string,
     { title, description, input }: { title: string; description: string; input: Input },
@@ -92,7 +80,7 @@ function registerChanges(server: McpServer, agent: Agent): void {
       { title, description, inputSchema: input.strict(), annotations: { readOnlyHint: false, openWorldHint: false } },
       async (given) => {
         const outcome = await command(given as z.output<Input>);
-        return answer(outcome.ok ? await readTask(agent, outcome.value.id) : outcome.reason);
+        return answer(outcome.ok ? await readTask(caller, outcome.value.id) : outcome.reason);
       },
     );
   }
@@ -104,32 +92,32 @@ function registerChanges(server: McpServer, agent: Agent): void {
       description: "Adds a task to a project. The project's Lead links it to the others, and picks its reviewer.",
       input: commands.createTaskInput,
     },
-    (input) => commands.createTask(agent, input),
+    (input) => commands.createTask(caller, input),
   );
   register(
     "update_task",
     {
       title: "Update a task",
       description:
-        "Changes the fields you give of a task that is assigned to you, and leaves the others. Set the status to On Going when you start. To hand it over when it is done, use submit_for_review.",
+        "Changes the fields you give of a task, and leaves the others. The Lead can change every task, and a Member those assigned to them. Set the status to On Going when you start. To hand it over when it is done, use submit_for_review.",
       input: commands.updateTaskInput,
     },
-    (input) => commands.updateTask(agent, input),
+    (input) => commands.updateTask(caller, input),
   );
   register(
     "add_subtask",
     { title: "Add a subtask", description: "Adds a subtask to a task, after the others.", input: commands.addSubtaskInput },
-    (input) => commands.addSubtask(agent, input),
+    (input) => commands.addSubtask(caller, input),
   );
   register(
     "update_subtask",
     {
       title: "Update a subtask",
       description:
-        "Changes the fields you give of a subtask, when it or its task is assigned to you. Starting a subtask also starts its task. get_task has the ids of a task's subtasks.",
+        "Changes the fields you give of a subtask, and leaves the others. The Lead can change every subtask, and a Member those that are assigned to them or in a task that is. Starting a subtask also starts its task. get_task has the ids of a task's subtasks.",
       input: commands.updateSubtaskInput,
     },
-    (input) => commands.updateSubtask(agent, input),
+    (input) => commands.updateSubtask(caller, input),
   );
   register(
     "claim_task",
@@ -138,7 +126,7 @@ function registerChanges(server: McpServer, agent: Agent): void {
       description: "Assigns a task to you when nobody holds it. To find one, use list_tasks with assignedTo nobody.",
       input: commands.claimTaskInput,
     },
-    (input) => commands.claimTask(agent, input),
+    (input) => commands.claimTask(caller, input),
   );
   register(
     "submit_for_review",
@@ -147,7 +135,7 @@ function registerChanges(server: McpServer, agent: Agent): void {
       description: "Hands your task over to its reviewer. Every subtask has to be Completed or Cancelled first, and the Lead has to have picked a reviewer.",
       input: commands.reviewInput,
     },
-    (input) => commands.submitForReview(agent, input),
+    (input) => commands.submitForReview(caller, input),
   );
   register(
     "review_task",
@@ -156,7 +144,7 @@ function registerChanges(server: McpServer, agent: Agent): void {
       description: "Approves a task that is In Review with you as its reviewer, or sends it back. Say what has to change with post_note.",
       input: commands.reviewInput.extend({ verdict: z.enum(["approve", "send back"]) }),
     },
-    ({ verdict, ...input }) => (verdict === "approve" ? commands.approve(agent, input) : commands.sendBack(agent, input)),
+    ({ verdict, ...input }) => (verdict === "approve" ? commands.approve(caller, input) : commands.sendBack(caller, input)),
   );
   register(
     "post_note",
@@ -165,7 +153,7 @@ function registerChanges(server: McpServer, agent: Agent): void {
       description: "Says something on a task's activity, such as what is done and what is next. Mark it as Blocked when you can't go on without help.",
       input: commands.postNoteInput,
     },
-    (input) => commands.postNote(agent, input),
+    (input) => commands.postNote(caller, input),
   );
 }
 

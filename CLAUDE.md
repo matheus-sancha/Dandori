@@ -26,8 +26,8 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 | `src/flags.ts` | Works out what about a task needs attention: Blocked, Needs reviewer, Quiet, Late and Unplaced, and a subtask that is due outside its task's dates |
 | `src/project-status.ts` | Works out how a project is doing from its plan: its status and why, its progress and that of each milestone, its next milestone and its finish |
 | `src/subtasks.ts` | Which subtasks are open and which count, for the commands and the screens |
-| `src/server/` | Code that runs only on the server. `people.ts` says who is asking, `agents.ts` holds the agents that people own and their tokens, `commands.ts` makes every change to a project, `projects.ts` reads them, `activity.ts` reads what happened to tasks, with `activity-words.ts` to say it in words, and `tags.ts` reads the tags that all projects share |
-| `src/mcp/` | The tools that agents can call, in `tools.ts`, and what the ones that read answer, in `reads.ts` |
+| `src/server/` | Code that runs only on the server. `people.ts` says who is asking, `agents.ts` holds the agents that people own and their tokens, `apps.ts` the names of the apps that act for people, `commands.ts` makes every change to a project, `projects.ts` reads them, `activity.ts` reads what happened to tasks, with `activity-words.ts` to say it in words, and `tags.ts` reads the tags that all projects share |
+| `src/mcp/` | The tools that agents, and apps that act for people, can call, in `tools.ts`, and what the ones that read answer, in `reads.ts` |
 | `db/migrations/` | Database changes. Read its `README.md` before adding one |
 
 ## Rules

@@ -2,9 +2,10 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { Participant, Person } from "@/model";
 import { getAgent, isAgentToken } from "./agents";
+import { getAppName } from "./apps";
 import { isAllowed } from "./config";
 import { database } from "./database";
-import { getGithubAccount, getUserId, getUserIdFromAccessToken, type GithubAccount } from "./session";
+import { getGithubAccount, getUserId, readAppToken, type GithubAccount } from "./session";
 
 export type Visitor =
   | { status: "signed-out" }
@@ -36,11 +37,16 @@ export async function requirePerson(path: string): Promise<Person> {
   return visitor.person;
 }
 
-/** Who a request to the MCP endpoint acts as: an agent, or the person an app such as Claude acts for. It is null when the token isn't valid. */
+/**
+ * Who a request to the MCP endpoint acts as: an agent, or the person an app such as Claude acts for. It is null when the
+ * token isn't valid. So it is when the app has no name here, because its changes would look as if the person made them.
+ */
 export async function getCaller(token: string): Promise<Participant | null> {
   if (isAgentToken(token)) return getAgent(token);
-  const userId = await getUserIdFromAccessToken(token);
-  return userId ? findAllowedPerson(userId) : null;
+  const signIn = await readAppToken(token);
+  const app = signIn && (await getAppName(signIn.appId));
+  const person = app && (await findAllowedPerson(signIn.userId));
+  return person ? { ...person, app } : null;
 }
 
 /** Keeps someone's username and name as they are on GitHub now. Does nothing for someone who was never let in. */

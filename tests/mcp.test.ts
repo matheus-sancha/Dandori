@@ -1,9 +1,10 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Client, StreamableHTTPClientTransport, type ClientOptions } from "@modelcontextprotocol/client";
 import { beforeAll, expect, inject, onTestFinished, test } from "vitest";
 import { startApp, type AppSettings } from "./support/app.ts";
 import { Browser } from "./support/browser.ts";
+import { openRequest } from "./support/fake-supabase.ts";
+import { connect, initialize } from "./support/mcp-client.ts";
 
 const appUrl = inject("appUrl");
 const settings = inject("appSettings");
@@ -13,41 +14,16 @@ const mcpUrl = (app: string) => `${app}/api/mcp`;
 const metadataUrl = (app: string) => `${app}/.well-known/oauth-protected-resource/api/mcp`;
 
 beforeAll(async () => {
-  await new Browser(appUrl).signIn("ada-l");
+  const browser = new Browser(appUrl);
+  await browser.open(`/oauth/consent?authorization_id=${openRequest}`);
+  await browser.signIn("ada-l");
+  await browser.press("Allow");
 });
 
 async function startAppWith(changed: Partial<AppSettings>): Promise<string> {
   const app = await startApp({ ...settings, ...changed });
   onTestFinished(() => void app.stop());
   return app.url;
-}
-
-/** A client that acts for Ada. */
-async function connect(options?: ClientOptions): Promise<Client> {
-  const client = new Client({ name: "test", version: "1" }, options);
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(mcpUrl(appUrl)), {
-      requestInit: { headers: { Authorization: `Bearer ${tokens.ada}` } },
-    }),
-  );
-  return client;
-}
-
-function initialize(app: string, token?: string) {
-  return fetch(mcpUrl(app), {
-    method: "POST",
-    headers: {
-      Accept: "application/json, text/event-stream",
-      "Content-Type": "application/json",
-      ...(token && { Authorization: `Bearer ${token}` }),
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } },
-    }),
-  });
 }
 
 async function expectToBeSentToSignIn(response: Response, app: string) {
@@ -57,23 +33,29 @@ async function expectToBeSentToSignIn(response: Response, app: string) {
   );
 }
 
-test("a signed-in person's client can initialize and learn who they are", async () => {
-  const client = await connect();
+test("an app that acts for someone can initialize, and is offered every tool", async () => {
+  const client = await connect(appUrl, tokens.ada);
   expect(client.getServerVersion()?.name).toBe("dandori");
-  const result = await client.callTool({ name: "whoami", arguments: {} });
-  expect(result.content).toEqual([{ type: "text", text: "ada-l" }]);
-  await client.close();
-});
-
-test("a person's client isn't offered tools that change something", async () => {
-  const client = await connect();
   const { tools } = await client.listTools();
-  expect(tools.map(({ name }) => name)).toEqual(["whoami", "list_projects", "get_project", "list_tasks", "get_task"]);
+  expect(tools.map(({ name }) => name)).toEqual([
+    "list_projects",
+    "get_project",
+    "list_tasks",
+    "get_task",
+    "create_task",
+    "update_task",
+    "add_subtask",
+    "update_subtask",
+    "claim_task",
+    "submit_for_review",
+    "review_task",
+    "post_note",
+  ]);
   await client.close();
 });
 
 test("a client can't keep a connection open to wait for changes", async () => {
-  const client = await connect({ versionNegotiation: { mode: "auto" } });
+  const client = await connect(appUrl, tokens.ada, { versionNegotiation: { mode: "auto" } });
   expect(client.getServerCapabilities()?.tools?.listChanged).toBe(false);
   await expect(client.listen({ toolsListChanged: true })).rejects.toThrow("Subscription limit reached");
   await client.close();
@@ -90,6 +72,7 @@ test.each([
   ["shaped like a token but unreadable", "aaaa.bbbb.cccc"],
   ["signed by someone else", tokens.ada.replace(/[^.]+$/, tokens.grace.split(".")[2]!)],
   ["expired", tokens.adaExpired],
+  ["from a browser, and not from an app", tokens.adaInBrowser],
   ["from someone who isn't on the allowed list", tokens.grace],
 ])("a token that is %s is refused and told where to sign in", async (_, token) => {
   await expectToBeSentToSignIn(await initialize(appUrl, token), appUrl);

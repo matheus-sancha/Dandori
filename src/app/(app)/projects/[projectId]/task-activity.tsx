@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ActivityEntry, ActivityPage, Member, Task } from "@/model";
 import { may } from "@/rights";
+import { nameAuthor } from "@/ui/author-words";
 import { Avatar, nameWithOwner } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { groupByDay, nameDay } from "@/ui/day";
@@ -100,7 +101,7 @@ export function TaskActivity({ task, lastEntry, viewer, today, draft, onDraft, p
                     <li key={entry.id} className={styles.change}>
                       <Avatar who={entry.author} small />
                       <span>
-                        <span title={nameWithOwner(entry.author)}>{entry.author.name}</span> {entry.text}, {entry.time}
+                        <span title={nameWithOwner(entry.author)}>{nameAuthor(entry)}</span> {entry.text}, {entry.time}
                       </span>
                     </li>
                   ),
@@ -157,7 +158,7 @@ function Note({ note, isOwn }: { note: ActivityEntry & { kind: "note" }; isOwn: 
       {!isOwn && <Avatar who={note.author} />}
       <div>
         <p className={styles.byline}>
-          {note.author.name}, {note.isBlocked && <><strong>blocked</strong>, </>}
+          {nameAuthor(note)}, {note.isBlocked && <><strong>blocked</strong>, </>}
           {note.time}
         </p>
         <p className={styles.bubble}>{note.text}</p>
