@@ -239,8 +239,8 @@ test("whoever may not change a task reads its bucket, tags and files, and can't 
   await details(grace).getByText("Food", { exact: true }).waitFor();
   await details(grace).getByText("Catering").waitFor();
   await details(grace).getByRole("link", { name: "Menu" }).waitFor();
-  expect(await details(grace).getByRole("button").allTextContents()).toEqual(["", "Take this task"]);
-  expect(await details(grace).getByRole("textbox").count()).toBe(0);
+  expect(await details(grace).getByRole("button").allTextContents()).toEqual(["", "Take this task", "Add subtask"]);
+  expect(await details(grace).getByRole("textbox").count()).toBe(1);
 });
 
 test.each(["light", "dark"] as const)("with buckets, a phone only scrolls the Board sideways, and the %s accent can be replaced", async (colorScheme) => {

@@ -7,11 +7,12 @@ import { flushSync } from "react-dom";
 import type { Bucket, Member, Outcome, Project, Tag, Task } from "@/model";
 import { may, mayTake } from "@/rights";
 import { findDueDate } from "@/schedule";
+import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
-import { AddIcon, AttachIcon, CalendarIcon, ChevronRightIcon, MoreIcon, PersonAddIcon } from "@/ui/icons";
+import { AddIcon, AttachIcon, CalendarIcon, ChevronRightIcon, MoreIcon, PersonAddIcon, SubtasksIcon } from "@/ui/icons";
 import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
 import { tagColor } from "@/ui/tag-color";
@@ -263,8 +264,10 @@ function Card({ task, address, dueDate, assignees, canMove, onDrag }: CardProps)
           <span className={styles.facts}>
             <span>{task.duration === 1 ? "1 day" : `${task.duration} days`}</span>
             {task.status !== "Completed" && task.progress > 0 && <span>{task.progress}%</span>}
+            <SubtaskCount task={task} />
             <FileCount count={task.attachments.length} />
           </span>
+          <OpenSubtasks task={task} />
         </span>
       </span>
       <span className={styles.footer}>
@@ -282,11 +285,45 @@ function Card({ task, address, dueDate, assignees, canMove, onDrag }: CardProps)
   );
 }
 
+/** How many subtasks a card names. */
+const mostSubtasks = 3;
+
+function OpenSubtasks({ task }: { task: Task }) {
+  const open = listOpenSubtasks(task);
+  return (
+    open.length > 0 && (
+      <span className={styles.subtasks}>
+        {open.slice(0, mostSubtasks).map(({ id, title, status }) => (
+          <span key={id}>
+            <StatusIcon status={status} />
+            {title}
+          </span>
+        ))}
+        {open.length > mostSubtasks && <span>+{open.length - mostSubtasks} more</span>}
+      </span>
+    )
+  );
+}
+
+function SubtaskCount({ task }: { task: Task }) {
+  const counted = listCountedSubtasks(task);
+  const done = counted.length - listOpenSubtasks(task).length;
+  const label = `${done} of ${counted.length} subtasks completed`;
+  return (
+    counted.length > 0 && (
+      <span className={styles.fact} role="img" aria-label={label} title={label}>
+        <SubtasksIcon />
+        {done}/{counted.length}
+      </span>
+    )
+  );
+}
+
 function FileCount({ count }: { count: number }) {
   const label = count === 1 ? "1 file" : `${count} files`;
   return (
     count > 0 && (
-      <span className={styles.files} role="img" aria-label={label} title={label}>
+      <span className={styles.fact} role="img" aria-label={label} title={label}>
         <AttachIcon />
         {count}
       </span>

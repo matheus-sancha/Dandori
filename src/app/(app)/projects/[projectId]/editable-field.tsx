@@ -1,0 +1,67 @@
+"use client";
+
+import { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
+import { Field } from "@/ui/field";
+
+/** An empty field isn't the number 0. */
+export const parseNumber = (text: string) => (text.trim() ? Number(text) : NaN);
+
+type EditableFieldProps = {
+  label: string;
+  kind: "line" | "number" | "date" | "text";
+  value: string;
+  /** Answers why the new value was refused, or null when it was saved. */
+  save: (text: string) => Promise<string | null>;
+};
+
+/** A field that saves when the person leaves it, presses Enter in a single line, or closes what it is in. */
+export function EditableField({ label, kind, value, save }: EditableFieldProps) {
+  /** What was typed and isn't saved, or null when the field shows the saved value. */
+  const [draft, setDraft] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  /** What was typed last. It is sent once, and again after it was refused. */
+  const lastEdit = useRef({ text: value, isSent: true });
+
+  function send() {
+    const edit = lastEdit.current;
+    if (edit.isSent) return;
+    edit.isSent = true;
+    startTransition(async () => {
+      const reason = await save(edit.text);
+      // Something newer was typed since, and what comes of that is what counts.
+      if (lastEdit.current !== edit) return;
+      edit.isSent = reason === null;
+      startTransition(() => {
+        setRefusal(reason);
+        if (!reason) setDraft(null);
+      });
+    });
+  }
+
+  const sendOnClose = useEffectEvent(send);
+  useEffect(() => () => sendOnClose(), []);
+
+  const field = {
+    value: draft ?? value,
+    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const text = kind === "line" ? event.target.value.replace(/\s*\n\s*/g, " ") : event.target.value;
+      setDraft(text);
+      lastEdit.current = { text, isSent: false };
+    },
+    onBlur: send,
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.key !== "Enter" || kind === "text" || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      send();
+    },
+  };
+  return (
+    <Field label={label} reason={refusal}>
+      {kind === "number" || kind === "date" ? (
+        <input type={kind} {...field} />
+      ) : (
+        <textarea data-kind={kind} rows={1} {...field} />
+      )}
+    </Field>
+  );
+}

@@ -68,6 +68,18 @@ export async function claimTask({ projectId, id }: TaskAddress) {
   return show(await commands.claimTask(await requireBoardUser(projectId), { taskId: id }));
 }
 
+export async function addSubtask({ projectId, id }: TaskAddress, fields: Omit<Parameters<typeof commands.addSubtask>[1], "taskId">) {
+  return show(await commands.addSubtask(await requireBoardUser(projectId), { taskId: id, ...fields }));
+}
+
+export async function updateSubtask(
+  { projectId }: Pick<Task, "projectId">,
+  subtaskId: string,
+  fields: Omit<Parameters<typeof commands.updateSubtask>[1], "subtaskId">,
+) {
+  return show(await commands.updateSubtask(await requireBoardUser(projectId), { subtaskId, ...fields }));
+}
+
 type TaskAddress = Pick<Task, "projectId" | "id">;
 
 const requireBoardUser = (projectId: string) => requirePerson(`/projects/${projectId}/board`);

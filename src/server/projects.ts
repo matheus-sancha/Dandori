@@ -7,15 +7,23 @@ import type { Person } from "./people";
 
 export const projectColumns = `projects.id, projects.name, projects.start_date::text as "startDate"`;
 
+const subtaskProgress = "case when subtasks.status = 'Completed' then 100 else subtasks.progress end";
+
 export const taskColumns = `
   tasks.id, tasks.project_id as "projectId", tasks.title, tasks.notes, tasks.duration, tasks.status,
-  case when tasks.status = 'Completed' then 100 else tasks.progress end as progress,
+  case when tasks.status = 'Completed' then 100 else coalesce(
+    (select round(avg(${subtaskProgress}))::integer from dandori.subtasks where task_id = tasks.id and status <> 'Cancelled'),
+    tasks.progress) end as progress,
   array(select person_id::text from dandori.task_assignees where task_id = tasks.id order by assigned_at, person_id) as assignees,
   (select json_build_object('id', id, 'name', name) from dandori.buckets where id = tasks.bucket_id) as bucket,
   (select coalesce(json_agg(json_build_object('id', tags.id, 'name', tags.name, 'color', tags.color) order by task_tags.added_at), '[]')
    from dandori.task_tags join dandori.tags on tags.id = task_tags.tag_id where task_tags.task_id = tasks.id) as tags,
   (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'url', url) order by added_at), '[]')
    from dandori.attachments where task_id = tasks.id) as attachments,
+  (select coalesce(json_agg(json_build_object('id', id, 'title', title, 'status', status, 'progress', ${subtaskProgress},
+     'assignees', array(select person_id from dandori.subtask_assignees where subtask_id = subtasks.id order by assigned_at, person_id),
+     'dueDate', due_date, 'actualFinish', actual_finish) order by created_at, id), '[]')
+   from dandori.subtasks where task_id = tasks.id) as subtasks,
   tasks.actual_start::text as "actualStart", tasks.actual_finish::text as "actualFinish"`;
 
 const personColumns = `people.id, people.kind, people.name, people.github_login as "githubLogin"`;

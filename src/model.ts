@@ -44,7 +44,10 @@ export type Task = {
   /** In whole calendar days. */
   duration: number;
   status: TaskStatus;
-  /** A percentage. A Completed task is always at 100. */
+  /**
+   * A percentage. A Completed task is always at 100. Before that it is the mean of the subtasks, leaving out the
+   * Cancelled ones, or what was set by hand when there are none.
+   */
   progress: number;
   /** The ids of the members it is assigned to, in the order they were. */
   assignees: string[];
@@ -52,8 +55,27 @@ export type Task = {
   /** In the order they were added, and so are the attachments. */
   tags: Tag[];
   attachments: Attachment[];
+  subtasks: Subtask[];
   /** The day it first entered On Going. */
   actualStart: string | null;
+  /** The day it reached Completed, for as long as it is Completed. */
+  actualFinish: string | null;
+};
+
+/** A subtask isn't reviewed on its own. */
+export const subtaskStatuses = ["Not Started", "On Going", "Completed", "Paused", "Cancelled"] as const satisfies TaskStatus[];
+export type SubtaskStatus = (typeof subtaskStatuses)[number];
+
+/** A part of one task. It has no place in the schedule. */
+export type Subtask = {
+  id: string;
+  title: string;
+  status: SubtaskStatus;
+  /** A percentage. A Completed subtask is always at 100. */
+  progress: number;
+  /** The ids of the members it is assigned to, in the order they were. */
+  assignees: string[];
+  dueDate: string | null;
   /** The day it reached Completed, for as long as it is Completed. */
   actualFinish: string | null;
 };

@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
-import { tagColors, taskStatuses, type Outcome, type Project, type Role, type Task } from "../src/model.ts";
+import { subtaskStatuses, tagColors, taskStatuses, type Outcome, type Project, type Role, type Task } from "../src/model.ts";
 import {
   addBucket,
   addMember,
+  addSubtask,
   changeRole,
   claimTask,
   createProject,
@@ -13,6 +14,7 @@ import {
   setTaskStatus,
   updateBucket,
   updateProject,
+  updateSubtask,
   updateTask,
 } from "../src/server/commands.ts";
 import { database } from "../src/server/database.ts";
@@ -105,6 +107,7 @@ test("a task needs only a title", async () => {
     bucket: null,
     tags: [],
     attachments: [],
+    subtasks: [],
     actualStart: null,
     actualFinish: null,
   });
@@ -313,6 +316,7 @@ test.each([
   expect(reason(await updateBucket(grace, { ...inProject, bucketId: food!.id, position: 1 }))).toBe(expected.manage);
   expect(reason(await claimTask(grace, { taskId: freeTask }))).toBe(expected.take);
   expect(reason(await createTask(grace, { ...inProject, title: "Buy tape" }))).toBe(expected.add);
+  expect(reason(await addSubtask(grace, { taskId: alansTask, title: "Buy ink" }))).toBe(expected.add);
   for (const [taskId, answer] of [[alansTask, expected.changeOthers], [gracesTask, expected.changeOwn]] as const) {
     expect(reason(await updateTask(grace, { taskId, title: "Print more" }))).toBe(answer);
     expect(reason(await updateTask(grace, { taskId, assign: [alan.id] }))).toBe(answer);
@@ -380,7 +384,7 @@ test("the Sponsor holds no tasks", async () => {
 
   done(await claimTask(grace, { taskId: task.id }));
   const toSponsor = { projectId: project.id, memberId: grace.id, role: "Sponsor" } as const;
-  expect(await changeRole(ada, toSponsor)).toEqual({ ok: false, reason: "The Sponsor holds no tasks. Take Grace Hopper off theirs first." });
+  expect(await changeRole(ada, toSponsor)).toEqual({ ok: false, reason: "The Sponsor holds no tasks or subtasks. Take Grace Hopper off theirs first." });
   done(await updateTask(ada, { taskId: task.id, unassign: [grace.id] }));
   done(await changeRole(ada, toSponsor));
 });
@@ -681,4 +685,185 @@ test("a new task can have a bucket, tags and attachments at once, and its entry 
     action: "added the task",
     changes: { title: { to: title }, bucket: { to: bucket }, tags: { to: tags }, attachments: { to: attachments } },
   });
+});
+
+/* Subtasks */
+
+const notYourSubtask = "Only the Lead and whoever the subtask or its task is assigned to can change it.";
+
+/** Adds a subtask to the task of this test, and answers it. */
+const split = async (title: string, fields: Partial<Parameters<typeof addSubtask>[1]> = {}) =>
+  done(await addSubtask(ada, { taskId: task.id, title, ...fields })).subtasks.at(-1)!;
+const change = async (subtaskId: string, fields: Omit<Parameters<typeof updateSubtask>[1], "subtaskId">) =>
+  done(await updateSubtask(ada, { subtaskId, ...fields }));
+
+test("a subtask needs only a title, and can have a due date and assignees", async () => {
+  await add(grace);
+  const ask = await split(" Ask for the price ");
+  const pay = await split("Pay the deposit", { dueDate: "2026-03-05", assignees: [grace.id] });
+  expect(ask).toEqual({
+    id: ask.id,
+    title: "Ask for the price",
+    status: "Not Started",
+    progress: 0,
+    assignees: [],
+    dueDate: null,
+    actualFinish: null,
+  });
+  expect(pay).toMatchObject({ dueDate: "2026-03-05", assignees: [grace.id] });
+  expect((await readTask())!.subtasks).toEqual([ask, pay]);
+
+  const changed = await change(pay.id, { title: "Pay it all", dueDate: null, assign: [ada.id], unassign: [grace.id] });
+  expect(changed.subtasks).toEqual([ask, { ...pay, title: "Pay it all", dueDate: null, assignees: [ada.id] }]);
+});
+
+test("a subtask can have every status but In Review", async () => {
+  const { id } = await split("Ask for the price");
+  for (const status of [...subtaskStatuses].reverse()) {
+    expect((await change(id, { status })).subtasks[0]!.status).toBe(status);
+  }
+  const outcome = await updateSubtask(ada, { subtaskId: id, status: "In Review" as "Paused" });
+  expect(outcome).toEqual({ ok: false, reason: "A subtask can be Not Started, On Going, Completed, Paused, Cancelled." });
+});
+
+test("a task's progress is the mean of its subtasks, without the Cancelled ones", async () => {
+  done(await updateTask(ada, { taskId: task.id, progress: 70 }));
+  const [first, second, third, fourth] = [await split("Look"), await split("Compare"), await split("Choose"), await split("Pay")];
+  expect((await readTask())!.progress).toBe(0);
+  // What was typed before it was Completed doesn't count.
+  await change(first.id, { progress: 20 });
+  await change(first.id, { status: "Completed" });
+  await change(second.id, { progress: 50 });
+  await change(fourth.id, { progress: 90, status: "Cancelled" });
+  expect((await readTask())!.progress).toBe(50);
+
+  const typed = await updateTask(ada, { taskId: task.id, progress: 60 });
+  expect(typed).toEqual({ ok: false, reason: "This task's progress is the mean of its subtasks. Change theirs instead." });
+  const refused = await updateSubtask(ada, { subtaskId: first.id, progress: 60 });
+  expect(refused).toMatchObject({ ok: false, reason: expect.stringMatching("A Completed subtask is always at 100%.") });
+
+  // With nothing left that counts, the task has its own progress again.
+  for (const { id } of [first, second, third]) await change(id, { status: "Cancelled" });
+  expect((await readTask())!.progress).toBe(70);
+  expect(done(await updateTask(ada, { taskId: task.id, progress: 60 })).progress).toBe(60);
+});
+
+test("starting a subtask starts its task, and leaves one that is further along as it is", async () => {
+  const { id } = await split("Ask for the price");
+  await change(id, { status: "Paused" });
+  expect(await readTask()).toMatchObject({ status: "Not Started", actualStart: null });
+  expect(await change(id, { status: "On Going" })).toMatchObject({ status: "On Going", actualStart: expect.any(String) });
+
+  done(await setTaskStatus(ada, { taskId: task.id, status: "Paused" }));
+  await change(id, { status: "Not Started" });
+  expect((await change(id, { status: "On Going" })).status).toBe("Paused");
+});
+
+test("a task with open subtasks can't be reviewed or completed, and says which they are", async () => {
+  const [look, compare, choose] = [await split("Look"), await split("Compare"), await split("Choose")];
+  await change(compare.id, { status: "Paused" });
+  await change(choose.id, { status: "Cancelled" });
+  const refused = { ok: false, reason: 'Complete or cancel what is still open first: "Look" and "Compare".' };
+  expect(await setTaskStatus(ada, { taskId: task.id, status: "Completed" })).toEqual(refused);
+  expect(await setTaskStatus(ada, { taskId: task.id, status: "In Review" })).toEqual(refused);
+
+  await change(look.id, { status: "Completed" });
+  await change(compare.id, { status: "Completed" });
+  expect(done(await setTaskStatus(ada, { taskId: task.id, status: "Completed" })).status).toBe("Completed");
+
+  // And it stays that way: nothing opens under a task that is done.
+  const reason = "A task that is Completed can't have open subtasks. Move the task to another status first.";
+  expect(await addSubtask(ada, { taskId: task.id, title: "Celebrate" })).toEqual({ ok: false, reason });
+  expect(await updateSubtask(ada, { subtaskId: look.id, status: "On Going" })).toEqual({ ok: false, reason });
+  expect((await change(look.id, { title: "Look around", status: "Cancelled" })).status).toBe("Completed");
+});
+
+test("of a new subtask and a completed task at the same moment, only one goes through", async () => {
+  await Promise.all([1, 2].map(() => database().query("select pg_sleep(0.1)")));
+  for (let round = 0; round < 10; round++) {
+    const { id } = done(await createTask(ada, { projectId: project.id, title: "Print" }));
+    const outcomes = await Promise.all([
+      setTaskStatus(ada, { taskId: id, status: "Completed" }),
+      addSubtask(ada, { taskId: id, title: "Buy ink" }),
+    ]);
+    expect(outcomes.filter(({ ok }) => ok)).toHaveLength(1);
+  }
+});
+
+test("the day a subtask is completed is recorded, and goes when it is reopened", async () => {
+  const { id } = await split("Ask for the price");
+  const { rows } = await database().query<{ today: string }>("select (now() at time zone 'America/Sao_Paulo')::date::text as today");
+  expect((await change(id, { status: "Completed" })).subtasks[0]).toMatchObject({ progress: 100, actualFinish: rows[0]!.today });
+  expect((await change(id, { status: "On Going" })).subtasks[0]).toMatchObject({ progress: 0, actualFinish: null });
+});
+
+test("changes to a subtask are written on its task", async () => {
+  const { id } = await split("Ask for the price", { dueDate: "2026-03-05" });
+  await change(id, { status: "On Going", progress: 30 });
+  await change(id, { status: "On Going" });
+  const { rows } = await database().query(
+    `select task_id as "taskId", subtask_id as "subtaskId", action, changes from dandori.activity_entries
+     where project_id = $1 order by id offset 2`,
+    [project.id],
+  );
+  const about = { taskId: task.id, subtaskId: id };
+  expect(rows).toEqual([
+    { ...about, action: "added the subtask", changes: { title: { from: null, to: "Ask for the price" }, dueDate: { from: null, to: "2026-03-05" } } },
+    { ...about, action: "changed the subtask", changes: { status: { from: "Not Started", to: "On Going" }, progress: { from: 0, to: 30 } } },
+    {
+      taskId: task.id,
+      subtaskId: null,
+      action: "moved the task",
+      changes: { status: { from: "Not Started", to: "On Going" }, actualStart: { from: null, to: expect.any(String) } },
+    },
+  ]);
+});
+
+test("a subtask can be changed by who holds it or its task, and only seen by other members", async () => {
+  await add(grace);
+  await add(alan);
+  const { id } = await split("Ask for the price", { assignees: [grace.id] });
+  expect(done(await updateSubtask(grace, { subtaskId: id, status: "On Going" })).status).toBe("On Going");
+  expect(await updateSubtask(alan, { subtaskId: id, title: "Haggle" })).toEqual({ ok: false, reason: notYourSubtask });
+  done(await updateTask(ada, { taskId: task.id, assign: [alan.id] }));
+  done(await updateSubtask(alan, { subtaskId: id, title: "Haggle" }));
+
+  const refused = { ok: false, reason: "There is no such subtask, or you aren't a member of its project." };
+  expect(await updateSubtask(mary, { subtaskId: id, title: "Peek" })).toEqual(refused);
+  expect(await updateSubtask(ada, { subtaskId: nobodysId, title: "Peek" })).toEqual(refused);
+  expect(await addSubtask(mary, { taskId: task.id, title: "Peek" })).toEqual({ ok: false, reason: noSuchTask });
+});
+
+test("only a member who works on the project holds a subtask, until they leave", async () => {
+  await add(grace);
+  await add(alan, "Sponsor");
+  const assignTo = (person: typeof ada) => addSubtask(ada, { taskId: task.id, title: "Ask", assignees: [person.id] });
+  expect(await assignTo(mary)).toEqual({ ok: false, reason: "A task can only be assigned to members of its project." });
+  expect(await assignTo(alan)).toEqual({ ok: false, reason: "Alan Turing is the Sponsor, who can't work on tasks." });
+
+  const { subtasks } = done(await assignTo(grace));
+  done(await changeRole(ada, { projectId: project.id, memberId: alan.id, role: "Member" }));
+  expect(await changeRole(ada, { projectId: project.id, memberId: grace.id, role: "Sponsor" })).toMatchObject({ ok: false });
+  done(await removeMember(ada, { projectId: project.id, memberId: grace.id }));
+  expect((await readTask())!.subtasks).toEqual([{ ...subtasks[0], assignees: [] }]);
+  expect((await listMemberEntries()).at(-1)).toMatchObject({
+    action: "changed the subtask",
+    taskId: task.id,
+    changes: { assignees: { from: [grace.id], to: [] } },
+  });
+});
+
+test("a subtask needs a title, a real progress and a real due date", async () => {
+  const { id } = await split("Ask for the price");
+  expect(await addSubtask(ada, { taskId: task.id, title: " " })).toEqual({ ok: false, reason: "Give the subtask a title." });
+  const reasons = [];
+  for (const fields of [{ title: "" }, { progress: 101 }, { dueDate: "2026-02-30" }]) {
+    const outcome = await updateSubtask(ada, { subtaskId: id, ...fields });
+    reasons.push(outcome.ok || outcome.reason);
+  }
+  expect(reasons).toEqual([
+    "Give the subtask a title.",
+    "The progress has to be a whole number from 0 to 100.",
+    "Give the due date as a day, such as 2026-01-31.",
+  ]);
 });
