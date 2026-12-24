@@ -29,7 +29,7 @@ type TagsProps = TagChanges & {
 
 /** A task's tags, with a list to choose them from that works like Planner's list of labels. */
 export function Tags({ task, allTags, canChange, add, remove, change }: TagsProps) {
-  const { refusal, save } = useSave();
+  const { refusal, save, clearRefusal } = useSave();
   const [tags, showToggled] = useOptimistic(task.tags, (tags, toggled: Tag) => {
     const others = tags.filter(({ id }) => id !== toggled.id);
     return others.length < tags.length ? others : [...tags, toggled];
@@ -41,7 +41,7 @@ export function Tags({ task, allTags, canChange, add, remove, change }: TagsProp
     });
   if (!canChange && tags.length === 0) return null;
   return (
-    <TaskSection title="Tags" icon={<TagIcon />} refusal={refusal}>
+    <TaskSection title="Tags" icon={<TagIcon />} refusal={refusal} onCloseRefusal={clearRefusal}>
       {tags.length > 0 && (
         <ul className={sectionStyles.chips}>
           {tags.map((tag) => (
@@ -131,7 +131,7 @@ function TagPicker({ tags, allTags, toggle, add, change }: TagPickerProps) {
 }
 
 function TagList({ tags, allTags, toggle, add, onEdit }: Omit<TagPickerProps, "change"> & { onEdit: (tag: Tag) => void }) {
-  const { isSaving, refusal, save } = useSave();
+  const { isSaving, refusal, save, clearRefusal } = useSave();
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const name = query.trim();
@@ -151,7 +151,7 @@ function TagList({ tags, allTags, toggle, add, onEdit }: Omit<TagPickerProps, "c
           setQuery("");
         }}
       >
-        <Field label="Find or create a tag" hideLabel reason={refusal}>
+        <Field label="Find or create a tag" hideLabel refusal={{ reason: refusal, onClose: clearRefusal }}>
           <input
             ref={search}
             value={query}
@@ -190,7 +190,7 @@ type TagFormProps = {
 
 /** A tag's name and colour. */
 function TagForm({ tag, save: change, onDone }: TagFormProps) {
-  const { isSaving, refusal, save } = useSave();
+  const { isSaving, refusal, save, clearRefusal } = useSave();
   const [name, setName] = useState(tag.name);
   const [color, setColor] = useState(tag.color);
   return (
@@ -200,7 +200,7 @@ function TagForm({ tag, save: change, onDone }: TagFormProps) {
         save(() => change({ name, color }), onDone);
       }}
     >
-      <Field label="Name of the tag" reason={refusal}>
+      <Field label="Name of the tag" refusal={{ reason: refusal, onClose: clearRefusal }}>
         <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" autoFocus required />
       </Field>
       <fieldset className={styles.colors}>

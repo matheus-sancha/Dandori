@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { Refusal } from "@/ui/refusal";
@@ -23,7 +23,10 @@ type ProjectFormProps = {
 
 /** A project's name and start date, for a new project or one that exists. */
 export function ProjectForm({ project, save, saveLabel }: ProjectFormProps) {
-  const [{ name, startDate, reason, isSaved }, submit, isSaving] = useActionState<ProjectFormState, FormData>(save, project);
+  const [state, submit, isSaving] = useActionState<ProjectFormState, FormData>(save, project);
+  const { name, startDate, reason, isSaved } = state;
+  /** The try whose refusal was closed. */
+  const [closed, setClosed] = useState<ProjectFormState | null>(null);
   return (
     <form action={submit} className={styles.form}>
       <Field label="Name">
@@ -32,7 +35,7 @@ export function ProjectForm({ project, save, saveLabel }: ProjectFormProps) {
       <Field label="Start date">
         <input name="startDate" type="date" defaultValue={startDate} required />
       </Field>
-      <Refusal reason={reason} />
+      <Refusal reason={state === closed ? null : reason} onClose={() => setClosed(state)} />
       <div className={styles.save}>
         <Button primary disabled={isSaving}>
           {saveLabel}

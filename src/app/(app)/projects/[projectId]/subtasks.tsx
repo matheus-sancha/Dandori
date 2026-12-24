@@ -30,13 +30,13 @@ type SubtasksProps = {
 
 /** The parts a task is split into. Each opens to change it, for whoever may. */
 export function Subtasks({ task, members, viewer, add, change }: SubtasksProps) {
-  const { isSaving, refusal, save } = useSave();
+  const { isSaving, refusal, save, clearRefusal } = useSave();
   const canAdd = may(viewer, "add tasks");
   // Whoever can't open the new subtask to say who does it, says so while adding it.
   const mustAssignNow = !may(viewer, "change a task", task);
   if (!canAdd && task.subtasks.length === 0) return null;
   return (
-    <TaskSection title="Subtasks" refusal={refusal}>
+    <TaskSection title="Subtasks" refusal={refusal} onCloseRefusal={clearRefusal}>
       {task.subtasks.length > 0 && (
         <ul className={styles.list}>
           {task.subtasks.map((subtask) => (
@@ -93,7 +93,7 @@ type SubtaskItemProps = {
 };
 
 function SubtaskItem({ subtask, isOpen, members, canChange, change }: SubtaskItemProps) {
-  const { refusal, save } = useSave();
+  const { refusal, save, clearRefusal } = useSave();
   const [status, showStatus] = useOptimistic(subtask.status);
   const move = (status: SubtaskStatus) =>
     save(() => {
@@ -151,7 +151,7 @@ function SubtaskItem({ subtask, isOpen, members, canChange, change }: SubtaskIte
       ) : (
         summary
       )}
-      <Refusal reason={refusal} />
+      <Refusal reason={refusal} onClose={clearRefusal} />
     </li>
   );
 }

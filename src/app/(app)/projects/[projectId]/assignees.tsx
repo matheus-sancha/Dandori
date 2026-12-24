@@ -23,10 +23,10 @@ type AssigneesProps = {
 
 /** Who a task is assigned to, with what the viewer may change about it. */
 export function Assignees({ task, members, viewer, assign, unassign, take }: AssigneesProps) {
-  const { isSaving, refusal, save } = useSave();
+  const { isSaving, refusal, save, clearRefusal } = useSave();
   const canChange = may(viewer, "change a task", task);
   return (
-    <TaskSection title="Assigned to" icon={<PersonIcon />} refusal={refusal}>
+    <TaskSection title="Assigned to" icon={<PersonIcon />} refusal={refusal} onCloseRefusal={clearRefusal}>
       {task.assignees.length === 0 && !canChange && <p>Nobody yet</p>}
       <AssigneePicker
         work={task}
@@ -56,7 +56,7 @@ type AssigneePickerProps = Pick<AssigneesProps, "members" | "assign" | "unassign
 
 /** Who holds a task or subtask, each with a button to take them off, and a list to add someone. */
 export function AssigneePicker({ work, kind, members, canChange, assign, unassign }: AssigneePickerProps) {
-  const { isSaving, refusal, save } = useSave();
+  const { isSaving, refusal, save, clearRefusal } = useSave();
   const assignees = findAssignees(work, members);
   const others = findAssignable(members).filter(({ id }) => !work.assignees.includes(id));
   return (
@@ -104,7 +104,7 @@ export function AssigneePicker({ work, kind, members, canChange, assign, unassig
           </Field>
         </div>
       )}
-      <Refusal reason={refusal} />
+      <Refusal reason={refusal} onClose={clearRefusal} />
     </>
   );
 }

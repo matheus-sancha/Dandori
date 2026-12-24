@@ -23,7 +23,7 @@ export function Attachments({ task, canChange, attach, detach }: AttachmentsProp
   const [isAdding, setIsAdding] = useState(false);
   if (!canChange && task.attachments.length === 0) return null;
   return (
-    <TaskSection title="Files" refusal={refusal}>
+    <TaskSection title="Files" refusal={refusal} onCloseRefusal={clearRefusal}>
       {task.attachments.length > 0 && (
         <ul className={styles.files}>
           {task.attachments.map(({ id, name, url }) => (

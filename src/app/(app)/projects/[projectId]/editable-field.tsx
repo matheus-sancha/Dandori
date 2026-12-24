@@ -58,7 +58,7 @@ export function EditableField({ label, hideLabel, kind, value, save }: EditableF
     },
   };
   return (
-    <Field label={label} hideLabel={hideLabel} reason={refusal}>
+    <Field label={label} hideLabel={hideLabel} refusal={{ reason: refusal, onClose: () => setRefusal(null) }}>
       {kind === "number" || kind === "date" ? (
         <input type={kind} {...field} />
       ) : (

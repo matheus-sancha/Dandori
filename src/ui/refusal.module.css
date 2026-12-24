@@ -1,3 +1,44 @@
 .refusal {
+  display: flex;
+  align-items: start;
+  gap: 4px;
   color: var(--danger);
+}
+
+.refusal p {
+  padding: 2px 0;
+}
+
+.refusal button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.refusal button:hover {
+  background: var(--surface-hover);
+}
+
+.refusal svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 700px) {
+  .refusal p {
+    padding: 10px 0;
+  }
+
+  .refusal button {
+    width: 40px;
+    height: 40px;
+  }
 }

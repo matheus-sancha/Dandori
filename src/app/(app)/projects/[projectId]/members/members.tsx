@@ -22,13 +22,13 @@ type MembersProps = {
 
 /** Who is in a project and as what. Its Lead can change that here. */
 export function Members({ projectId, members, viewer, peopleToAdd }: MembersProps) {
-  const { isSaving, refusal, save: saveChange } = useSave();
+  const { isSaving, refusal, save: saveChange, clearRefusal } = useSave();
   const save = (change: () => Promise<Outcome<unknown>>) => saveChange(() => attempt(change()));
 
   const canManage = may(viewer, "manage the project");
   return (
     <div className={styles.members}>
-      <Refusal reason={refusal} />
+      <Refusal reason={refusal} onClose={clearRefusal} />
       <ul className={styles.list} aria-label="Members">
         {members.map((member) => (
           <li key={member.id}>

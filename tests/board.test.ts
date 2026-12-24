@@ -247,6 +247,49 @@ test("a refused change says why, also when the details are already closed", asyn
   expect(await details().getByRole("alert").count()).toBe(0);
 });
 
+test("the message about a refused change can be closed, and isn't repeated on the Board behind the details", async () => {
+  await addTask("Book the hall");
+  await card("Book the hall").click();
+  await details().getByLabel("New subtask").fill("Ask for the key");
+  await page.keyboard.press("Enter");
+  await details().getByRole("button", { name: "Complete Ask for the key" }).waitFor();
+  const openSubtask = 'Complete or cancel what is still open first: "Ask for the key".';
+  const closeMessage = (place: Page | Locator) => place.getByRole("button", { name: "Dismiss this message" });
+
+  await details().getByLabel("Status").first().selectOption("Completed");
+  await details().getByText(openSubtask).waitFor();
+  await closeMessage(details()).click();
+  expect(await page.getByText(openSubtask).count()).toBe(0);
+
+  await details().getByLabel("Duration in days").fill("0");
+  await page.keyboard.press("Enter");
+  await details().getByText("The duration has to be").waitFor();
+  await closeMessage(details()).click();
+  expect(await page.getByText("The duration has to be").count()).toBe(0);
+  await details().getByLabel("Duration in days").fill("2");
+  await page.keyboard.press("Enter");
+
+  await details().getByLabel("Status").first().selectOption("Completed");
+  await details().getByText(openSubtask).waitFor();
+  await page.goBack();
+  await details().waitFor({ state: "detached" });
+  await card("Book the hall 2 days").waitFor();
+  expect(await page.getByText(openSubtask).count()).toBe(0);
+
+  await card("Book the hall").dragTo(column("Completed"));
+  await page.getByText(`Book the hall: ${openSubtask}`).waitFor();
+  await closeMessage(page).click();
+  expect(await page.getByText(openSubtask).count()).toBe(0);
+});
+
+test("a change from a page that is older than Dandori asks to reload it", async () => {
+  await addTask("Book the hall");
+  // What Next.js answers when an update has replaced the code behind a page.
+  await page.route("**/board*", (route) => route.fulfill({ status: 404, headers: { "x-nextjs-action-not-found": "1" } }), { times: 1 });
+  await card("Book the hall").dragTo(column("Paused"));
+  expect(await reasonIn(page)).toBe("Book the hall: Dandori was updated since you opened this page. Reload it and try again.");
+});
+
 test("a change that can't reach Dandori says so, and the card goes back", async () => {
   await addTask("Book the hall");
   await page.context().setOffline(true);

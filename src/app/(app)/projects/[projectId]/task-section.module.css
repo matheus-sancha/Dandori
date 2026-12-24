@@ -31,7 +31,7 @@
   min-height: 32px;
 }
 
-.row > [role="alert"] {
+.row > .content + * {
   grid-column: 2;
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import {
   priorities,
   taskStatuses,
@@ -40,6 +40,7 @@ type TaskDetailsProps = {
   viewer: Member;
   /** Why the last move was refused. */
   moveRefusal: string | null;
+  onCloseMoveRefusal: () => void;
   onMove: (status: TaskStatus) => void;
   onChangeBucket: (bucket: Bucket | null) => void;
   onChangePriority: (priority: Priority) => void;
@@ -61,6 +62,7 @@ export function TaskDetails({
   allTags,
   viewer,
   moveRefusal,
+  onCloseMoveRefusal,
   onMove,
   onChangeBucket,
   onChangePriority,
@@ -69,6 +71,9 @@ export function TaskDetails({
 }: TaskDetailsProps) {
   const panel = useRef<HTMLDialogElement>(null);
   useEffect(() => panel.current!.showModal(), []);
+  // It has been read here, so it doesn't come back on the view behind, also when Back closes the details.
+  const forgetMoveRefusal = useEffectEvent(onCloseMoveRefusal);
+  useEffect(() => () => forgetMoveRefusal(), []);
 
   const isCompleted = task.status === "Completed";
   const canChange = may(viewer, "change a task", task);
@@ -109,7 +114,7 @@ export function TaskDetails({
             <h2>{task.title}</h2>
           )}
         </div>
-        <Refusal reason={moveRefusal} />
+        <Refusal reason={moveRefusal} onClose={onCloseMoveRefusal} />
         <Assignees
           task={task}
           members={members}
