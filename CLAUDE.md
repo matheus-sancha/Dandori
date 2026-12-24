@@ -32,7 +32,7 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 - Start every page in `(app)/` with `requirePerson`, because the frame around it doesn't keep anyone out.
 - Ask `people.ts` who someone is. Never read it from `user_metadata`, which people can edit themselves.
 - Change a project or a task only through a command in `commands.ts`, which checks the rules and writes the activity entry. Every read in `projects.ts` takes the person and leaves out what they aren't a member of.
-- In a command, call `enterProject` or `enterTask` before anything else. They lock what it changes and check the rights.
+- Start a command on a project or task that exists with `enterProject` or `enterTask`. They lock what it changes and check the rights.
 - Take colours from `theme.css`, and name a new one there with its light and dark value. Only the accent block may hold the accent.
 - Send people only to addresses that pass through `safeReturnPath` or come from Supabase.
 - When a setting, a command or a set-up step changes, update `README.md` in the same pull request.

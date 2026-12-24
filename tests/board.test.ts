@@ -340,7 +340,7 @@ test("someone who isn't a member doesn't see the project", async () => {
   const board = page.url();
   const gracesPage = await chrome.newPage({ baseURL: app.url, storageState: await signIn(chrome, app.url, "grace-h") });
   const others = ["members", "settings"].map((view) => board.replace("board", view));
-  for (const address of [board, ...others, "/projects/not-an-id/board"]) {
+  for (const address of [board, ...others, "/projects/not-an-id/board", "/projects/not-an-id/members", "/projects/not-an-id/settings"]) {
     expect((await gracesPage.goto(address))!.status()).toBe(404);
     await gracesPage.getByRole("heading", { name: "There is no such project" }).waitFor();
   }

@@ -43,7 +43,7 @@ export async function createTask(projectId: string, fields: Pick<Task, "title" |
 
 export async function updateTask(
   { projectId, id }: TaskAddress,
-  fields: Partial<Pick<Task, "title" | "notes" | "duration" | "progress" | "assignees">>,
+  fields: Omit<Parameters<typeof commands.updateTask>[1], "taskId">,
 ) {
   return show(await commands.updateTask(await requireBoardUser(projectId), { taskId: id, ...fields }));
 }

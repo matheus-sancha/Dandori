@@ -97,7 +97,8 @@ export function TaskDetails({ task, members, viewer, moveRefusal, onMove, onClos
           task={task}
           members={members}
           viewer={viewer}
-          assign={(assignees) => save({ assignees })}
+          assign={(member) => save({ assign: [member] })}
+          unassign={(member) => save({ unassign: [member] })}
           take={() => settle(claimTask(task))}
         />
         {canChange ? (

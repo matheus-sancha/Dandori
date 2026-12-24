@@ -14,13 +14,14 @@ type AssigneesProps = {
   task: Task;
   members: Member[];
   viewer: Member;
-  /** Both answer why it was refused, or null when it was saved. */
-  assign: (assignees: string[]) => Promise<string | null>;
+  /** Each answers why it was refused, or null when it was saved. */
+  assign: (member: string) => Promise<string | null>;
+  unassign: (member: string) => Promise<string | null>;
   take: () => Promise<string | null>;
 };
 
 /** Who a task is assigned to, with what the viewer may change about it. */
-export function Assignees({ task, members, viewer, assign, take }: AssigneesProps) {
+export function Assignees({ task, members, viewer, assign, unassign, take }: AssigneesProps) {
   const [isSaving, startSaving] = useTransition();
   const [refusal, setRefusal] = useState<string | null>(null);
   const save = (change: () => Promise<string | null>) =>
@@ -46,7 +47,7 @@ export function Assignees({ task, members, viewer, assign, take }: AssigneesProp
                   type="button"
                   aria-label={`Take ${name} off this task`}
                   disabled={isSaving}
-                  onClick={() => save(() => assign(task.assignees.filter((assignee) => assignee !== id)))}
+                  onClick={() => save(() => unassign(id))}
                 >
                   <CloseIcon />
                 </button>
@@ -64,8 +65,8 @@ export function Assignees({ task, members, viewer, assign, take }: AssigneesProp
               value=""
               disabled={isSaving}
               onChange={(event) => {
-                const assignee = event.target.value;
-                save(() => assign([...task.assignees, assignee]));
+                const member = event.target.value;
+                save(() => assign(member));
               }}
             >
               <option value="" disabled>

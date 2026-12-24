@@ -283,10 +283,10 @@ test.each([
   await add(grace);
   await add(alan);
   if (role !== "Member") done(await changeRole(ada, { projectId: project.id, memberId: grace.id, role }));
-  // Whoever leads the project now gives out the tasks.
+  // Whoever leads the project now gives out the tasks. The Sponsor can't hold one.
   const lead = role === "Lead" ? grace : ada;
   const giveTask = async (assignees: string[]) => done(await createTask(lead, { projectId: project.id, title: "Print", assignees })).id;
-  const [alansTask, gracesTask, freeTask] = [await giveTask([alan.id]), await giveTask([grace.id]), await giveTask([])];
+  const [alansTask, gracesTask, freeTask] = [await giveTask([alan.id]), await giveTask(role === "Sponsor" ? [] : [grace.id]), await giveTask([])];
   const reason = (outcome: Outcome<unknown>) => (outcome.ok ? null : outcome.reason);
 
   expect(await getProject(grace, project.id)).toEqual(project);
@@ -299,7 +299,7 @@ test.each([
   expect(reason(await createTask(grace, { ...inProject, title: "Buy tape" }))).toBe(expected.add);
   for (const [taskId, answer] of [[alansTask, expected.changeOthers], [gracesTask, expected.changeOwn]] as const) {
     expect(reason(await updateTask(grace, { taskId, title: "Print more" }))).toBe(answer);
-    expect(reason(await updateTask(grace, { taskId, assignees: [alan.id, grace.id] }))).toBe(answer);
+    expect(reason(await updateTask(grace, { taskId, assign: [alan.id] }))).toBe(answer);
     expect(reason(await setTaskStatus(grace, { taskId, status: "On Going" }))).toBe(answer);
   }
   expect(reason(await updateProject(grace, { ...inProject, name: "Summer fair" }))).toBe(expected.manage);
@@ -353,6 +353,49 @@ test("a project has at most one Sponsor", async () => {
   expect(await readRoles()).toEqual([["Ada Lovelace", "Lead"], ["Alan Turing", "Sponsor"], ["Grace Hopper", "Member"]]);
 });
 
+test("the Sponsor holds no tasks", async () => {
+  await add(grace);
+  await add(alan, "Sponsor");
+  const isSponsor = { ok: false, reason: "Alan Turing is the Sponsor, who can't work on tasks." };
+  expect(await updateTask(ada, { taskId: task.id, assign: [alan.id] })).toEqual(isSponsor);
+  done(await changeRole(ada, { projectId: project.id, memberId: alan.id, role: "Member" }));
+
+  done(await claimTask(grace, { taskId: task.id }));
+  const toSponsor = { projectId: project.id, memberId: grace.id, role: "Sponsor" } as const;
+  expect(await changeRole(ada, toSponsor)).toEqual({ ok: false, reason: "The Sponsor holds no tasks. Take Grace Hopper off theirs first." });
+  done(await updateTask(ada, { taskId: task.id, unassign: [grace.id] }));
+  done(await changeRole(ada, toSponsor));
+});
+
+test("someone who may no longer use Dandori can't be made the Lead", async () => {
+  await add(grace);
+  process.env.ALLOWED_GITHUB_ACCOUNTS = "ada-l,alan-t";
+  onTestFinished(() => void (process.env.ALLOWED_GITHUB_ACCOUNTS = "ada-l,grace-h,alan-t"));
+  expect(await changeRole(ada, { projectId: project.id, memberId: grace.id, role: "Lead" })).toEqual({
+    ok: false,
+    reason: "Grace Hopper may no longer use Dandori, so they can't be the Lead.",
+  });
+});
+
+test("of two hand-overs at the same moment, the second is refused because the Lead has changed", async () => {
+  await add(grace);
+  await add(alan);
+  await Promise.all([1, 2].map(() => database().query("select pg_sleep(0.1)")));
+  const handOver = (memberId: string) => changeRole(ada, { projectId: project.id, memberId, role: "Lead" });
+  const outcomes = await Promise.all([handOver(grace.id), handOver(alan.id)]);
+  expect(outcomes.filter(({ ok }) => !ok)).toEqual([{ ok: false, reason: onlyTheLead }]);
+  expect((await readRoles()).filter(([, role]) => role === "Lead")).toHaveLength(1);
+});
+
+test("two people who assign a task at the same moment don't undo each other", async () => {
+  await add(grace);
+  await add(alan);
+  await Promise.all([1, 2].map(() => database().query("select pg_sleep(0.1)")));
+  const assign = (memberId: string) => updateTask(ada, { taskId: task.id, assign: [memberId] });
+  for (const outcome of await Promise.all([assign(grace.id), assign(alan.id)])) done(outcome);
+  expect(new Set((await readTask())!.assignees)).toEqual(new Set([grace.id, alan.id]));
+});
+
 test("an agent can't be the Lead", async () => {
   await add(grace);
   await database().query("update dandori.people set kind = 'agent' where id = $1", [grace.id]);
@@ -367,15 +410,15 @@ test("an agent can't be the Lead", async () => {
 test("a task is assigned to members of its project only", async () => {
   await add(grace);
   const outsider = { ok: false, reason: "A task can only be assigned to members of its project." };
-  expect(await updateTask(ada, { taskId: task.id, assignees: [grace.id, alan.id] })).toEqual(outsider);
+  expect(await updateTask(ada, { taskId: task.id, assign: [grace.id, alan.id] })).toEqual(outsider);
   expect(await createTask(ada, { projectId: project.id, title: "Print", assignees: [alan.id] })).toEqual(outsider);
   expect(await listTasks(ada, project.id)).toEqual([task]);
 
-  done(await updateTask(ada, { taskId: task.id, assignees: [grace.id] }));
-  done(await updateTask(ada, { taskId: task.id, assignees: [ada.id, grace.id, ada.id] }));
+  done(await updateTask(ada, { taskId: task.id, assign: [grace.id] }));
+  done(await updateTask(ada, { taskId: task.id, assign: [ada.id, grace.id, ada.id] }));
   // In the order they were assigned.
   expect(await readTask()).toMatchObject({ assignees: [grace.id, ada.id] });
-  done(await updateTask(ada, { taskId: task.id, assignees: [ada.id] }));
+  done(await updateTask(ada, { taskId: task.id, unassign: [grace.id, alan.id] }));
   expect(await readTask()).toMatchObject({ assignees: [ada.id] });
 });
 
@@ -394,7 +437,7 @@ test("a task that nobody holds can be taken, and one that is taken says by whom"
   expect(await claimTask(grace, { taskId: task.id })).toEqual({ ok: false, reason: "This task is already yours." });
   expect(await claimTask(alan, { taskId: task.id })).toEqual({ ok: false, reason: "This task is already taken by Grace Hopper." });
 
-  done(await updateTask(grace, { taskId: task.id, assignees: [grace.id, ada.id] }));
+  done(await updateTask(grace, { taskId: task.id, assign: [ada.id] }));
   expect(await claimTask(alan, { taskId: task.id })).toEqual({
     ok: false,
     reason: "This task is already taken by Ada Lovelace and Grace Hopper.",
@@ -417,7 +460,7 @@ test("of two members who take a task at the same moment, one gets it", async () 
 
 test("someone taken out of a project no longer sees it, and their tasks are free again", async () => {
   await add(grace);
-  done(await updateTask(ada, { taskId: task.id, assignees: [ada.id, grace.id] }));
+  done(await updateTask(ada, { taskId: task.id, assign: [ada.id, grace.id] }));
   done(await removeMember(ada, { projectId: project.id, memberId: grace.id }));
 
   expect(await readTask()).toMatchObject({ assignees: [ada.id] });
