@@ -1789,3 +1789,52 @@ test("of two tasks that are approved at the same moment, the last one reaches th
     expect((await readMilestone()).status).toBe("Completed");
   }
 });
+
+test("a task that an agent works on needs a reviewer before it is handed over or completed, whoever does that", async () => {
+  const agent = await addAgent();
+  await add(grace);
+  done(await claimTask(agent, { taskId: task.id }));
+  const refused = { ok: false, reason: "This task needs a reviewer first, because an agent works on it. The project's Lead picks one." };
+  for (const author of [agent, ada]) {
+    expect(await submitForReview(author, { taskId: task.id })).toEqual(refused);
+    expect(await setTaskStatus(author, { taskId: task.id, status: "Completed" })).toEqual(refused);
+  }
+  for (const status of ["On Going", "Paused", "Cancelled", "On Going"] as const) done(await setTaskStatus(agent, { taskId: task.id, status }));
+
+  done(await setReviewer(ada, { taskId: task.id, reviewer: grace.id }));
+  done(await submitForReview(agent, { taskId: task.id }));
+  // Without its reviewer it waits for another one, also when it was handed over before.
+  done(await removeMember(ada, { projectId: project.id, memberId: grace.id }));
+  expect(await setTaskStatus(ada, { taskId: task.id, status: "Completed" })).toEqual(refused);
+  done(await updateTask(ada, { taskId: task.id, unassign: [agent.id] }));
+  expect(done(await setTaskStatus(ada, { taskId: task.id, status: "Completed" })).status).toBe("Completed");
+});
+
+test("an agent that only holds a subtask doesn't make its task need a reviewer", async () => {
+  const agent = await addAgent();
+  const { subtasks } = done(await addSubtask(ada, { taskId: task.id, title: "Call", assignees: [agent.id] }));
+  done(await updateSubtask(agent, { subtaskId: subtasks[0]!.id, status: "Completed" }));
+  expect(done(await setTaskStatus(ada, { taskId: task.id, status: "Completed" })).status).toBe("Completed");
+});
+
+test("an update can also move a task, which happens together with its other changes or not at all", async () => {
+  await add(grace);
+  done(await updateTask(ada, { taskId: task.id, assign: [grace.id] }));
+  const after = done(await updateTask(grace, { taskId: task.id, status: "On Going", progress: 30 }));
+  expect(after).toMatchObject({ status: "On Going", progress: 30, actualStart: expect.any(String) });
+  expect((await listEntries()).slice(-2)).toMatchObject([
+    { action: "moved the task", changes: { status: { from: "Not Started", to: "On Going" } } },
+    { action: "changed the task", changes: { progress: { from: 0, to: 30 } } },
+  ]);
+
+  const entries = await listEntries();
+  expect((await updateTask(grace, { taskId: task.id, status: "Paused", assign: [nobodysId] })).ok).toBe(false);
+  expect(await readTask()).toEqual(after);
+  // It is no way around the reviewer either.
+  done(await setReviewer(ada, { taskId: task.id, reviewer: ada.id }));
+  expect(await updateTask(grace, { taskId: task.id, status: "Completed" })).toEqual({
+    ok: false,
+    reason: "Ada Lovelace has to approve this task first. Move it to In Review to hand it over.",
+  });
+  expect((await listEntries()).length).toBe(entries.length + 1);
+});

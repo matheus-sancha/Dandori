@@ -23,7 +23,7 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 | `src/rights.ts` | What each role may do, for the commands that refuse it and the screens that don't offer it |
 | `src/schedule.ts` | The Scheduler: works out the dates of a project's tasks from their links and what really happened, and with them the slack and the critical path, with no database. None of it is stored, except in a baseline: the copy of the plan that it is later compared with |
 | `src/project-tasks.ts` | Works out the dates and flags of a project's tasks from all of them together, for the screens and the tools |
-| `src/flags.ts` | Works out what about a task needs attention: Blocked, Quiet, Late and Unplaced, and a subtask that is due outside its task's dates |
+| `src/flags.ts` | Works out what about a task needs attention: Blocked, Needs reviewer, Quiet, Late and Unplaced, and a subtask that is due outside its task's dates |
 | `src/project-status.ts` | Works out how a project is doing from its plan: its status and why, its progress and that of each milestone, its next milestone and its finish |
 | `src/subtasks.ts` | Which subtasks are open and which count, for the commands and the screens |
 | `src/server/` | Code that runs only on the server. `people.ts` says who is asking, `agents.ts` holds the agents that people own and their tokens, `commands.ts` makes every change to a project, `projects.ts` reads them, `activity.ts` reads what happened to tasks, with `activity-words.ts` to say it in words, and `tags.ts` reads the tags that all projects share |
@@ -36,7 +36,7 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 - Start every page in `(app)/` with `requirePerson`, because the frame around it doesn't keep anyone out.
 - Ask `people.ts` who someone is, also for a token. Never read it from `user_metadata`, which people can edit themselves.
 - Change a project or a task only through a command in `commands.ts`, which checks the rules and writes the activity entry. Every read in `projects.ts` and `activity.ts` takes the person and leaves out what they aren't a member of.
-- A new field of a task or a subtask also needs its words in `activity-words.ts`, or its changes only say that the task changed.
+- A new field of a task or a subtask also needs its words in `activity-words.ts`, or its changes only say that the task changed. Agents get it too, because the tools take their fields from the schemas in `commands.ts`. Give it a `describe` where its name doesn't say enough.
 - Start a command on a project, task or subtask that exists with `enterProject`, `enterTask` or `enterSubtask`, one on a link between tasks with `enterDependency`, one on a goal with `enterGoal`, and one on a baseline with `enterBaseline`. They lock what it changes and check the rights. To move a task to another status, start with `enterMove` instead and let `moveByHand` check the rights, because a reviewer may make moves that their role doesn't allow.
 - End a command that can finish or reopen a task, or that adds or removes a link between tasks, with `settleMilestones`, which completes and reopens the milestones that it affects.
 - Take colours from `theme.css`, and name a new one there with its light and dark value. Only the accent block may hold the accent.

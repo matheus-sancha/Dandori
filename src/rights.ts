@@ -35,6 +35,10 @@ export const mayTake = (member: Pick<Member, "id" | "role">, task: Pick<Task, "a
 export const mayReview = (member: Pick<Member, "id">, task: Pick<Task, "status" | "reviewer">) =>
   task.status === "In Review" && task.reviewer === member.id;
 
+/** Whether nobody checks a task yet that an agent works on, which someone has to before it can be Completed. */
+export const needsReviewer = (task: Pick<Task, "assignees" | "reviewer">, members: Pick<Member, "id" | "kind">[]) =>
+  !task.reviewer && members.some(({ id, kind }) => kind === "agent" && task.assignees.includes(id));
+
 /** Whether a member can change a subtask, which its own assignees can too. */
 export const mayChangeSubtask = (member: Pick<Member, "id" | "role">, task: Pick<Task, "assignees">, subtask: Pick<Subtask, "assignees">) =>
   may(member, "change a task", { assignees: [...task.assignees, ...subtask.assignees] });

@@ -17,7 +17,7 @@ import {
   type Task,
   type TaskStatus,
 } from "@/model";
-import { may } from "@/rights";
+import { may, needsReviewer } from "@/rights";
 import { hasStarted, type TaskDates } from "@/schedule";
 import { listCountedSubtasks } from "@/subtasks";
 import { Avatar, nameWithOwner } from "@/ui/avatar";
@@ -155,8 +155,8 @@ export function TaskDetails({
   const reviewer = members.find(({ id }) => id === task.reviewer);
   const canCorrect = canPlan && task.status !== "Not Started";
   const isStarted = hasStarted(task);
-  // With a reviewer, a click would complete nothing. They have a button to approve it.
-  const canComplete = canChange && !task.reviewer && !isCompleted && task.status !== "Cancelled";
+  // With a reviewer, or while it needs one, a click would complete nothing. The reviewer has a button to approve it.
+  const canComplete = canChange && !task.reviewer && !needsReviewer(task, members) && !isCompleted && task.status !== "Cancelled";
   const canSetProgress = canChange && !isCompleted && listCountedSubtasks(task).length === 0;
   const settle = async (change: Promise<Outcome<unknown>>) => {
     const reason = await attempt(change);

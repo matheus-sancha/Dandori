@@ -65,6 +65,13 @@ test("a signed-in person's client can initialize and learn who they are", async 
   await client.close();
 });
 
+test("a person's client isn't offered tools that change something", async () => {
+  const client = await connect();
+  const { tools } = await client.listTools();
+  expect(tools.map(({ name }) => name)).toEqual(["whoami", "list_projects", "get_project", "list_tasks", "get_task"]);
+  await client.close();
+});
+
 test("a client can't keep a connection open to wait for changes", async () => {
   const client = await connect({ versionNegotiation: { mode: "auto" } });
   expect(client.getServerCapabilities()?.tools?.listChanged).toBe(false);

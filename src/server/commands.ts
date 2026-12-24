@@ -24,7 +24,7 @@ import {
   type Task,
   type TaskStatus,
 } from "@/model";
-import { may, mayChangeSubtask, mayReview, type Action } from "@/rights";
+import { may, mayChangeSubtask, mayReview, needsReviewer, type Action } from "@/rights";
 import { copyPlan, scheduleTasks, waitsOn } from "@/schedule";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { isAllowed, today } from "./config";
@@ -93,7 +93,8 @@ const dueDate = z.iso.date("Give the due date as a day, such as 2026-01-31.").de
 const noSuchMember = "There is no such member in this project.";
 const memberId = z.uuid(noSuchMember);
 const role = z.enum(roles, "There is no such role.");
-const assignees = z.array(z.uuid("A task can only be assigned to members of its project."));
+const status = z.enum(taskStatuses, "There is no such status.");
+const assignees = z.array(z.uuid("A task can only be assigned to members of its project.")).describe("The ids of members");
 const noSuchMilestone = "There is no such milestone in this project.";
 const milestoneId = z.uuid(noSuchMilestone);
 const milestoneTitle = z.string().trim().min(1, "Give the milestone a title.").max(200, "Keep the title under 200 characters.");
@@ -104,11 +105,11 @@ const noSuchBaseline = "There is no such baseline, or you aren't a member of its
 const baselineId = z.uuid(noSuchBaseline);
 const baselineName = z.string().trim().min(1, "Give the baseline a name.").max(100, "Keep the baseline's name under 100 characters.");
 const noSuchBucket = "There is no such bucket in this project.";
-const bucketId = z.uuid(noSuchBucket);
+const bucketId = z.uuid(noSuchBucket).describe("A bucket's id");
 const noSuchPlace = "A bucket's place is a whole number, where 1 is the first.";
 const bucketName = z.string().trim().min(1, "Give the bucket a name.").max(100, "Keep the bucket's name under 100 characters.");
 const tagName = z.string().trim().min(1, "Give the tag a name.").max(50, "Keep the tag under 50 characters.");
-const tags = z.array(tagName);
+const tags = z.array(tagName).describe("Their names. An agent can only use tags that exist");
 const noSuchTag = "There is no such tag.";
 const attachment = z.object({
   name: z.string().trim().min(1, "Give the file a name.").max(200, "Keep the file's name under 200 characters."),
@@ -144,14 +145,14 @@ export const createTaskInput = z.object({
 });
 export const updateTaskInput = z.object({
   taskId,
-  ...z.object({ title, notes, duration, progress, priority }).partial().shape,
+  ...z.object({ title, notes, status, duration, progress, priority }).partial().shape,
   earliestStart: earliestStart.nullable().optional(),
   deadline: deadline.nullable().optional(),
   bucket: bucketId.nullable().optional(),
   // What to add and what to take off, not the whole list, so that two people who change it don't undo each other.
   ...z.object({ assign: assignees, unassign: assignees, tag: tags, untag: tags }).partial().shape,
   attach: z.array(attachment).optional(),
-  detach: z.array(z.uuid("There is no such file on this task.")).optional(),
+  detach: z.array(z.uuid("There is no such file on this task.")).optional().describe("The ids of files"),
 });
 export const createMilestoneInput = z.object({ projectId, title: milestoneTitle, ...z.object({ notes, deadline }).partial().shape });
 export const createGoalInput = z.object({ projectId, statement, milestone: milestoneId.describe("The milestone that reaches it") });
@@ -162,7 +163,7 @@ export const renameBaselineInput = z.object({ baselineId, name: baselineName });
 export const deleteBaselineInput = z.object({ baselineId });
 export const pickBaselineInput = z.object({ baselineId });
 export const claimTaskInput = z.object({ taskId });
-export const setTaskStatusInput = z.object({ taskId, status: z.enum(taskStatuses, "There is no such status.") });
+export const setTaskStatusInput = z.object({ taskId, status });
 export const setReviewerInput = z.object({ taskId, reviewer: z.uuid("A task's reviewer has to be a member of its project.").nullable() });
 export const reviewInput = z.object({ taskId });
 export const correctActualDatesInput = z.object({ taskId, ...z.object({ actualStart: actualDate, actualFinish: actualDate }).partial().shape });
@@ -398,10 +399,16 @@ export function createTask(author: Participant, input: z.input<typeof createTask
   });
 }
 
+/**
+ * Changes a task's fields. With a status it also moves the task, by the rules of setTaskStatus. A reviewer who may not
+ * change the task gives a verdict with `approve` or `sendBack` instead.
+ */
 export function updateTask(author: Participant, input: z.input<typeof updateTaskInput>): Promise<Outcome<Task>> {
-  return change(author, updateTaskInput, input, async (db, { taskId, ...fields }) => {
+  return change(author, updateTaskInput, input, async (db, { taskId, status, ...fields }) => {
     const { title, notes, duration, progress, priority, bucket } = fields;
     const { assign = [], unassign = [], tag = [], untag = [], attach = [], detach = [] } = fields;
+    const move = status && (await enterMove(db, author, taskId));
+    const moved = move && (await moveByHand(db, author, move.role, move.task, status));
     const before = await enterTask(db, author, taskId, "change a task");
     const { earliestStart = before.earliestStart, deadline = before.deadline } = fields;
     if ([duration, progress, fields.earliestStart, fields.assign].some((given) => given !== undefined)) refuseMilestone(before);
@@ -429,7 +436,7 @@ export function updateTask(author: Participant, input: z.input<typeof updateTask
     await db.query("delete from dandori.attachments where task_id = $1 and id = any ($2)", [taskId, detach]);
     await addAttachments(db, taskId, attach);
     const task = await readTask(db, taskId);
-    return { value: task, entries: [describeTaskChange("changed the task", before, task)] };
+    return { value: task, entries: [...(moved?.entries ?? []), describeTaskChange("changed the task", before, task)] };
   });
 }
 
@@ -615,7 +622,12 @@ async function moveByHand(db: PoolClient, author: Participant, role: Member["rol
   if (isMilestone(before) && status !== "Cancelled" && !isReplanned) {
     throw new Refusal("A milestone completes by itself, once everything before it is done. By hand it can only be cancelled and planned again.");
   }
-  if (isWorkDone(status)) refuseOpenSubtasks(before);
+  if (isWorkDone(status)) {
+    if (needsReviewer(before, await listMembers(author, before.projectId, db))) {
+      throw new Refusal("This task needs a reviewer first, because an agent works on it. The project's Lead picks one.");
+    }
+    refuseOpenSubtasks(before);
+  }
   const task = await moveTask(db, before, status);
   const entries = [describeTaskChange(nameMove(before, status), before, task), ...(await settleMilestones(db, author, task.projectId))];
   return { value: await readTask(db, before.id), entries };

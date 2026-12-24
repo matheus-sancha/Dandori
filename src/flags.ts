@@ -3,10 +3,11 @@ import { countDays, findMissedDay, type TaskDates } from "@/schedule";
 import { formatDay } from "@/ui/day";
 
 /** Something about a task that needs attention. */
-export type Flag = { name: "Blocked" | "Quiet" | "Late" | "Unplaced"; label: string };
+export type Flag = { name: "Blocked" | "Needs reviewer" | "Quiet" | "Late" | "Unplaced"; label: string };
 
 type FlaggedTask = Pick<Task, "status" | "duration" | "deadline"> &
   Pick<ActivitySummary, "blockedBy" | "lastDay"> & {
+    needsReviewer: boolean;
     /** Whether a link leads into it or out of it. */
     isLinked: boolean;
     /** A Cancelled task has none. */
@@ -15,9 +16,11 @@ type FlaggedTask = Pick<Task, "status" | "duration" | "deadline"> &
 
 /** A task's flags, most pressing first. Where only one fits, it is the first. */
 export function listFlags(task: FlaggedTask, quietDays: number, today: string): Flag[] {
-  const { status, deadline, blockedBy, lastDay, isLinked, dates } = task;
+  const { status, deadline, blockedBy, lastDay, needsReviewer, isLinked, dates } = task;
   const flags: Flag[] = [];
   if (blockedBy !== null) flags.push({ name: "Blocked", label: "Blocked" });
+  const isOver = status === "Completed" || status === "Cancelled";
+  if (needsReviewer && !isOver) flags.push({ name: "Needs reviewer", label: "Needs reviewer" });
   const isRunning = status === "On Going" || status === "In Review" || status === "Paused";
   const silence = countDays(lastDay, today);
   if (isRunning && silence >= quietDays) flags.push({ name: "Quiet", label: silence === 1 ? "Quiet for 1 day" : `Quiet for ${silence} days` });

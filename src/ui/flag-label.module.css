@@ -9,7 +9,7 @@
   color: var(--danger);
 }
 
-.flag[data-flag="Quiet"] {
+.flag:is([data-flag="Needs reviewer"], [data-flag="Quiet"]) {
   color: var(--warning);
 }
 
