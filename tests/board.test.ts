@@ -161,6 +161,22 @@ test("a card says how long the task takes, how far it is and when it is due or f
   await column("Completed").getByRole("link", { name: `Book the hall 3 days Finished ${today}`, exact: true }).waitFor();
 });
 
+test("a card's date is called due until the finish is saved", async () => {
+  await addTask("Book the hall");
+  let answer = () => {};
+  const isTimeToAnswer = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/board*", async (route) => {
+    await isTimeToAnswer;
+    await route.continue();
+  }, { times: 1 });
+
+  await card("Book the hall").dragTo(column("Completed"));
+  await column("Completed").getByText("Completed tasks").click();
+  await column("Completed").getByRole("img", { name: "Due" }).waitFor();
+  answer();
+  await column("Completed").getByRole("img", { name: "Finished" }).waitFor();
+});
+
 test("a task of a project that starts later is due counting from that start", async () => {
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByLabel("Start date").fill("2098-03-31");
