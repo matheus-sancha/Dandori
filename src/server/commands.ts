@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { roles, taskStatuses, type Attachment, type Bucket, type Member, type Outcome, type Project, type Task } from "@/model";
+import { roles, tagColors, taskStatuses, type Attachment, type Bucket, type Member, type Outcome, type Project, type Task } from "@/model";
 import { may, type Action } from "@/rights";
 import { isAllowed, today } from "./config";
 import { database } from "./database";
@@ -469,7 +469,14 @@ async function addTags(db: PoolClient, author: Person, taskId: string, names: st
       const { rows } = await db.query<Pick<Member, "kind">>("select kind from dandori.people where id = $1", [author.id]);
       if (rows[0]?.kind !== "person") throw new Refusal(`There is no tag "${name}", and only a person can create one.`);
       // Someone else may be creating it right now.
-      await db.query("insert into dandori.tags (name) values ($1) on conflict do nothing", [name]);
+      // It gets the colour that the fewest tags have, so that colours only repeat when they have to.
+      await db.query(
+        `insert into dandori.tags (name, color)
+         select $1, color from unnest($2::text[]) with ordinality as colors (color, place)
+         order by (select count(*) from dandori.tags where tags.color = colors.color), place limit 1
+         on conflict do nothing`,
+        [name, tagColors],
+      );
     }
   }
   for (const name of names) {

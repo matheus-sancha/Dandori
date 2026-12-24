@@ -125,7 +125,6 @@
 .tags span {
   padding: 2px 8px;
   border-radius: 10px;
-  background: var(--tag);
   font-size: 12px;
   line-height: 16px;
 }

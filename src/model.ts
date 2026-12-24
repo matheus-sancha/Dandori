@@ -23,7 +23,11 @@ export type Member = {
 export type Bucket = { id: string; name: string };
 
 /** A word to find related tasks by. All projects share one list. */
-export type Tag = { id: string; name: string };
+export type Tag = { id: string; name: string; color: TagColor };
+
+/** Ordered so that the first few tags look as different as they can. `theme.css` holds the colours themselves. */
+export const tagColors = ["blue", "orange", "green", "pink", "yellow", "purple", "teal", "red"] as const;
+export type TagColor = (typeof tagColors)[number];
 
 /** A link to a file that is kept elsewhere. */
 export type Attachment = { id: string; name: string; url: string };

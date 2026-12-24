@@ -12,10 +12,11 @@ alter table dandori.tasks add column bucket_id uuid;
 alter table dandori.tasks add foreign key (bucket_id, project_id) references dandori.buckets (id, project_id);
 create index on dandori.tasks (bucket_id);
 
--- One list for all projects.
+-- One list for all projects. A colour is one of those that tagColors in src/model.ts names.
 create table dandori.tags (
   id uuid primary key default gen_random_uuid(),
-  name text not null
+  name text not null,
+  color text not null
 );
 create unique index tags_one_per_name on dandori.tags (lower(name));
 

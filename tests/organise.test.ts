@@ -1,4 +1,4 @@
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, expect, inject, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
 import { startApp } from "./support/app.ts";
@@ -183,10 +183,16 @@ test("tags are typed in the details, shown on the card, and offered in other tas
   await expect.poll(() => newTag.inputValue()).toBe("");
   await newTag.fill("Outdoors");
   await ada.keyboard.press("Enter");
+  await details(ada).getByRole("button", { name: "Remove the tag Outdoors" }).waitFor();
+  const colorOf = (tag: Locator) => tag.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const catering = await colorOf(details(ada).getByRole("listitem").filter({ hasText: "Catering" }));
+  expect(await colorOf(details(ada).getByRole("listitem").filter({ hasText: "Outdoors" }))).not.toBe(catering);
   await details(ada).getByRole("button", { name: "Remove the tag Outdoors" }).click();
   await details(ada).getByRole("button", { name: "Remove the tag Outdoors" }).waitFor({ state: "detached" });
   await details(ada).getByRole("button", { name: "Close" }).click();
-  await cardIn(ada, "Not Started", "Catering Plan the menu 1 day").waitFor();
+  const card = cardIn(ada, "Not Started", "Catering Plan the menu 1 day");
+  await card.waitFor();
+  expect(await colorOf(card.getByText("Catering", { exact: true }))).toBe(catering);
 
   await cardIn(ada, "Not Started", "Book the hall").click();
   const offered = await details(ada).locator("datalist option").evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));

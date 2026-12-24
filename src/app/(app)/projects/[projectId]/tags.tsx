@@ -4,6 +4,7 @@ import type { Tag, Task } from "@/model";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { CloseIcon } from "@/ui/icons";
+import { tagColor } from "@/ui/tag-color";
 import { useSave } from "../use-save";
 import { TaskSection } from "./task-section";
 import styles from "./task-section.module.css";
@@ -27,8 +28,8 @@ export function Tags({ task, allTags, canChange, add, remove }: TagsProps) {
     <TaskSection title="Tags" refusal={refusal}>
       {task.tags.length > 0 && (
         <ul className={styles.chips}>
-          {task.tags.map(({ id, name }) => (
-            <li key={id}>
+          {task.tags.map(({ id, name, color }) => (
+            <li key={id} className={styles.tag} style={tagColor(color)}>
               {name}
               {canChange && (
                 <button type="button" aria-label={`Remove the tag ${name}`} disabled={isSaving} onClick={() => save(() => remove(name))}>

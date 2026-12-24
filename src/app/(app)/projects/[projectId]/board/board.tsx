@@ -14,6 +14,7 @@ import { Field } from "@/ui/field";
 import { AddIcon, AttachIcon, CalendarIcon, ChevronRightIcon, MoreIcon, PersonAddIcon } from "@/ui/icons";
 import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
+import { tagColor } from "@/ui/tag-color";
 import { createTask, setTaskStatus, updateTask } from "../../actions";
 import { attempt } from "../../attempt";
 import { findAssignable, findAssignees } from "../assignees";
@@ -250,8 +251,8 @@ function Card({ task, address, dueDate, assignees, canMove, onDrag }: CardProps)
     >
       {task.tags.length > 0 && (
         <span className={styles.tags}>
-          {task.tags.map(({ id, name }) => (
-            <span key={id}>{name}</span>
+          {task.tags.map(({ id, name, color }) => (
+            <span key={id} style={tagColor(color)}>{name}</span>
           ))}
         </span>
       )}

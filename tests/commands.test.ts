@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
-import { taskStatuses, type Outcome, type Project, type Role, type Task } from "../src/model.ts";
+import { tagColors, taskStatuses, type Outcome, type Project, type Role, type Task } from "../src/model.ts";
 import {
   addBucket,
   addMember,
@@ -594,6 +594,17 @@ test("a tag is reused whatever its capitals, also in another project", async () 
   expect(tagNames(done(await updateTask(ada, { taskId: task.id, untag: ["DÉCOR", "never used"] })))).toEqual(["Print"]);
   expect(await updateTask(ada, { taskId: task.id, tag: [" "] })).toEqual({ ok: false, reason: "Give the tag a name." });
   expect((await listTasks(grace, other.id))[0]!.tags).toHaveLength(1);
+});
+
+test("a new tag gets the colour that the fewest tags have, and keeps it", async () => {
+  const names = tagColors.map((color) => `Season ${color}`);
+  await updateTask(ada, { taskId: task.id, tag: names });
+  const counts = Object.values(Object.groupBy(await listTags(), ({ color }) => color)).map((tags) => tags!.length);
+  expect(counts).toHaveLength(tagColors.length);
+  expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+
+  const second = done(await createTask(ada, { projectId: project.id, title: "Print", tags: [names[0]!.toUpperCase()] }));
+  expect(second.tags).toEqual([(await readTask())!.tags[0]]);
 });
 
 test("two people who create the same tag at the same moment share it", async () => {

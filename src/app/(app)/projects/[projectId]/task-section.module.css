@@ -30,6 +30,10 @@
   border-radius: 16px;
 }
 
+.chips .tag {
+  border-color: transparent;
+}
+
 .chips li:has(> [aria-hidden]) {
   padding-left: 4px;
 }
@@ -58,6 +62,10 @@
 
 .section li button:hover {
   background: var(--surface-hover);
+}
+
+.section .tag button {
+  color: inherit;
 }
 
 .section li svg {

@@ -12,7 +12,7 @@ export const taskColumns = `
   case when tasks.status = 'Completed' then 100 else tasks.progress end as progress,
   array(select person_id::text from dandori.task_assignees where task_id = tasks.id order by assigned_at, person_id) as assignees,
   (select json_build_object('id', id, 'name', name) from dandori.buckets where id = tasks.bucket_id) as bucket,
-  (select coalesce(json_agg(json_build_object('id', tags.id, 'name', tags.name) order by task_tags.added_at), '[]')
+  (select coalesce(json_agg(json_build_object('id', tags.id, 'name', tags.name, 'color', tags.color) order by task_tags.added_at), '[]')
    from dandori.task_tags join dandori.tags on tags.id = task_tags.tag_id where task_tags.task_id = tasks.id) as tags,
   (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'url', url) order by added_at), '[]')
    from dandori.attachments where task_id = tasks.id) as attachments,
