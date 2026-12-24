@@ -9,6 +9,10 @@ export type Zoom = (typeof zooms)[number];
 const dayWidths: Record<Zoom, number> = { day: 40, week: 18, month: 6 };
 /** Wide enough to fill most screens, also when the project is short. */
 const leastWidth = 1600;
+/** Room before the first day, for a link that leads around the start of a bar there. */
+const margin = 12;
+/** Ten years. A date further on is most likely a typing mistake, and a column for each day until then would stop the page. */
+const mostDays = 3653;
 /** How many days away today may be and still be on the time line of a project that is all before it or all after it. */
 const nearby = 31;
 
@@ -23,18 +27,18 @@ export type TimeLine = {
   hasToday: boolean;
 };
 
-/** Lays out whole days, weeks or months that hold all of the dates. There has to be at least one. */
+/** Lays out whole days, weeks or months that hold the dates, of which there has to be at least one. */
 export function layOutTimeLine(dates: TaskDates[], zoom: Zoom, today: string): TimeLine {
   const days = dates.flatMap(({ start, finish }) => [start, finish]).sort();
   const isNear = countDays(today, days[0]!) <= nearby && countDays(days.at(-1)!, today) <= nearby;
   const shown = isNear ? [...days, today].sort() : days;
   const dayWidth = dayWidths[zoom];
   const start = startColumn(shown[0]!, zoom);
-  const place = (day: string) => countDays(start, day) * dayWidth;
+  const place = (day: string) => margin + countDays(start, day) * dayWidth;
 
   const columns: Column[] = [];
   let day = start;
-  while (day <= shown.at(-1)! || place(day) < leastWidth) {
+  while ((day <= shown.at(-1)! || place(day) < leastWidth) && countDays(start, day) < mostDays) {
     const next = startNextColumn(day, zoom);
     columns.push({ day, label: labels[zoom](day), left: place(day), isCurrent: day <= today && today < next });
     day = next;

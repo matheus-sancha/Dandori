@@ -146,12 +146,6 @@ test("only the paused days after a task started count, also when its start is co
   expect(finish("2026-05-30", "2026-06-04")).toBe("05-30 to 06-04");
 });
 
-test("a pause that nobody ended stops counting when the task isn't Paused any more", () => {
-  const task: Partial<ScheduledTask> = { status: "On Going", duration: 3, actualStart: "2026-06-01", pauses: [{ from: "2026-06-02", to: null }] };
-  expect(schedule({ A: task }, [], { today: "2026-06-03" })).toEqual({ A: "06-01 to 06-03" });
-  expect(schedule({ A: { ...task, status: "Paused" } }, [], { today: "2026-06-03" })).toEqual({ A: "06-01 to 06-04" });
-});
-
 test("a Cancelled task has no dates, and nothing waits for it", () => {
   const tasks = { A: { duration: 3 }, B: { status: "Cancelled", duration: 4, actualStart: "2026-06-01" }, C: {} } as const;
   expect(schedule(tasks, [["A", "B"], ["B", "C"]])).toEqual({ A: "06-01 to 06-03", C: "06-01 to 06-01" });

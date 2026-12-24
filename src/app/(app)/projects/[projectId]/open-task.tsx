@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Refusal } from "@/ui/refusal";
 import { setTaskStatus, updateTask } from "../actions";
-import { readTaskTab, type OpenTask as Address } from "./task-address";
+import { readTaskTab, type OpenTaskAddress } from "./task-address";
 import { TaskDetails } from "./task-details";
 import type { ProjectTasks, ProjectView } from "./use-project-tasks";
 import styles from "./open-task.module.css";
@@ -12,7 +12,7 @@ type OpenTaskProps = {
   view: ProjectView;
   tasks: ProjectTasks;
   /** Where the view is with a task open, or with none. */
-  writeAddress: (open: Address) => string;
+  writeAddress: (open: OpenTaskAddress) => string;
 };
 
 /**

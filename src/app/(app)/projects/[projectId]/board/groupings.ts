@@ -1,7 +1,7 @@
 import { priorities, taskStatuses, type Bucket, type Member, type Outcome, type Priority, type Task } from "@/model";
 import { claimTask, setTaskStatus, updateTask } from "../../actions";
 import { findAssignable } from "../assignees";
-import { writeViewAddress, type OpenTask } from "../task-address";
+import { writeViewAddress, type OpenTaskAddress } from "../task-address";
 
 /** What the Board can have a column for. */
 export const groupings = ["status", "bucket", "priority", "member"] as const;
@@ -24,7 +24,7 @@ export type BoardColumn = {
 export const readGrouping = (value: unknown): Grouping => groupings.find((grouping) => grouping === value) ?? "status";
 
 /** Where the Board is, with what it is grouped by and the task that is open. */
-export const writeBoardAddress = (path: string, { group = "status", ...open }: { group?: Grouping } & OpenTask) =>
+export const writeBoardAddress = (path: string, { group = "status", ...open }: { group?: Grouping } & OpenTaskAddress) =>
   writeViewAddress(path, { group: group === "status" ? undefined : group, ...open });
 
 export function listColumns(grouping: Grouping, buckets: Bucket[], members: Member[], viewer: Member): BoardColumn[] {

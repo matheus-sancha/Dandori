@@ -36,9 +36,10 @@ beforeEach(async () => {
   [{ id: project }] = (await run("insert into dandori.projects (name, start_date) values ('Spring fair', '2098-06-01') returning id")) as [{ id: string }];
   await run("insert into dandori.memberships (project_id, person_id, role) select $1, id, 'Lead' from dandori.people", [project]);
   await run(
-    `insert into dandori.tasks (project_id, title, duration, progress, status)
-     values ($1, 'Open the fair', 1, 0, 'Not Started'), ($1, 'Book the hall', 3, 40, 'Not Started'), ($1, 'Order the food', 1, 0, 'Not Started'),
-            ($1, 'Print the posters', 2, 0, 'Not Started'), ($1, 'Hire a clown', 9, 0, 'Cancelled')`,
+    `insert into dandori.tasks (project_id, title, duration, progress, status, created_at)
+     select $1, title, duration, progress, status, now() + place * interval '1 second'
+     from (values (1, 'Open the fair', 1, 0, 'Not Started'), (2, 'Book the hall', 3, 40, 'Not Started'), (3, 'Order the food', 1, 0, 'Not Started'),
+                  (4, 'Print the posters', 2, 0, 'Not Started'), (5, 'Hire a clown', 9, 0, 'Cancelled')) as task (place, title, duration, progress, status)`,
     [project],
   );
   await link("Book the hall", "Print the posters");
@@ -49,12 +50,12 @@ beforeEach(async () => {
 });
 
 const run = (text: string, values: unknown[] = []) => query(database.url, text, values);
-const link = (first: string, second: string) =>
+const link = (first: string, second: string, type = "Finish to Start") =>
   run(
     `insert into dandori.dependencies (project_id, predecessor_id, successor_id, type)
-     select $1, first.id, second.id, 'Finish to Start' from dandori.tasks as first, dandori.tasks as second
+     select $1, first.id, second.id, $4 from dandori.tasks as first, dandori.tasks as second
      where first.project_id = $1 and second.project_id = $1 and first.title = $2 and second.title = $3`,
-    [project, first, second],
+    [project, first, second, type],
   );
 
 const rows = () => page.locator("li").filter({ has: page.getByRole("img", { name: /\d\d\/\d\d\/\d\d/ }) });
@@ -64,6 +65,16 @@ const bar = (title: string) => row(title).getByRole("img", { name: /\d\d\/\d\d\/
 const lines = (isCritical: boolean) => page.locator(`svg path[marker-end][data-critical="${isCritical}"]`);
 const criticalPath = () => page.getByRole("switch", { name: "Critical path" });
 const allLinks = () => page.getByRole("switch", { name: "All links" });
+
+/** The colour of a line, and where it starts and ends in the window. */
+const readLine = (line: ReturnType<Page["locator"]>) =>
+  line.evaluate((line) => {
+    const path = line as SVGPathElement;
+    const [start, end] = [0, path.getTotalLength()].map((length) => path.getPointAtLength(length).matrixTransform(path.getScreenCTM()!));
+    return { color: getComputedStyle(path).stroke, start: { x: start!.x, y: start!.y }, end: { x: end!.x, y: end!.y } };
+  });
+
+const colorOf = (locator: ReturnType<Page["locator"]>) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
 
 /** Where something starts, from the left of the window, and how wide it is. */
 async function measure(locator: ReturnType<Page["locator"]>) {
@@ -117,19 +128,42 @@ test("the critical path is marked on bars and links, and can be turned off, and 
   const marked = () => page.locator('[role="img"][data-critical="true"]').count();
   expect(await marked()).toBe(3);
   expect(await bar("Order the food").getAttribute("data-critical")).toBe("false");
-  const color = () => bar("Print the posters").evaluate((bar) => getComputedStyle(bar).backgroundColor);
-  const critical = await color();
+  const critical = await colorOf(bar("Print the posters"));
+  const meaning = page.getByText("Critical path: a delay here moves the end of the project");
+  await meaning.waitFor();
 
   await allLinks().click();
   await expect.poll(() => lines(false).count()).toBe(1);
   expect(await lines(true).count()).toBe(2);
+  expect((await readLine(lines(true).first())).color).not.toBe((await readLine(lines(false).first())).color);
 
   await criticalPath().click();
   await expect.poll(() => lines(false).count()).toBe(3);
   expect([await lines(true).count(), await marked()]).toEqual([0, 0]);
-  expect(await color()).not.toBe(critical);
+  expect(await colorOf(bar("Print the posters"))).not.toBe(critical);
+  expect(await meaning.count()).toBe(0);
   await allLinks().click();
   await expect.poll(() => lines(false).count()).toBe(0);
+});
+
+test("a link leads from one bar to the other, also between the first bars of the time line", async () => {
+  await run("delete from dandori.dependencies where project_id = $1", [project]);
+  await link("Book the hall", "Print the posters");
+  await link("Order the food", "Book the hall", "Start to Start");
+  await page.goto(`${gantt}?zoom=day&links=all`);
+  await expect.poll(() => page.locator("svg path[marker-end]").count()).toBe(2);
+  const box = async (title: string) => (await bar(title).boundingBox())!;
+  const [food, hall, posters] = [await box("Order the food"), await box("Book the hall"), await box("Print the posters")];
+  const near = ({ x, y }: { x: number; y: number }) => ({ x: expect.closeTo(x, 0), y: expect.closeTo(y, 0) });
+  const middle = ({ y, height }: { y: number; height: number }) => y + height / 2;
+
+  const found = await Promise.all((await page.locator("svg path[marker-end]").all()).map(readLine));
+  expect(found).toContainEqual(expect.objectContaining({ start: near({ x: hall.x + hall.width, y: middle(hall) }), end: near({ x: posters.x + 6, y: posters.y }) }));
+  expect(found).toContainEqual(expect.objectContaining({ start: near({ x: food.x, y: middle(food) }), end: near({ x: hall.x, y: middle(hall) }) }));
+  // It goes around the start of the first bar, and stays on the time line.
+  const names = (await page.getByText("Book the hall").locator("..").boundingBox())!;
+  const [left] = await page.locator("svg path[marker-end]").evaluateAll((lines) => lines.map((line) => line.getBoundingClientRect().left).sort((a, b) => a - b));
+  expect(left).toBeGreaterThan(names.x + names.width);
 });
 
 test("clicking a bar opens the task, a change to it moves the bars, and closing it keeps what the Gantt shows", async () => {
@@ -141,7 +175,8 @@ test("clicking a bar opens the task, a change to it moves the bars, and closing 
   await expect.poll(() => bar("Print the posters").getAttribute("title")).toMatch(/^06\/06\/98 to 07\/06\/98/);
   await details.getByRole("button", { name: "Close" }).click();
   await details.waitFor({ state: "detached" });
-  expect(new URL(page.url()).search).toBe("?zoom=day");
+  // The address that Playwright knows is a moment behind.
+  await expect.poll(() => new URL(page.url()).search).toBe("?zoom=day");
 
   await row("Order the food").click();
   await page.getByRole("dialog", { name: "Order the food" }).waitFor();
@@ -164,8 +199,24 @@ test("today has a line, and the Gantt opens on it", async () => {
   expect((await measure(today)).x).toBeLessThan(700);
   // A Completed task is never on the critical path.
   expect(await bar("Order the food").getAttribute("title")).toMatch(/, Completed$/);
+  expect(await colorOf(bar("Order the food"))).not.toBe(await colorOf(bar("Open the fair")));
   // The hall starts today, and the line is in the middle of the day.
   expect((await measure(bar("Book the hall"))).x).toBeCloseTo((await measure(today)).x - 8, 0);
+  // Another zoom brings it back to today.
+  await page.getByRole("button", { name: "Months" }).click();
+  await expect.poll(async () => (await measure(bar("Book the hall"))).width).toBe(18);
+  const { x } = await measure(today);
+  expect(x).toBeGreaterThan(348);
+  expect(x).toBeLessThan(700);
+});
+
+test("signing in leads back to the Gantt as it was", async () => {
+  const visitor = await chrome.newPage({ baseURL: app.url });
+  await visitor.goto(`${gantt}?zoom=day&critical=off&links=all`);
+  await visitor.getByRole("button", { name: "Sign in with GitHub" }).click();
+  await visitor.getByRole("button", { name: "Continue as ada-l" }).click();
+  await visitor.waitForURL(`${gantt}?zoom=day&critical=off&links=all`);
+  await visitor.context().close();
 });
 
 test("on a phone only the Gantt scrolls sideways, and the names stay in sight", async () => {

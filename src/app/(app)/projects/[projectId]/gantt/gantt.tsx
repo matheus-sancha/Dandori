@@ -16,7 +16,8 @@ import { People } from "../people";
 import { openInPage } from "../task-address";
 import { useProjectTasks, type ProjectView } from "../use-project-tasks";
 import { readShown, writeGanttAddress, type Shown } from "./gantt-address";
-import { LinkLines, rowHeight, type Bar } from "./link-lines";
+import { LinkLines } from "./link-lines";
+import { barHeight, rowHeight, type Bar } from "./link-path";
 import { layOutTimeLine, zooms, type Zoom } from "./time-line";
 import styles from "./gantt.module.css";
 
@@ -168,7 +169,7 @@ function Chart({ rows, links, criticalLinks, zoom, today }: ChartProps) {
       </div>
       <div className={styles.body}>
         <div className={styles.lines}>
-          {columns.slice(1).map(({ day, left }) => (
+          {columns.map(({ day, left }) => (
             <span key={day} className={styles.line} style={{ left }} />
           ))}
           {hasToday && <span className={styles.today} role="img" aria-label={`Today, ${formatDay(today)}`} style={{ left: now }} />}
@@ -192,7 +193,7 @@ function Chart({ rows, links, criticalLinks, zoom, today }: ChartProps) {
                       title={description}
                       data-critical={isCritical}
                       data-completed={task.status === "Completed"}
-                      style={{ left, width: right - left }}
+                      style={{ left, width: right - left, top: (rowHeight - barHeight) / 2, height: barHeight }}
                     >
                       <span style={{ width: `${task.progress}%` }} />
                     </span>

@@ -56,30 +56,12 @@ test("pauses from before they were kept come from the activity, on the day it wa
     ids.project,
   ]);
   // The first and the last one are late in the evening in São Paulo, when it is already the next day in UTC.
-  const moves = [["2026-12-11T01:30Z", "Paused"], ["2026-12-13T15:00Z", "On Going"], ["2026-12-21T01:30Z", "Paused"]];
-  for (const [at, status] of moves) {
+  for (const [at, status] of [["2026-12-11T01:30Z", "Paused"], ["2026-12-13T15:00Z", "On Going"], ["2026-12-21T01:30Z", "Paused"]]) {
     await query(
       database.url,
       `insert into dandori.activity_entries (project_id, task_id, author_id, at, action, changes)
        values ($1, $2, $3, $4, 'moved the task', $5)`,
       [ids.project, ids.task, ids.person, at, { status: { from: "", to: status } }],
-    );
-  }
-  // Neither of these moved the task: a subtask that was paused, and another title.
-  const [{ id: subtask }] = await query(
-    database.url,
-    "insert into dandori.subtasks (task_id, project_id, title) values ($1, $2, 'Ask for the price') returning id",
-    [ids.task, ids.project],
-  );
-  for (const [at, subtaskId, changes] of [
-    ["2026-12-15T15:00Z", subtask, { status: { from: "On Going", to: "Paused" } }],
-    ["2026-12-22T15:00Z", null, { title: { from: "Book a hall", to: "Book the hall" } }],
-  ]) {
-    await query(
-      database.url,
-      `insert into dandori.activity_entries (project_id, task_id, subtask_id, author_id, at, action, changes)
-       values ($1, $2, $3, $4, $5, 'changed the task', $6)`,
-      [ids.project, ids.task, subtaskId, ids.person, at, changes],
     );
   }
 

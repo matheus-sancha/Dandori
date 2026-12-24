@@ -55,17 +55,13 @@ export const hasStarted = <T extends Pick<Task, "status" | "actualStart">>(task:
 
 /** The dates of a task that has started, or null when it hasn't. */
 function findActualDates(task: ScheduledTask, today: string): TaskDates | null {
-  const { status, duration, actualStart, actualFinish, pauses } = task;
+  const { duration, actualStart, actualFinish, pauses } = task;
   // One that was completed without being On Going first started on the day it finished, as far as anyone knows.
   if (actualFinish) return { start: actualStart ?? actualFinish, finish: actualFinish };
   if (!hasStarted(task)) return null;
   const start = task.actualStart;
-  // Only the days after it started count. A pause without a last day is over once the task isn't Paused, and then nobody
-  // knows how long it was.
-  const pausedDays = pauses.map(({ from, to }) => {
-    const end = to ?? (status === "Paused" ? today : from);
-    return Math.max(0, countDays(latest(from, start), end));
-  });
+  // Only the days after it started count.
+  const pausedDays = pauses.map(({ from, to }) => Math.max(0, countDays(latest(from, start), to ?? today)));
   const daysPaused = pausedDays.reduce((sum, days) => sum + days, 0);
   return { start, finish: latest(addDays(start, duration - 1 + daysPaused), today) };
 }
