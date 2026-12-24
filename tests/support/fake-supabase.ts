@@ -9,11 +9,13 @@ const users = [ada, grace];
 
 /** Connecting apps' requests, named after what happens to them. */
 export const openRequest = "open-request";
+export const requestFromNamelessApp = "request-from-nameless-app";
 export const requestFromAllowedApp = "request-from-allowed-app";
 export const requestForgottenBeforeAnswer = "request-forgotten-before-answer";
 
-/** The connecting app. */
+/** The apps that connect. An app doesn't have to say what it is called. */
 export const claude = { id: "7a1c1d5e-58f5-4d35-9d0c-2f3a6b7c8d90", name: "Claude", uri: "", logo_uri: "" };
+export const namelessApp = { ...claude, id: "2e4b6d8f-1a3c-4e5f-8b7d-9c0e1f2a3b4c", name: "" };
 
 /** Where the connecting app hears the person's answer. */
 export const clientCallback = "https://client.example/callback";
@@ -161,25 +163,26 @@ const requestNotFound = failure(404, "oauth_authorization_not_found", "authoriza
 
 function describeRequest(id: string, user: User): Answer {
   if (id === requestFromAllowedApp) return answerRequest(openRequest, "approve", user);
-  if (id !== openRequest && id !== requestForgottenBeforeAnswer) return requestNotFound;
+  if (![openRequest, requestFromNamelessApp, requestForgottenBeforeAnswer].includes(id)) return requestNotFound;
   return {
     status: 200,
     body: {
       authorization_id: id,
       redirect_uri: clientCallback,
-      client: claude,
+      client: id === requestFromNamelessApp ? namelessApp : claude,
       user: { id: user.id, email: user.email },
       scope: "email",
     },
   };
 }
 
-/** The ids of the people who allowed the connecting app. */
-const allowed = new Set<string>();
+/** The apps that each person allowed, by the person's id. */
+const allowed = new Map<string, Set<typeof claude>>();
 
 function answerRequest(id: string, action: string, user: User): Answer {
-  if (id !== openRequest) return requestNotFound;
-  if (action === "approve") allowed.add(user.id);
+  if (id !== openRequest && id !== requestFromNamelessApp) return requestNotFound;
+  const app = id === openRequest ? claude : namelessApp;
+  if (action === "approve") allowed.set(user.id, new Set([...(allowed.get(user.id) ?? []), app]));
   const outcome = action === "approve" ? "code=client-code" : "error=access_denied";
   return { status: 200, body: { redirect_url: `${clientCallback}?${outcome}` } };
 }
@@ -206,7 +209,7 @@ async function answer(request: IncomingMessage): Promise<Answer> {
   if (route === "POST /logout") return { status: 204 };
   // Supabase answers this only to the person's own session, and not to an app's token.
   if (route === "GET /user/oauth/grants") {
-    const grants = allowed.has(user.id) ? [{ client: claude, scopes: ["email"], granted_at: user.created_at }] : [];
+    const grants = [...(allowed.get(user.id) ?? [])].map((client) => ({ client, scopes: ["email"], granted_at: user.created_at }));
     return { status: 200, body: grants };
   }
 

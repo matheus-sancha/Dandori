@@ -11,9 +11,10 @@ export type GithubAccount = {
 /** Sign-in couldn't be checked, which says nothing about whether it is valid. */
 export class SignInUnavailableError extends Error {}
 
-/** The user id of whoever is signed in in this browser, or null. */
+/** The user id of whoever is signed in in this browser, or null. An app could send its own token as if it were a browser's. */
 export async function getUserId(): Promise<string | null> {
-  return (await readClaims(await createCookieClient()))?.sub ?? null;
+  const claims = await readClaims(await createCookieClient());
+  return claims && !claims.client_id ? claims.sub : null;
 }
 
 /** The user id an access token was issued to and the id of the app that holds it, or null when no app does or the token isn't valid. */

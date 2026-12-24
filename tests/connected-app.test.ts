@@ -3,13 +3,14 @@ import { afterAll, beforeAll, beforeEach, expect, inject, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
 import type { Outcome, Project } from "../src/model.ts";
 import { createAgent } from "../src/server/agents.ts";
-import { addMember, createProject, createTask, updateTask } from "../src/server/commands.ts";
+import { addMember, createMilestone, createProject, createTask, updateTask } from "../src/server/commands.ts";
 import { database } from "../src/server/database.ts";
+import { listTasks } from "../src/server/projects.ts";
 import { startApp } from "./support/app.ts";
 import { Browser } from "./support/browser.ts";
 import { launchChrome } from "./support/chrome.ts";
 import { createDatabase } from "./support/database.ts";
-import { openRequest, requestFromAllowedApp } from "./support/fake-supabase.ts";
+import { openRequest, requestFromAllowedApp, requestFromNamelessApp } from "./support/fake-supabase.ts";
 import { askTool, initialize } from "./support/mcp-client.ts";
 import { signIn } from "./support/screens.ts";
 
@@ -17,7 +18,7 @@ const ada = { id: "0b0e7a52-6a0f-4f0e-9a55-3f1f5e3c9a01", kind: "person" as cons
 const grace = { id: "7c1d2f43-2b9e-4c58-8d17-9e2a4b6c8d02", kind: "person" as const, githubLogin: "grace-h", name: "Grace Hopper" };
 const viaClaude = "Ada Lovelace via Claude";
 /** What Claude got when Ada signed in there. */
-const { ada: token } = inject("accessTokens");
+const { ada: token, adaInBrowser, adaInNamelessApp } = inject("accessTokens");
 
 let testDatabase: Awaited<ReturnType<typeof createDatabase>>;
 let app: Awaited<ReturnType<typeof startApp>>;
@@ -81,6 +82,35 @@ test("an app that was allowed before Dandori kept its name works once it is conn
   await openConsent(requestFromAllowedApp);
   const { id: taskId } = await ask("create_task", { projectId: project.id, title: "Book the hall" });
   expect((await ask("get_task", { taskId })).activity.newestFirst).toMatchObject([{ by: viaClaude }]);
+});
+
+test("an app that doesn't say what it is called is still told from the person", async () => {
+  await openConsent(requestFromNamelessApp);
+  await browser.press("Allow");
+  const { id: taskId } = await ask("create_task", { projectId: project.id, title: "Book the hall" }, adaInNamelessApp);
+  expect((await ask("get_task", { taskId }, adaInNamelessApp)).activity.newestFirst).toMatchObject([{ by: "Ada Lovelace via an app" }]);
+});
+
+test("an app can't use its token to open the pages as if it were the person's browser", async () => {
+  const open = (accessToken: string) => {
+    const session = { access_token: accessToken, refresh_token: "none", token_type: "bearer", expires_in: 3600, expires_at: Date.now() / 1000 + 3600 };
+    const cookie = `sb-127-auth-token=base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`;
+    return fetch(`${app.url}/settings`, { headers: { Cookie: cookie }, redirect: "manual" });
+  };
+  expect((await open(adaInBrowser)).status).toBe(200);
+  await allowClaude();
+  const refused = await open(token);
+  expect(refused.status).toBe(307);
+  expect(refused.headers.get("location")).toBe("/login?next=%2Fsettings");
+});
+
+test("a milestone can't be changed through an app, also not by the Lead", async () => {
+  await allowClaude();
+  const { id: taskId } = done(await createMilestone(ada, { projectId: project.id, title: "Doors open" }));
+  const refused = { refused: "A milestone is part of the plan, which can't be changed through Claude. Open Dandori to change it." };
+  expect(await ask("update_task", { taskId, title: "Doors close", deadline: "2026-05-01" })).toEqual(refused);
+  expect(await ask("update_task", { taskId, status: "Cancelled" })).toEqual(refused);
+  expect(await listTasks(ada, project.id)).toMatchObject([{ title: "Doors open", deadline: null, status: "Not Started" }]);
 });
 
 test("what someone does through an app is theirs and names the app, unlike what they and their agents do", async () => {

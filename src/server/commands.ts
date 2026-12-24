@@ -401,7 +401,7 @@ export function createTask(author: Participant, input: z.input<typeof createTask
 
 /**
  * Changes a task's fields. With a status it also moves the task, by the rules of setTaskStatus. A reviewer who may not
- * change the task gives a verdict with `approve` or `sendBack` instead.
+ * change the task gives a verdict with `approve` or `sendBack` instead. The Lead's app can't change a milestone this way.
  */
 export function updateTask(author: Participant, input: z.input<typeof updateTaskInput>): Promise<Outcome<Task>> {
   return change(author, updateTaskInput, input, async (db, { taskId, status, ...fields }) => {
@@ -410,6 +410,9 @@ export function updateTask(author: Participant, input: z.input<typeof updateTask
     const move = status && (await enterMove(db, author, taskId));
     const moved = move && (await moveByHand(db, author, move.role, move.task, status));
     const before = await enterTask(db, author, taskId, "change a task");
+    if (isMilestone(before) && author.kind === "person" && author.app) {
+      throw new Refusal(`A milestone is part of the plan, which can't be changed through ${author.app}. Open Dandori to change it.`);
+    }
     const { earliestStart = before.earliestStart, deadline = before.deadline } = fields;
     if ([duration, progress, fields.earliestStart, fields.assign].some((given) => given !== undefined)) refuseMilestone(before);
     if (progress !== undefined && before.status === "Completed") {
