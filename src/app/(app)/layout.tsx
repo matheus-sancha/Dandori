@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { getVisitor } from "@/server/people";
+import { Logo } from "@/ui/logo";
 import { AccountMenu } from "./account-menu";
 import styles from "./frame.module.css";
 import { Navigation } from "./navigation";
@@ -13,7 +14,7 @@ export default async function Frame({ children }: { children: ReactNode }) {
   return (
     <div className={styles.frame}>
       <header className={styles.title}>
-        <strong>Dandori</strong>
+        <Logo height={22} />
         <AccountMenu person={visitor.person} />
       </header>
       <Navigation />
