@@ -1,16 +1,17 @@
 import { createMcpHandler } from "mcp-handler";
 import { registerTools } from "@/mcp/tools";
+import type { Participant } from "@/model";
 import { mcpMetadataUrl } from "@/server/config";
-import { getPersonFromAccessToken, type Person } from "@/server/people";
+import { getCaller } from "@/server/people";
 import { SignInUnavailableError } from "@/server/session";
 
 async function handle(request: Request): Promise<Response> {
   const token = request.headers.get("authorization")?.match(/^Bearer +(\S+)$/i)?.[1];
   if (!token) return askToSignIn();
 
-  let caller: Person | null;
+  let caller: Participant | null;
   try {
-    caller = await getPersonFromAccessToken(token);
+    caller = await getCaller(token);
   } catch (error) {
     if (!(error instanceof SignInUnavailableError)) throw error;
     // A 401 here would make the client throw away a sign-in that may be fine.
@@ -19,8 +20,8 @@ async function handle(request: Request): Promise<Response> {
   }
   if (!caller) return askToSignIn('error="invalid_token", ');
 
-  const person = caller;
-  return createMcpHandler((server) => registerTools(server, person), {
+  const participant = caller;
+  return createMcpHandler((server) => registerTools(server, participant), {
     serverInfo: { name: "dandori", version: "0.1.0" },
     // The tools never change while a client is connected. Clients that wait for
     // changes anyway would each hold a function open until Vercel stops it.

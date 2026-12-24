@@ -1,7 +1,6 @@
 import { startTransition, useOptimistic, useState } from "react";
-import { listFlags } from "@/flags";
 import type { ActivitySummary, Bucket, Dependency, Goal, Member, Outcome, Project, Tag, Task } from "@/model";
-import { scheduleTasks } from "@/schedule";
+import { workOutTasks } from "@/project-tasks";
 import { attempt } from "../attempt";
 
 /** What the views of a project's tasks get. */
@@ -30,12 +29,7 @@ export function useProjectTasks({ project, tasks: savedTasks, dependencies, acti
   /** Why the last change to a task wasn't made, unless the task's own field says it. */
   const [refusal, setRefusal] = useState<{ task: Task; reason: string } | null>(null);
 
-  const dates = scheduleTasks(project, tasks, dependencies, today);
-  // A task that was added a moment ago may not have any yet.
-  const activityOf = (task: Task) => activity[task.id] ?? { notes: 0, blockedBy: null, inReviewSince: null, lastDay: today, lastEntry: "0" };
-  const linked = new Set(dependencies.flatMap(({ predecessor, successor }) => [predecessor, successor]));
-  const flagsOf = (task: Task) =>
-    listFlags({ ...task, ...activityOf(task), isLinked: linked.has(task.id), dates: dates.get(task.id) }, project.quietDays, today);
+  const { dates, activityOf, flagsOf } = workOutTasks({ project, tasks, dependencies, activity }, today);
 
   /** Shows a change to a task at once, and takes it back when it is refused. */
   const move = (task: Task, fields: Partial<Task>, save: (task: Task) => Promise<Outcome<Task>>) =>

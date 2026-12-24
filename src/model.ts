@@ -12,14 +12,27 @@ export type Project = {
 export const roles = ["Lead", "Member", "Sponsor"] as const;
 export type Role = (typeof roles)[number];
 
-/** Someone in a project. A person signs in with GitHub, and an agent works on someone's behalf. */
-export type Member = {
+/** Someone who signs in with GitHub. They are stored the first time they get in. */
+export type Person = { id: string; kind: "person"; name: string; githubLogin: string };
+
+/** What an agent can be shown as, by the kind of work it does. */
+export const agentIcons = ["Assistant", "Engineer", "Researcher", "Reviewer", "Planner", "Writer", "Teacher", "Analyst"] as const;
+export type AgentIcon = (typeof agentIcons)[number];
+
+/** A program that works under its own name, with its own token. */
+export type Agent = {
   id: string;
-  kind: "person" | "agent";
+  kind: "agent";
   name: string;
-  githubLogin: string;
-  role: Role;
+  icon: AgentIcon;
+  /** The person who created it, and the only one who can change it. */
+  owner: Pick<Person, "id" | "name">;
 };
+
+/** Whoever can be in a project, and make changes to it. */
+export type Participant = Person | Agent;
+
+export type Member = Participant & { role: Role };
 
 /** One of the groups a project's Lead sorts its tasks into. */
 export type Bucket = { id: string; name: string };
@@ -195,7 +208,7 @@ export type ActivityEntry = {
   /** Written as YYYY-MM-DD and HH:MM, in the time zone that everyone shares. */
   day: string;
   time: string;
-  author: Pick<Member, "id" | "name">;
+  author: Participant;
   project: Pick<Project, "id" | "name">;
   task: Pick<Task, "id" | "title">;
 } & (

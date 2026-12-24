@@ -1,12 +1,12 @@
 import { z } from "zod";
-import type { ActivityEntry, ActivityPage, ActivitySummary } from "@/model";
+import type { ActivityEntry, ActivityPage, ActivitySummary, Participant } from "@/model";
 import { describeChange, listPeopleIn, type SavedChange } from "./activity-words";
 import { timeZone } from "./config";
 import { database } from "./database";
-import type { Person } from "./people";
+import { participant } from "./projects";
 
 /** What each task's activity comes down to, by the task's id. There is nothing for someone who isn't a member of the project. */
-export async function summarizeActivity(person: Person, projectId: string): Promise<Record<string, ActivitySummary>> {
+export async function summarizeActivity(person: Participant, projectId: string): Promise<Record<string, ActivitySummary>> {
   const { rows } = await database().query<ActivitySummary & { taskId: string }>(
     `select tasks.id as "taskId", count(note)::integer as notes, coalesce(max(entries.id), 0)::text as "lastEntry",
        to_char(coalesce(max(at), tasks.created_at) at time zone $3, 'YYYY-MM-DD') as "lastDay",
@@ -36,13 +36,13 @@ type ActivityFilter = {
 const filterIds = z.object({ projectId: z.uuid().optional(), taskId: z.uuid().optional(), before: z.string().regex(/^\d{1,18}$/).optional() });
 
 /** What happened to the tasks of this person's projects, newest first. */
-export async function listActivity(person: Person, { limit = 50, ...filter }: ActivityFilter = {}): Promise<ActivityPage> {
+export async function listActivity(person: Participant, { limit = 50, ...filter }: ActivityFilter = {}): Promise<ActivityPage> {
   const ids = filterIds.safeParse(filter);
   if (!ids.success) return { entries: [], hasOlder: false };
   const { projectId, taskId, before } = ids.data;
   const { rows } = await database().query<SavedEntry>(
     `select entries.id::text, to_char(at at time zone $6, 'YYYY-MM-DD') as day, to_char(at at time zone $6, 'HH24:MI') as time,
-       json_build_object('id', people.id, 'name', people.name) as author,
+       ${participant} as author,
        json_build_object('id', projects.id, 'name', projects.name) as project,
        json_build_object('id', tasks.id, 'title', tasks.title) as task,
        action, changes, subtasks.title as "subtaskTitle", note, is_blocked as "isBlocked"
@@ -57,7 +57,7 @@ export async function listActivity(person: Person, { limit = 50, ...filter }: Ac
      order by entries.id desc limit $5`,
     [person.id, projectId, taskId, before, limit + 1, timeZone()],
   );
-  const { rows: people } = await database().query<ActivityEntry["author"]>("select id, name from dandori.people where id = any ($1)", [
+  const { rows: people } = await database().query<Pick<Participant, "id" | "name">>("select id, name from dandori.people where id = any ($1)", [
     rows.flatMap(({ changes }) => listPeopleIn(changes)),
   ]);
   const names = new Map(people.map(({ id, name }) => [id, name]));

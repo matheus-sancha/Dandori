@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
-import { subtaskStatuses, tagColors, taskStatuses, type Outcome, type Project, type Role, type Task } from "../src/model.ts";
+import { subtaskStatuses, tagColors, taskStatuses, type Outcome, type Participant, type Project, type Role, type Task } from "../src/model.ts";
 import {
   addBucket,
   addDependency,
@@ -35,6 +35,7 @@ import {
   updateTag,
   updateTask,
 } from "../src/server/commands.ts";
+import { createAgent, getAgent } from "../src/server/agents.ts";
 import { listActivity, summarizeActivity } from "../src/server/activity.ts";
 import { today } from "../src/server/config.ts";
 import { database } from "../src/server/database.ts";
@@ -53,10 +54,10 @@ import {
 import { listTags } from "../src/server/tags.ts";
 import { createDatabase } from "./support/database.ts";
 
-const ada = { id: "0b0e7a52-6a0f-4f0e-9a55-3f1f5e3c9a01", githubLogin: "ada-l", name: "Ada Lovelace" };
-const grace = { id: "7c1d2f43-2b9e-4c58-8d17-9e2a4b6c8d02", githubLogin: "grace-h", name: "Grace Hopper" };
-const alan = { id: "9d3e5f64-7a1b-4c2d-8e3f-4a5b6c7d8e03", githubLogin: "alan-t", name: "Alan Turing" };
-const mary = { id: "5b6c7d8e-9f01-4a2b-8c3d-4e5f6a7b8c04", githubLogin: "mary-s", name: "Mary Somerville" };
+const ada = { id: "0b0e7a52-6a0f-4f0e-9a55-3f1f5e3c9a01", kind: "person" as const, githubLogin: "ada-l", name: "Ada Lovelace" };
+const grace = { id: "7c1d2f43-2b9e-4c58-8d17-9e2a4b6c8d02", kind: "person" as const, githubLogin: "grace-h", name: "Grace Hopper" };
+const alan = { id: "9d3e5f64-7a1b-4c2d-8e3f-4a5b6c7d8e03", kind: "person" as const, githubLogin: "alan-t", name: "Alan Turing" };
+const mary = { id: "5b6c7d8e-9f01-4a2b-8c3d-4e5f6a7b8c04", kind: "person" as const, githubLogin: "mary-s", name: "Mary Somerville" };
 const nobodysId = "3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607";
 const noSuchProject = "There is no such project, or you aren't a member of it.";
 const noSuchTask = "There is no such task, or you aren't a member of its project.";
@@ -91,8 +92,15 @@ function done<T>(outcome: Outcome<T>): T {
   return outcome.value;
 }
 
-const add = async (person: typeof ada, role: Role = "Member") =>
+const add = async (person: Pick<Participant, "id">, role: Role = "Member") =>
   done(await addMember(ada, { projectId: project.id, memberId: person.id, role }));
+/** An agent of Ada's in the project. */
+async function addAgent() {
+  const { token } = done(await createAgent(ada, { name: "Engineer", icon: "Engineer" }));
+  const agent = (await getAgent(token))!;
+  await add(agent);
+  return agent;
+}
 const readRoles = async () => (await listMembers(ada, project.id)).map(({ name, role }) => [name, role]);
 const readTask = async () => (await listTasks(ada, project.id)).find(({ id }) => id === task.id);
 
@@ -374,7 +382,7 @@ test("the Lead adds people who have signed in and may use Dandori", async () => 
   const found = await listPeopleToAdd(ada, project.id);
   expect(found.map(({ name }) => name)).toEqual(["Alan Turing", "Grace Hopper"]);
 
-  expect(await add(grace)).toEqual({ ...grace, kind: "person", role: "Member" });
+  expect(await add(grace)).toEqual({ ...grace, role: "Member" });
   expect((await listPeopleToAdd(ada, project.id)).map(({ name }) => name)).toEqual(["Alan Turing"]);
   expect(await listProjects(grace)).toContainEqual(project);
 
@@ -382,7 +390,7 @@ test("the Lead adds people who have signed in and may use Dandori", async () => 
     const outcome = await addMember(ada, { projectId: project.id, memberId, role });
     return outcome.ok ? null : outcome.reason;
   };
-  const notHere = "Only someone who may use Dandori and has signed in once can be added.";
+  const notHere = "Only someone who may use Dandori and has signed in once can be added, or an agent of theirs that isn't revoked.";
   expect(await refused(nobodysId)).toBe(notHere);
   expect(await refused(mary.id)).toBe(notHere);
   expect(await refused(grace.id)).toBe("Grace Hopper is already in this project.");
@@ -459,14 +467,12 @@ test("two people who assign a task at the same moment don't undo each other", as
 });
 
 test("an agent can't be the Lead", async () => {
-  await add(grace);
-  await database().query("update dandori.people set kind = 'agent' where id = $1", [grace.id]);
-  onTestFinished(async () => void (await database().query("update dandori.people set kind = 'person' where id = $1", [grace.id])));
-  expect(await changeRole(ada, { projectId: project.id, memberId: grace.id, role: "Lead" })).toEqual({
+  const agent = await addAgent();
+  expect(await changeRole(ada, { projectId: project.id, memberId: agent.id, role: "Lead" })).toEqual({
     ok: false,
     reason: "An agent can't be the Lead. The Lead is always a person.",
   });
-  expect(await readRoles()).toEqual([["Ada Lovelace", "Lead"], ["Grace Hopper", "Member"]]);
+  expect(await readRoles()).toEqual([["Ada Lovelace", "Lead"], ["Engineer", "Member"]]);
 });
 
 test("a task is assigned to members of its project only", async () => {
@@ -733,21 +739,19 @@ test("two people who create the same tags in a different order don't block each 
 });
 
 test("an agent uses the tags there are, and can't create one", async () => {
-  await add(grace);
-  done(await updateTask(ada, { taskId: task.id, tag: ["Venue"], assign: [grace.id] }));
+  const agent = await addAgent();
+  done(await updateTask(ada, { taskId: task.id, tag: ["Venue"], assign: [agent.id] }));
   done(await updateTask(ada, { taskId: task.id, untag: ["Venue"] }));
-  await database().query("update dandori.people set kind = 'agent' where id = $1", [grace.id]);
-  onTestFinished(async () => void (await database().query("update dandori.people set kind = 'person' where id = $1", [grace.id])));
 
-  expect(tagNames(done(await updateTask(grace, { taskId: task.id, tag: ["venue"] })))).toEqual(["Venue"]);
+  expect(tagNames(done(await updateTask(agent, { taskId: task.id, tag: ["venue"] })))).toEqual(["Venue"]);
   const refused = { ok: false, reason: 'There is no tag "Robots", and only a person can create one.' };
-  expect(await updateTask(grace, { taskId: task.id, tag: ["Robots"] })).toEqual(refused);
-  expect(await createTask(grace, { projectId: project.id, title: "Print", tags: ["Robots"] })).toEqual(refused);
+  expect(await updateTask(agent, { taskId: task.id, tag: ["Robots"] })).toEqual(refused);
+  expect(await createTask(agent, { projectId: project.id, title: "Print", tags: ["Robots"] })).toEqual(refused);
   expect((await listTags()).map(({ name }) => name)).not.toContain("Robots");
 
   const venue = (await readTask())!.tags[0]!;
   const change = { projectId: project.id, tagId: venue.id, name: "Place" };
-  expect(await updateTag(grace, change)).toEqual({ ok: false, reason: "Only a person can change a tag." });
+  expect(await updateTag(agent, change)).toEqual({ ok: false, reason: "Only a person can change a tag." });
 });
 
 test("an attachment is a name and a web address, and can be taken off again", async () => {

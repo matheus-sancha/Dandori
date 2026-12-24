@@ -50,7 +50,7 @@ export const ProjectList = ({ projects }: { projects: ListedProject[] }) => (
           {finish && formatDay(finish)}
         </span>
         <span role="cell" className={`${styles.wide} ${styles.lead}`}>
-          <Avatar name={lead} small />
+          <Avatar who={{ kind: "person", name: lead }} small />
           {lead}
         </span>
       </div>

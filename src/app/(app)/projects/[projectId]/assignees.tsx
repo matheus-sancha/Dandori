@@ -64,16 +64,16 @@ export function AssigneePicker({ work, kind, members, canChange, assign, unassig
     <>
       {assignees.length > 0 && (
         <ul className={styles.chips}>
-          {assignees.map(({ id, name }) => (
-            <li key={id}>
-              <Avatar name={name} small />
-              {name}
+          {assignees.map((member) => (
+            <li key={member.id}>
+              <Avatar who={member} small />
+              {member.name}
               {canChange && (
                 <button
                   type="button"
-                  aria-label={`Take ${name} off this ${kind}`}
+                  aria-label={`Take ${member.name} off this ${kind}`}
                   disabled={isSaving}
-                  onClick={() => save(() => unassign(id))}
+                  onClick={() => save(() => unassign(member.id))}
                 >
                   <CloseIcon />
                 </button>

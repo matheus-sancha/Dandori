@@ -36,6 +36,8 @@
   --calm: light-dark(#2c72a8, #83bdeb);
   --person: light-dark(#c8d1fa, #2c3c85);
   --on-person: light-dark(#2c3c85, #c8d1fa);
+  --agent: light-dark(#9bd9db, #02494c);
+  --on-agent: light-dark(#02494c, #9bd9db);
 
   --tag-blue: light-dark(#a9d3f2, #004377);
   --on-tag-blue: light-dark(#004377, #a9d3f2);

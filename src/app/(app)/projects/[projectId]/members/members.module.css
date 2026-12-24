@@ -54,6 +54,10 @@
   margin-top: 4px;
 }
 
+.add a {
+  color: var(--accent);
+}
+
 .add form {
   display: grid;
   grid-template-columns: 2fr 1fr auto;

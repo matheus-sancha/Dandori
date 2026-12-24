@@ -65,7 +65,7 @@ function Entry({ entry }: { entry: ActivityEntry }) {
   return (
     <li>
       <Link href={writeBoardAddress(`/projects/${project.id}/board`, { task: task.id, tab: "activity" })} prefetch={false}>
-        <Avatar name={author.name} />
+        <Avatar who={author} />
         <span className={styles.entry}>
           <span>
             <strong>{author.name}</strong> {entry.kind === "note" ? "posted a note" : entry.text}

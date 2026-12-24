@@ -1,0 +1,176 @@
+"use client";
+
+import { useState } from "react";
+import { agentIcons, type Agent, type AgentIcon, type Outcome } from "@/model";
+import type { OwnedAgent } from "@/server/agents";
+import { AgentPicture, Avatar } from "@/ui/avatar";
+import { Button } from "@/ui/button";
+import { ConfirmButton } from "@/ui/confirm-button";
+import { Field } from "@/ui/field";
+import { Refusal } from "@/ui/refusal";
+import { attempt } from "../projects/attempt";
+import { useSave } from "../projects/use-save";
+import { createAgent, replaceToken, revokeToken, updateAgent } from "./actions";
+import styles from "./agents.module.css";
+
+/** An agent's new token, for as long as this page shows it. */
+type NewToken = { agentName: string; token: string };
+
+/** The agents that someone owns, with everything only they can do with them. */
+export function Agents({ agents }: { agents: OwnedAgent[] }) {
+  const [newToken, setNewToken] = useState<NewToken | null>(null);
+  const [editedId, setEditedId] = useState<string | null>(null);
+  const { isSaving, refusal, save, clearRefusal } = useSave();
+
+  /** Makes a change that answers a token, and shows that token. */
+  const saveToken = (agentName: string, change: Promise<Outcome<{ token: string }>>) =>
+    attempt(
+      change.then((outcome) => {
+        if (outcome.ok) setNewToken({ agentName, token: outcome.value.token });
+        return outcome;
+      }),
+    );
+
+  return (
+    <section className={styles.card} aria-label="Agents">
+      <h2>Agents</h2>
+      <p>An agent works in your projects under its own name. It signs in with a token, which you give to the app it runs in.</p>
+      {newToken && <TokenBox key={newToken.token} {...newToken} onClose={() => setNewToken(null)} />}
+      <Refusal reason={refusal} onClose={clearRefusal} />
+      {agents.length > 0 && (
+        <ul aria-label="Your agents">
+          {agents.map((agent) => (
+            <li key={agent.id}>
+              <Avatar who={agent} />
+              <div className={styles.name}>
+                <strong>{agent.name}</strong>
+                <span>{agent.isRevoked ? "Revoked, so it can’t sign in" : "Can sign in with its token"}</span>
+              </div>
+              {editedId === agent.id ? (
+                <AgentForm
+                  agent={agent}
+                  save={(look) => attempt(updateAgent(agent.id, look))}
+                  onDone={() => setEditedId(null)}
+                />
+              ) : (
+                <div className={styles.buttons}>
+                  <Button type="button" aria-label={`Change ${agent.name}`} onClick={() => setEditedId(agent.id)}>
+                    Change
+                  </Button>
+                  <ConfirmButton
+                    action="New token"
+                    fullAction={`Give ${agent.name} a new token`}
+                    consequence={
+                      agent.isRevoked
+                        ? "It can then sign in again, and works in the projects it is still in."
+                        : "The token it has now stops working at once. Put the new one in the app it runs in."
+                    }
+                    disabled={isSaving}
+                    onConfirm={() => save(() => saveToken(agent.name, replaceToken(agent.id)))}
+                  />
+                  {!agent.isRevoked && (
+                    <ConfirmButton
+                      action="Revoke"
+                      fullAction={`Revoke ${agent.name}`}
+                      consequence="Its token stops working at once. It keeps its tasks, and its name on what it did."
+                      disabled={isSaving}
+                      onConfirm={() => save(() => attempt(revokeToken(agent.id)), () => setNewToken(null))}
+                    />
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <AgentForm save={(look) => saveToken(look.name.trim(), createAgent(look))} />
+    </section>
+  );
+}
+
+function TokenBox({ agentName, token, onClose }: NewToken & { onClose: () => void }) {
+  const [isCopied, setIsCopied] = useState(false);
+  return (
+    <div className={styles.token} role="group" aria-label={`Token of ${agentName}`}>
+      <p>
+        <strong>Copy {agentName}’s token now.</strong> It isn’t shown again. Whoever has it can work as {agentName}, so keep it
+        out of files that others can see. The{" "}
+        <a href="https://github.com/matheus-sancha/Dandori#connect-an-agent" target="_blank" rel="noreferrer">
+          README
+        </a>{" "}
+        says how to connect Claude Code with it.
+      </p>
+      <Field label={`Token of ${agentName}`} hideLabel>
+        <input value={token} readOnly autoFocus onFocus={(event) => event.target.select()} />
+      </Field>
+      <div className={styles.buttons}>
+        <Button
+          type="button"
+          primary
+          // Where the browser doesn't allow it, the token can still be selected and copied by hand.
+          onClick={() => navigator.clipboard.writeText(token).then(() => setIsCopied(true), () => setIsCopied(false))}
+        >
+          Copy token
+        </Button>
+        <Button type="button" onClick={onClose}>
+          Done
+        </Button>
+        <span role="status">{isCopied && "Copied"}</span>
+      </div>
+    </div>
+  );
+}
+
+type Look = { name: string; icon: AgentIcon };
+
+type AgentFormProps = {
+  /** The agent to change, or none for a new one. */
+  agent?: Agent;
+  /** Answers why it was refused, or null when it was saved. */
+  save: (look: Look) => Promise<string | null>;
+  onDone?: () => void;
+};
+
+/** An agent's name and icon, for a new agent or one that exists. */
+function AgentForm({ agent, save: saveAgent, onDone }: AgentFormProps) {
+  const { isSaving, refusal, save, clearRefusal } = useSave();
+  return (
+    <form
+      className={styles.form}
+      aria-label={agent ? `Change ${agent.name}` : "Create an agent"}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const fields = new FormData(form);
+        const look = { name: String(fields.get("name")), icon: fields.get("icon") as AgentIcon };
+        save(
+          () => saveAgent(look),
+          () => (onDone ? onDone() : form.reset()),
+        );
+      }}
+    >
+      <Field label={agent ? "Name" : "New agent"} refusal={{ reason: refusal, onClose: clearRefusal }}>
+        <input name="name" defaultValue={agent?.name} autoComplete="off" autoFocus={agent !== undefined} required />
+      </Field>
+      <fieldset className={styles.icons}>
+        <legend>Icon</legend>
+        {agentIcons.map((icon) => (
+          <label key={icon} title={icon}>
+            <input type="radio" name="icon" value={icon} aria-label={icon} defaultChecked={icon === (agent?.icon ?? agentIcons[0])} />
+            <AgentPicture icon={icon} />
+          </label>
+        ))}
+      </fieldset>
+      <div className={styles.buttons}>
+        <Button primary disabled={isSaving}>
+          {agent ? "Save" : "Create agent"}
+        </Button>
+        {agent && (
+          <Button type="button" onClick={onDone}>
+            Cancel
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}

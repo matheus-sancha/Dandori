@@ -20,6 +20,7 @@ import {
 import { may } from "@/rights";
 import { hasStarted, type TaskDates } from "@/schedule";
 import { listCountedSubtasks } from "@/subtasks";
+import { Avatar } from "@/ui/avatar";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
 import { FlagLabel } from "@/ui/flag-label";
@@ -359,7 +360,12 @@ export function TaskDetails({
                     {task.deadline && <Fact name="Deadline">{formatDay(task.deadline)}</Fact>}
                   </>
                 )}
-                {!canPickReviewer && reviewer && <Fact name="Reviewer">{reviewer.name}</Fact>}
+                {!canPickReviewer && reviewer && (
+                  <Fact name="Reviewer">
+                    <Avatar who={reviewer} small />
+                    {reviewer.name}
+                  </Fact>
+                )}
                 {!canSetProgress && <Fact name="Progress">{task.progress}%</Fact>}
                 {dates && !isStarted && !task.actualFinish && <Fact name="Starts">{formatDay(dates.start)}</Fact>}
                 {!canCorrect && isStarted && <Fact name="Started">{formatDay(task.actualStart!)}</Fact>}

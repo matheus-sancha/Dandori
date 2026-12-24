@@ -1,0 +1,115 @@
+.card {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 760px;
+  padding: 20px;
+  border-radius: var(--corner-large);
+  background: var(--surface);
+  box-shadow: var(--shadow-low);
+}
+
+.card > p {
+  color: var(--text-soft);
+}
+
+.card li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.name {
+  display: grid;
+  flex: 1 1 180px;
+}
+
+.name span {
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 440px);
+  gap: 12px;
+}
+
+/* Under the row that it changes. */
+.card li .form {
+  flex: 1 0 100%;
+}
+
+.icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.icons legend {
+  padding: 0;
+  color: var(--text-soft);
+  margin-bottom: 4px;
+}
+
+.icons label {
+  position: relative;
+  padding: 4px;
+  border: 2px solid transparent;
+  border-radius: var(--corner);
+  cursor: pointer;
+}
+
+.icons label:hover {
+  background: var(--surface-hover);
+}
+
+.icons label:has(:checked) {
+  border-color: var(--accent);
+}
+
+.icons label:has(:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+/* The hexagon stands for it, and it takes the clicks. */
+.icons input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.token {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--corner);
+  background: var(--page);
+}
+
+.token a {
+  color: var(--accent);
+}
+
+.token input {
+  font-family: ui-monospace, monospace;
+}

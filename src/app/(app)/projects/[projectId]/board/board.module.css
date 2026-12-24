@@ -185,7 +185,9 @@
   line-height: 16px;
 }
 
-.footer svg {
+/* Not the icon inside an agent's picture. */
+.date svg,
+.footer > * > svg {
   display: block;
   color: var(--accent);
 }

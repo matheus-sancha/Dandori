@@ -1,0 +1,131 @@
+import { isMilestone, type Member, type Participant, type Task } from "@/model";
+import { summarizeProject, type ProjectPlan } from "@/project-status";
+import { workOutTasks } from "@/project-tasks";
+import { listActivity, summarizeActivity } from "@/server/activity";
+import { noSuchProject, noSuchTask } from "@/server/commands";
+import { today } from "@/server/config";
+import { findProjectId, listBuckets, listGoals, listMembers, listPlans } from "@/server/projects";
+
+/*
+ * What the tools answer, written for a reader who has only this answer: it names people, buckets and other tasks beside
+ * their ids, and has what the screens work out. A tool that finds nothing for the caller answers why, as a string.
+ */
+
+/** How many of a task's latest entries are enough to see where it stands. */
+const latestEntries = 30;
+
+export const listProjects = async (caller: Participant) => (await listPlans(caller)).map(describeProject);
+
+export async function getProject(caller: Participant, projectId: string) {
+  const [plan] = await listPlans(caller, projectId);
+  if (!plan) return noSuchProject;
+  const [members, buckets, goals] = await Promise.all([
+    listMembers(caller, projectId),
+    listBuckets(caller, projectId),
+    listGoals(caller, projectId),
+  ]);
+  const { quietDays } = plan.project;
+  const you = members.find(({ id }) => id === caller.id);
+  return {
+    ...describeProject(plan),
+    quietDays,
+    you: you && { id: you.id, role: you.role },
+    members: members.map((member) => ({
+      ...name(member),
+      kind: member.kind,
+      role: member.role,
+      ...(member.kind === "agent" && { owner: member.owner }),
+    })),
+    buckets,
+    goals: goals.map(({ statement, milestone }) => ({ statement, milestone: findTask(plan.tasks, milestone) })),
+  };
+}
+
+export async function listTasks(caller: Participant, filter: { projectId?: string; assignedTo: "anyone" | "me" | "nobody" }) {
+  const plans = await listPlans(caller, filter.projectId);
+  if (filter.projectId && plans.length === 0) return noSuchProject;
+  const isWanted = {
+    anyone: () => true,
+    me: (task: Task) => task.assignees.includes(caller.id),
+    nobody: (task: Task) => task.assignees.length === 0 && !isMilestone(task),
+  }[filter.assignedTo];
+  const tasks = await Promise.all(
+    plans.map(async (plan) => plan.tasks.filter(isWanted).map((await openPlan(caller, plan)).describeTask)),
+  );
+  return { tasks: tasks.flat() };
+}
+
+export async function getTask(caller: Participant, taskId: string) {
+  const projectId = await findProjectId(caller, taskId);
+  const [plan] = projectId ? await listPlans(caller, projectId) : [];
+  const task = plan?.tasks.find(({ id }) => id === taskId);
+  if (!plan || !task) return noSuchTask;
+  const [{ describeTask, nameMembers }, { entries, hasOlder }] = await Promise.all([
+    openPlan(caller, plan),
+    listActivity(caller, { taskId, limit: latestEntries }),
+  ]);
+  const { tasks, dependencies } = plan;
+  const { notes, attachments, subtasks, earliestStart, actualStart, actualFinish } = task;
+  return {
+    ...describeTask(task),
+    notes,
+    earliestStart,
+    actualStart,
+    actualFinish,
+    attachments: attachments.map(({ name, url }) => ({ name, url })),
+    subtasks: subtasks.map((subtask) => ({ ...subtask, assignees: nameMembers(subtask.assignees) })),
+    waitsOn: dependencies
+      .filter(({ successor }) => successor === taskId)
+      .map(({ predecessor, type, delay }) => ({ ...findTask(tasks, predecessor), type, delay })),
+    leadsTo: dependencies
+      .filter(({ predecessor }) => predecessor === taskId)
+      .map(({ successor, type, delay }) => ({ ...findTask(tasks, successor), type, delay })),
+    activity: {
+      newestFirst: entries.map(({ day, time, author, ...entry }) => ({
+        at: `${day} ${time}`,
+        by: author.name,
+        ...(entry.kind === "note" ? { note: entry.text, isBlocked: entry.isBlocked } : { change: entry.text }),
+      })),
+      hasOlder,
+    },
+  };
+}
+
+function describeProject({ lead, ...plan }: ProjectPlan & { lead: string }) {
+  const { id, name, startDate } = plan.project;
+  return { id, name, lead, startDate, ...summarizeProject(plan, today()) };
+}
+
+/** What it takes to describe a project's tasks, of which only the whole project tells the dates and flags. */
+async function openPlan(caller: Participant, { project, tasks, dependencies }: ProjectPlan) {
+  const [members, activity] = await Promise.all([listMembers(caller, project.id), summarizeActivity(caller, project.id)]);
+  const { dates, flagsOf } = workOutTasks({ project, tasks, dependencies, activity }, today());
+  const nameMembers = (ids: string[]) => ids.flatMap((id) => members.filter((member) => member.id === id)).map(name);
+  const describeTask = (task: Task) => ({
+    id: task.id,
+    title: task.title,
+    project: name(project),
+    isMilestone: isMilestone(task),
+    status: task.status,
+    progress: task.progress,
+    priority: task.priority,
+    duration: task.duration,
+    // A Cancelled task has no dates.
+    start: dates.get(task.id)?.start ?? null,
+    finish: dates.get(task.id)?.finish ?? null,
+    deadline: task.deadline,
+    assignees: nameMembers(task.assignees),
+    reviewer: nameMembers(task.reviewer ? [task.reviewer] : [])[0] ?? null,
+    bucket: task.bucket?.name ?? null,
+    tags: task.tags.map(({ name }) => name),
+    flags: flagsOf(task).map(({ label }) => label),
+  });
+  return { describeTask, nameMembers };
+}
+
+const name = ({ id, name }: Pick<Member, "id" | "name">) => ({ id, name });
+
+function findTask(tasks: Task[], id: string) {
+  const { title, status } = tasks.find((task) => task.id === id)!;
+  return { id, title, status };
+}

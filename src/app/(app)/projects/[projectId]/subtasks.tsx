@@ -6,7 +6,7 @@ import { subtaskStatuses, type Member, type Subtask, type SubtaskStatus, type Ta
 import { may, mayChangeSubtask } from "@/rights";
 import type { TaskDates } from "@/schedule";
 import { listOpenSubtasks } from "@/subtasks";
-import { Avatar } from "@/ui/avatar";
+import { Avatar, nameWithOwner } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
@@ -187,9 +187,9 @@ function Summary({ subtask, isOutside, assignees }: { subtask: Subtask; isOutsid
           {isOutside && <span className={styles.outside}>Outside the task’s dates</span>}
         </span>
       </span>
-      {assignees.map(({ id, name }) => (
-        <span key={id} role="img" aria-label={`Assigned to ${name}`} title={name}>
-          <Avatar name={name} small />
+      {assignees.map((member) => (
+        <span key={member.id} role="img" aria-label={`Assigned to ${nameWithOwner(member)}`} title={nameWithOwner(member)}>
+          <Avatar who={member} small />
         </span>
       ))}
     </span>

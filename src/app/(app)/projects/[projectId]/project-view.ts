@@ -1,6 +1,6 @@
+import type { Person } from "@/model";
 import { summarizeActivity } from "@/server/activity";
 import { today } from "@/server/config";
-import type { Person } from "@/server/people";
 import { listBuckets, listDependencies, listGoals, listTasks, openProject } from "@/server/projects";
 import { listTags } from "@/server/tags";
 import type { ProjectView } from "./use-project-tasks";

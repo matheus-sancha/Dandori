@@ -1,15 +1,10 @@
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import type { Participant, Person } from "@/model";
+import { getAgent, isAgentToken } from "./agents";
 import { isAllowed } from "./config";
 import { database } from "./database";
 import { getGithubAccount, getUserId, getUserIdFromAccessToken, type GithubAccount } from "./session";
-
-/** Someone who uses Dandori. They are stored the first time they get in. */
-export type Person = {
-  id: string;
-  githubLogin: string;
-  name: string;
-};
 
 export type Visitor =
   | { status: "signed-out" }
@@ -28,7 +23,7 @@ export const getVisitor = cache(async (): Promise<Visitor> => {
   const account = await getGithubAccount();
   if (!account) return { status: "signed-out" };
   if (!isAllowed(account.login)) return { status: "not-allowed", githubLogin: account.login };
-  const person = { id: userId, githubLogin: account.login, name: account.name };
+  const person: Person = { id: userId, kind: "person", githubLogin: account.login, name: account.name };
   await savePerson(person);
   return { status: "allowed", person };
 });
@@ -41,8 +36,9 @@ export async function requirePerson(path: string): Promise<Person> {
   return visitor.person;
 }
 
-/** The person an app such as Claude acts for, or null when it has to send them to sign in. */
-export async function getPersonFromAccessToken(token: string): Promise<Person | null> {
+/** Who a request to the MCP endpoint acts as: an agent, or the person an app such as Claude acts for. It is null when the token isn't valid. */
+export async function getCaller(token: string): Promise<Participant | null> {
+  if (isAgentToken(token)) return getAgent(token);
   const userId = await getUserIdFromAccessToken(token);
   return userId ? findAllowedPerson(userId) : null;
 }
@@ -58,7 +54,7 @@ export async function updatePerson(id: string, account: GithubAccount) {
 
 async function findAllowedPerson(id: string): Promise<Person | null> {
   const { rows } = await database().query<Person>(
-    'select id, github_login as "githubLogin", name from dandori.people where id = $1',
+    `select id, kind, github_login as "githubLogin", name from dandori.people where id = $1 and kind = 'person'`,
     [id],
   );
   const person = rows[0];

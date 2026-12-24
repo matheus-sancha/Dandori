@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ActivityEntry, ActivityPage, Member, Task } from "@/model";
 import { may } from "@/rights";
-import { Avatar } from "@/ui/avatar";
+import { Avatar, nameWithOwner } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { groupByDay, nameDay } from "@/ui/day";
 import { Field } from "@/ui/field";
@@ -98,7 +98,7 @@ export function TaskActivity({ task, lastEntry, viewer, today, draft, onDraft, p
                     <Note key={entry.id} note={entry} isOwn={entry.author.id === viewer.id} />
                   ) : (
                     <li key={entry.id} className={styles.change}>
-                      {entry.author.name} {entry.text}, {entry.time}
+                      <span title={nameWithOwner(entry.author)}>{entry.author.name}</span> {entry.text}, {entry.time}
                     </li>
                   ),
                 )}
@@ -151,7 +151,7 @@ export function TaskActivity({ task, lastEntry, viewer, today, draft, onDraft, p
 function Note({ note, isOwn }: { note: ActivityEntry & { kind: "note" }; isOwn: boolean }) {
   return (
     <li className={styles.note} data-own={isOwn} data-blocked={note.isBlocked}>
-      {!isOwn && <Avatar name={note.author.name} />}
+      {!isOwn && <Avatar who={note.author} />}
       <div>
         <p className={styles.byline}>
           {note.author.name}, {note.isBlocked && <><strong>blocked</strong>, </>}
