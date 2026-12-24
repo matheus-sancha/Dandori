@@ -14,7 +14,7 @@
   border-top: 1px solid var(--line);
 }
 
-.subtask > [role="alert"] {
+.subtask > div {
   grid-column: 2;
 }
 

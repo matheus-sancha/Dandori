@@ -4,8 +4,8 @@ import styles from "./status-circle.module.css";
 
 type StatusCircleProps = {
   status: TaskStatus;
-  /** What a click does, in words, and doing it. Left out where nothing can be completed. */
-  complete?: { label: string; run: () => void } | null;
+  /** What a click does, in words, and doing it. Null where nothing can be completed. */
+  complete: { label: string; run: () => void } | null;
 };
 
 /** The circle before the title of a task or subtask, which completes it, as in Planner. */

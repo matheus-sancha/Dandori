@@ -6,5 +6,7 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     globalSetup: "tests/support/setup.ts",
+    // Tests in Chrome take a few seconds each when all files run at once.
+    testTimeout: 15_000,
   },
 });

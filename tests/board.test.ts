@@ -247,6 +247,108 @@ test("a refused change says why, also when the details are already closed", asyn
   expect(await details().getByRole("alert").count()).toBe(0);
 });
 
+test("the message about a refused change can be closed, and isn't repeated on the Board behind the details", async () => {
+  await addTask("Book the hall");
+  await card("Book the hall").click();
+  await details().getByLabel("New subtask").fill("Ask for the key");
+  await page.keyboard.press("Enter");
+  await details().getByRole("button", { name: "Complete Ask for the key" }).waitFor();
+  const openSubtask = 'Complete or cancel what is still open first: "Ask for the key".';
+  const closeMessage = (place: Page | Locator) => place.getByRole("button", { name: "Dismiss this message" });
+
+  await details().getByLabel("Status").first().selectOption("Completed");
+  await details().getByText(openSubtask).waitFor();
+  await closeMessage(details()).click();
+  expect(await page.getByText(openSubtask).count()).toBe(0);
+
+  const duration = details().getByLabel("Duration in days");
+  const wrongDuration = page.getByText("The duration has to be");
+  let changes = 0;
+  page.on("request", (request) => request.method() === "POST" && changes++);
+  await duration.fill("0");
+  await page.keyboard.press("Enter");
+  await wrongDuration.waitFor();
+  await closeMessage(details()).click();
+  await page.keyboard.press("Enter");
+  await wrongDuration.waitFor();
+  await closeMessage(details()).click();
+  await details().getByLabel("Notes").focus();
+  await details().getByRole("button", { name: "Close" }).click();
+  await details().waitFor({ state: "detached" });
+  // Nothing asks for the refused change again, so nothing refuses it again.
+  await saved(() => addTask("Print the posters"));
+  expect(changes).toBe(3);
+  expect(await wrongDuration.count()).toBe(0);
+
+  await card("Book the hall").click();
+  await details().getByLabel("Status").first().selectOption("Completed");
+  await details().getByText(openSubtask).waitFor();
+  await page.goBack();
+  await details().waitFor({ state: "detached" });
+  expect(await page.getByText(openSubtask).count()).toBe(0);
+
+  await card("Book the hall").dragTo(column("Completed"));
+  await page.getByText(`Book the hall: ${openSubtask}`).waitFor();
+  // Another change to the task that is saved answers it.
+  await card("Book the hall").click();
+  await details().getByText(openSubtask).waitFor();
+  await duration.fill("2");
+  await page.keyboard.press("Enter");
+  await details().getByText(openSubtask).waitFor({ state: "detached" });
+  await details().getByRole("button", { name: "Close" }).click();
+
+  await card("Book the hall").dragTo(column("Completed"));
+  await closeMessage(page).click();
+  expect(await page.getByText(openSubtask).count()).toBe(0);
+});
+
+test.each([
+  ["a move", "the button"],
+  ["a move", "Back"],
+  ["a field", "the button"],
+  ["a field", "Back"],
+])("%s that is refused after %s closed the details says why on the Board", async (change, way) => {
+  await addTask("Book the hall");
+  await card("Book the hall").click();
+  await details().getByLabel("New subtask").fill("Ask for the key");
+  await page.keyboard.press("Enter");
+  await details().getByRole("button", { name: "Complete Ask for the key" }).waitFor();
+  await page.route("**/board*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  }, { times: 1 });
+  if (change === "a move") await details().getByLabel("Status").first().selectOption("Completed");
+  else {
+    await details().getByLabel("Duration in days").fill("0");
+    await page.keyboard.press("Enter");
+  }
+  if (way === "Back") await page.goBack();
+  else await details().getByRole("button", { name: "Close" }).click();
+  await details().waitFor({ state: "detached" });
+  const reason = change === "a move" ? "Complete or cancel what is still open first" : "The duration has to be a whole number of days";
+  await page.getByText(`Book the hall: ${reason}`).waitFor();
+});
+
+test("the message about refused project settings can be closed, and shows again when they are refused again", async () => {
+  await page.goto(page.url().replace("board", "settings"));
+  const refusal = page.getByText("Give the project a name.");
+  for (const name of [" ", "  "]) {
+    await page.getByLabel("Name").fill(name);
+    await page.getByRole("button", { name: "Save" }).click();
+    await refusal.waitFor();
+    await page.getByRole("button", { name: "Dismiss this message" }).click();
+    expect(await refusal.count()).toBe(0);
+  }
+});
+
+test("a change from a page that is older than Dandori asks to reload it", async () => {
+  await addTask("Book the hall");
+  // What Next.js answers when an update has replaced the code behind a page.
+  await page.route("**/board*", (route) => route.fulfill({ status: 404, headers: { "x-nextjs-action-not-found": "1" } }), { times: 1 });
+  await card("Book the hall").dragTo(column("Paused"));
+  expect(await reasonIn(page)).toBe("Book the hall: Dandori was updated since you opened this page. Reload it and try again.");
+});
+
 test("a change that can't reach Dandori says so, and the card goes back", async () => {
   await addTask("Book the hall");
   await page.context().setOffline(true);
@@ -269,6 +371,16 @@ test("a change that can't reach Dandori says so, and the card goes back", async 
   await page.reload();
   await card("Book the hall").click();
   expect(await details().getByLabel("Notes").inputValue()).toBe("Ask for the big room.");
+
+  // Closing the message under a field doesn't try again.
+  await page.context().setOffline(true);
+  await details().getByLabel("Duration in days").fill("2");
+  await page.keyboard.press("Enter");
+  await details().getByRole("alert").waitFor();
+  await details().getByRole("button", { name: "Dismiss this message" }).click();
+  await details().getByLabel("Status").selectOption("Paused");
+  await details().getByRole("alert").waitFor();
+  expect(await details().getByRole("alert").count()).toBe(1);
 });
 
 test("a save that fails late doesn't bring older text back", async () => {

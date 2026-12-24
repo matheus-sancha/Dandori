@@ -68,7 +68,7 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
     <>
       {refusal && !openTask && (
         <div className={styles.refusal}>
-          <Refusal reason={`${refusal.task.title}: ${refusal.reason}`} />
+          <Refusal reason={`${refusal.task.title}: ${refusal.reason}`} onClose={() => setRefusal(null)} />
         </div>
       )}
       <label className={styles.grouping}>
@@ -154,9 +154,11 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
           allTags={allTags}
           viewer={viewer}
           moveRefusal={refusal?.task.id === openTask.id ? refusal.reason : null}
+          onCloseMoveRefusal={() => setRefusal((latest) => (latest === refusal && latest?.task.id === openTask.id ? null : latest))}
           onMove={(status) => move(openTask, { status }, (task) => setTaskStatus(task, status))}
           onChangeBucket={(bucket) => move(openTask, { bucket }, (task) => updateTask(task, { bucket: bucket?.id ?? null }))}
           onChangePriority={(priority) => move(openTask, { priority }, (task) => updateTask(task, { priority }))}
+          isInAddress={() => new URLSearchParams(window.location.search).get("task") === openTask.id}
           onClose={() => window.history.replaceState(null, "", writeBoardAddress(pathname, { group: grouping }))}
           onLateRefusal={(reason) => setRefusal({ task: openTask, reason })}
         />
@@ -431,7 +433,7 @@ function NewTask({ projectId, members, start }: NewTaskProps) {
       onSubmit={add}
       onKeyDown={(event) => event.key === "Escape" && giveUp()}
     >
-      <Field label="Title of the new task" hideLabel reason={refusal}>
+      <Field label="Title of the new task" hideLabel refusal={{ reason: refusal, onClose: () => setRefusal(null) }}>
         <input
           value={title}
           onChange={(event) => setTitle(event.target.value)}

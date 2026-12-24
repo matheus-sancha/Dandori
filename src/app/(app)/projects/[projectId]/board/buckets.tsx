@@ -26,7 +26,7 @@ type BucketDialogProps = {
 export function BucketDialog({ projectId, bucket, position, isLast, onClose }: BucketDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => dialog.current!.showModal(), []);
-  const { isSaving, refusal, save } = useSave();
+  const { isSaving, refusal, save, clearRefusal } = useSave();
   const move = (position: number) => save(() => attempt(updateBucket(projectId, bucket.id, { position })));
   return (
     <dialog
@@ -66,7 +66,7 @@ export function BucketDialog({ projectId, bucket, position, isLast, onClose }: B
             onConfirm={() => save(() => attempt(removeBucket(projectId, bucket.id)))}
           />
         </div>
-        <Refusal reason={refusal} />
+        <Refusal reason={refusal} onClose={clearRefusal} />
         <div className={dialogStyles.actions}>
           <Button type="button" onClick={() => dialog.current!.close()}>
             Close
@@ -98,7 +98,7 @@ export function NewBucket({ projectId }: { projectId: string }) {
             save(() => attempt(addBucket(projectId, name)), () => form.reset());
           }}
         >
-          <Field label="Name of the new bucket" hideLabel reason={refusal}>
+          <Field label="Name of the new bucket" hideLabel refusal={{ reason: refusal, onClose: clearRefusal }}>
             <input name="name" placeholder="Name the bucket" autoComplete="off" autoFocus required />
           </Field>
           <div className={styles.bucketTools}>

@@ -275,6 +275,18 @@ test("Escape closes only the list of tags, wherever the keyboard is", async () =
   await details(ada).getByText("This changes the tag in every project.").click();
   await ada.keyboard.press("Escape");
   await tagSearch(ada).waitFor();
+
+  // And after a refused save, which leaves the keyboard nowhere.
+  await tagSearch(ada).fill("Music");
+  await ada.keyboard.press("Enter");
+  await tagOnTask("Music").waitFor();
+  await details(ada).getByRole("button", { name: "Change the tag Puppets" }).click();
+  await details(ada).getByLabel("Name of the tag").fill("Music");
+  await details(ada).getByRole("button", { name: "Save" }).click();
+  await details(ada).getByText('There is already a tag "Music".').waitFor();
+  expect(await isFocused(ada.locator("body"))).toBe(true);
+  await ada.keyboard.press("Escape");
+  await tagSearch(ada).waitFor();
   await ada.keyboard.press("Escape");
   await tagSearch(ada).waitFor({ state: "detached" });
   expect(await isFocused(addTag)).toBe(true);
