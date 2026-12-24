@@ -269,12 +269,15 @@ test("the message about a refused change can be closed, and isn't repeated on th
   await page.keyboard.press("Enter");
   await wrongDuration.waitFor();
   await closeMessage(details()).click();
+  await page.keyboard.press("Enter");
+  await wrongDuration.waitFor();
+  await closeMessage(details()).click();
   await details().getByLabel("Notes").focus();
   await details().getByRole("button", { name: "Close" }).click();
   await details().waitFor({ state: "detached" });
   // Nothing asks for the refused change again, so nothing refuses it again.
   await saved(() => addTask("Print the posters"));
-  expect(changes).toBe(2);
+  expect(changes).toBe(3);
   expect(await wrongDuration.count()).toBe(0);
 
   await card("Book the hall").click();
@@ -299,7 +302,12 @@ test("the message about a refused change can be closed, and isn't repeated on th
   expect(await page.getByText(openSubtask).count()).toBe(0);
 });
 
-test.each(["the button", "Back"])("a move that is refused after %s closed the details says why on the Board", async (way) => {
+test.each([
+  ["a move", "the button"],
+  ["a move", "Back"],
+  ["a field", "the button"],
+  ["a field", "Back"],
+])("%s that is refused after %s closed the details says why on the Board", async (change, way) => {
   await addTask("Book the hall");
   await card("Book the hall").click();
   await details().getByLabel("New subtask").fill("Ask for the key");
@@ -309,11 +317,16 @@ test.each(["the button", "Back"])("a move that is refused after %s closed the de
     await new Promise((resolve) => setTimeout(resolve, 300));
     await route.continue();
   }, { times: 1 });
-  await details().getByLabel("Status").first().selectOption("Completed");
+  if (change === "a move") await details().getByLabel("Status").first().selectOption("Completed");
+  else {
+    await details().getByLabel("Duration in days").fill("0");
+    await page.keyboard.press("Enter");
+  }
   if (way === "Back") await page.goBack();
   else await details().getByRole("button", { name: "Close" }).click();
-  await page.getByText('Book the hall: Complete or cancel what is still open first: "Ask for the key".').waitFor();
-  expect(await details().count()).toBe(0);
+  await details().waitFor({ state: "detached" });
+  const reason = change === "a move" ? "Complete or cancel what is still open first" : "The duration has to be a whole number of days";
+  await page.getByText(`Book the hall: ${reason}`).waitFor();
 });
 
 test("the message about refused project settings can be closed, and shows again when they are refused again", async () => {
@@ -358,6 +371,16 @@ test("a change that can't reach Dandori says so, and the card goes back", async 
   await page.reload();
   await card("Book the hall").click();
   expect(await details().getByLabel("Notes").inputValue()).toBe("Ask for the big room.");
+
+  // Closing the message under a field doesn't try again.
+  await page.context().setOffline(true);
+  await details().getByLabel("Duration in days").fill("2");
+  await page.keyboard.press("Enter");
+  await details().getByRole("alert").waitFor();
+  await details().getByRole("button", { name: "Dismiss this message" }).click();
+  await details().getByLabel("Status").selectOption("Paused");
+  await details().getByRole("alert").waitFor();
+  expect(await details().getByRole("alert").count()).toBe(1);
 });
 
 test("a save that fails late doesn't bring older text back", async () => {

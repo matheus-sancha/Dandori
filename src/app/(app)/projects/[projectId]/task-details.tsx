@@ -45,6 +45,8 @@ type TaskDetailsProps = {
   onMove: (status: TaskStatus) => void;
   onChangeBucket: (bucket: Bucket | null) => void;
   onChangePriority: (priority: Priority) => void;
+  /** Whether the address still names this task. Back changes that before the details go. */
+  isInAddress: () => boolean;
   onClose: () => void;
   /** An edit that was still being saved when the details closed was refused. */
   onLateRefusal: (reason: string) => void;
@@ -67,6 +69,7 @@ export function TaskDetails({
   onMove,
   onChangeBucket,
   onChangePriority,
+  isInAddress,
   onClose,
   onLateRefusal,
 }: TaskDetailsProps) {
@@ -85,8 +88,9 @@ export function TaskDetails({
   const canSetProgress = canChange && !isCompleted && listCountedSubtasks(task).length === 0;
   const settle = async (change: Promise<Outcome<unknown>>) => {
     const reason = await attempt(change);
+    isClosed.current ||= !isInAddress();
     if (!reason) onCloseMoveRefusal();
-    else if (!panel.current?.open) onLateRefusal(reason);
+    else if (isClosed.current) onLateRefusal(reason);
     return reason;
   };
   const save = (fields: Parameters<typeof updateTask>[1]) => settle(updateTask(task, fields));

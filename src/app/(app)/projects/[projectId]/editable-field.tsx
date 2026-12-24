@@ -23,7 +23,7 @@ export function EditableField({ label, hideLabel, kind, value, save }: EditableF
   const [draft, setDraft] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   /** What was typed last. It is sent once, and again when it never arrived. */
-  const lastEdit = useRef({ text: value, isSent: true });
+  const lastEdit = useRef({ text: value, isSent: true, isRefused: false });
 
   function send() {
     const edit = lastEdit.current;
@@ -34,6 +34,7 @@ export function EditableField({ label, hideLabel, kind, value, save }: EditableF
       // Something newer was typed since, and what comes of that is what counts.
       if (lastEdit.current !== edit) return;
       edit.isSent = reason !== notSent;
+      edit.isRefused = reason !== null;
       startTransition(() => {
         setRefusal(reason);
         if (!reason) setDraft(null);
@@ -49,12 +50,14 @@ export function EditableField({ label, hideLabel, kind, value, save }: EditableF
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       const text = kind === "line" ? event.target.value.replace(/\s*\n\s*/g, " ") : event.target.value;
       setDraft(text);
-      lastEdit.current = { text, isSent: false };
+      lastEdit.current = { text, isSent: false, isRefused: false };
     },
     onBlur: send,
     onKeyDown: (event: React.KeyboardEvent) => {
       if (event.key !== "Enter" || kind === "text" || event.nativeEvent.isComposing) return;
       event.preventDefault();
+      // Asking again for what was refused says again why it can't be.
+      if (lastEdit.current.isRefused) lastEdit.current.isSent = false;
       send();
     },
   };

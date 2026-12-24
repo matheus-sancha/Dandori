@@ -158,6 +158,7 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
           onMove={(status) => move(openTask, { status }, (task) => setTaskStatus(task, status))}
           onChangeBucket={(bucket) => move(openTask, { bucket }, (task) => updateTask(task, { bucket: bucket?.id ?? null }))}
           onChangePriority={(priority) => move(openTask, { priority }, (task) => updateTask(task, { priority }))}
+          isInAddress={() => new URLSearchParams(window.location.search).get("task") === openTask.id}
           onClose={() => window.history.replaceState(null, "", writeBoardAddress(pathname, { group: grouping }))}
           onLateRefusal={(reason) => setRefusal({ task: openTask, reason })}
         />
