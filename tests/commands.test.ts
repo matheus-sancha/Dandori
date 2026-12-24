@@ -285,13 +285,14 @@ const onlyTheLead = "Only the project's Lead can change its settings, members an
 const notYourTask = "Only the Lead and whoever a task is assigned to can change it.";
 
 test.each([
-  ["Lead", { manage: null, add: null, take: null, changeOthers: null, changeOwn: null }],
-  ["Member", { manage: onlyTheLead, add: null, take: null, changeOthers: notYourTask, changeOwn: null }],
+  ["Lead", { manage: null, add: null, changeTags: null, take: null, changeOthers: null, changeOwn: null }],
+  ["Member", { manage: onlyTheLead, add: null, changeTags: null, take: null, changeOthers: notYourTask, changeOwn: null }],
   [
     "Sponsor",
     {
       manage: onlyTheLead,
       add: "The Sponsor can see a project but not add tasks to it.",
+      changeTags: "The Sponsor can see a project but not change tags.",
       take: "The Sponsor can see a project but not take its tasks.",
       changeOthers: notYourTask,
       changeOwn: notYourTask,
@@ -321,7 +322,7 @@ test.each([
   expect(reason(await createTask(grace, { ...inProject, title: "Buy tape" }))).toBe(expected.add);
   expect(reason(await addSubtask(grace, { taskId: alansTask, title: "Buy ink" }))).toBe(expected.add);
   const [paper] = done(await updateTask(lead, { taskId: alansTask, tag: ["paper"] })).tags;
-  expect(reason(await updateTag(grace, { ...inProject, tagId: paper!.id, color: "teal" }))).toBe(expected.add);
+  expect(reason(await updateTag(grace, { ...inProject, tagId: paper!.id, color: "teal" }))).toBe(expected.changeTags);
   for (const [taskId, answer] of [[alansTask, expected.changeOthers], [gracesTask, expected.changeOwn]] as const) {
     expect(reason(await updateTask(grace, { taskId, title: "Print more" }))).toBe(answer);
     expect(reason(await updateTask(grace, { taskId, assign: [alan.id] }))).toBe(answer);
@@ -603,7 +604,8 @@ test("a tag's new name and colour are on every task that has it, and each projec
   await add(grace);
   const tag = await createTag("Lights");
   const other = done(await createProject(alan, { name: "Autumn fair", startDate: "2026-09-01" }));
-  done(await createTask(alan, { projectId: other.id, title: "Hang the lights", tags: ["Lights"] }));
+  // Two tasks there have it, and that is still one change.
+  for (const title of ["Hang the lights", "Test the lights"]) done(await createTask(alan, { projectId: other.id, title, tags: ["Lights"] }));
 
   const change = { projectId: project.id, tagId: tag.id };
   expect(done(await updateTag(grace, { ...change, name: "Lighting", color: "dark-gray" }))).toEqual({ ...tag, name: "Lighting", color: "dark-gray" });

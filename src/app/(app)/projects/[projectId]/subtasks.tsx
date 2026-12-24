@@ -10,11 +10,11 @@ import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
 import { CalendarIcon, ChevronRightIcon } from "@/ui/icons";
 import { Refusal } from "@/ui/refusal";
-import { StatusIcon } from "@/ui/status-icon";
 import type { updateSubtask } from "../actions";
 import { useSave } from "../use-save";
 import { AssigneePicker, findAssignable, findAssignees } from "./assignees";
 import { EditableField, parseNumber } from "./editable-field";
+import { StatusCircle } from "./status-circle";
 import { TaskSection } from "./task-section";
 import sectionStyles from "./task-section.module.css";
 import styles from "./subtasks.module.css";
@@ -103,15 +103,10 @@ function SubtaskItem({ subtask, isOpen, members, canChange, change }: SubtaskIte
   const summary = <Summary subtask={{ ...subtask, status }} assignees={findAssignees(subtask, members)} />;
   return (
     <li className={styles.subtask} data-status={status}>
-      {canChange && isOpen ? (
-        <button type="button" className={styles.circle} aria-label={`Complete ${subtask.title}`} onClick={() => move("Completed")}>
-          <StatusIcon status={status} />
-        </button>
-      ) : (
-        <span className={styles.circle}>
-          <StatusIcon status={status} />
-        </span>
-      )}
+      <StatusCircle
+        status={status}
+        complete={canChange && isOpen ? { label: `Complete ${subtask.title}`, run: () => move("Completed") } : null}
+      />
       {canChange ? (
         <details>
           <summary>

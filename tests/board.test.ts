@@ -153,6 +153,7 @@ test("a card says how long the task takes, how far it is and when it is due or f
     await page.keyboard.press("Enter");
   });
   await saved(async () => void (await details().getByLabel("Status").selectOption("On Going")));
+  await details().locator("dl > div", { hasText: `Due${inTwoDays}` }).waitFor();
   await details().getByRole("button", { name: "Close" }).click();
   await column("On Going").getByRole("link", { name: `Book the hall 3 days 40% Due ${inTwoDays} Not assigned`, exact: true }).waitFor();
 

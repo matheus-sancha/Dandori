@@ -84,23 +84,32 @@ function TagPicker({ tags, allTags, toggle, add, change }: TagPickerProps) {
   const closeFromOutside = useEffectEvent((event: PointerEvent) => {
     if (!picker.current!.contains(event.target as Node)) close();
   });
+  // Heard wherever the focus is, because otherwise Escape closes the whole task.
+  const goBack = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    if (edited) return setEditedId(null);
+    close();
+    button.current!.focus();
+  });
   useEffect(() => {
     if (!isOpen) return;
     const onPointerDown = (event: PointerEvent) => closeFromOutside(event);
+    const onKeyDown = (event: KeyboardEvent) => goBack(event);
     document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [isOpen]);
 
   return (
     <div
       ref={picker}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || !isOpen) return;
-        // Otherwise it closes the whole task.
-        event.preventDefault();
-        if (edited) return setEditedId(null);
-        close();
-        button.current!.focus();
+      onBlur={({ currentTarget, relatedTarget }) => {
+        // Tab went on to something else.
+        if (relatedTarget && !currentTarget.contains(relatedTarget)) close();
       }}
     >
       <button ref={button} type="button" className={styles.open} aria-expanded={isOpen} onClick={() => (isOpen ? close() : setIsOpen(true))}>
@@ -108,7 +117,8 @@ function TagPicker({ tags, allTags, toggle, add, change }: TagPickerProps) {
         Add tag
       </button>
       {isOpen && (
-        <div className={styles.panel} role="group" aria-label={edited ? `Change the tag ${edited.name}` : "All tags"}>
+        // A click on its plain text moves the focus here, and not to the task around it.
+        <div className={styles.panel} role="group" aria-label={edited ? `Change the tag ${edited.name}` : "All tags"} tabIndex={-1}>
           {edited ? (
             <TagForm key={edited.id} tag={edited} save={(fields) => change(edited, fields)} onDone={() => setEditedId(null)} />
           ) : (
@@ -123,6 +133,7 @@ function TagPicker({ tags, allTags, toggle, add, change }: TagPickerProps) {
 function TagList({ tags, allTags, toggle, add, onEdit }: Omit<TagPickerProps, "change"> & { onEdit: (tag: Tag) => void }) {
   const { isSaving, refusal, save } = useSave();
   const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
   const name = query.trim();
   const found = allTags.filter((tag) => tag.name.toLowerCase().includes(name.toLowerCase()));
   const exact = found.find((tag) => tag.name.toLowerCase() === name.toLowerCase());
@@ -133,6 +144,8 @@ function TagList({ tags, allTags, toggle, add, onEdit }: Omit<TagPickerProps, "c
         onSubmit={(event) => {
           event.preventDefault();
           if (!name || isSaving) return;
+          // The button that creates it goes away, and the next name is typed here.
+          search.current!.focus();
           if (!exact) return save(() => add(name), () => setQuery(""));
           if (!isOn(exact)) toggle(exact);
           setQuery("");
@@ -140,6 +153,7 @@ function TagList({ tags, allTags, toggle, add, onEdit }: Omit<TagPickerProps, "c
       >
         <Field label="Find or create a tag" hideLabel reason={refusal}>
           <input
+            ref={search}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Find or create a tag"

@@ -274,11 +274,11 @@ export function removeBucket(author: Person, input: z.input<typeof removeBucketI
 
 /**
  * Gives a tag another name, another colour, or both. All projects share the tag, so it changes in each of them. It is
- * changed from one of them, by someone who can add tasks there.
+ * changed from one of them, by someone who may do so there.
  */
 export function updateTag(author: Person, input: z.input<typeof updateTagInput>): Promise<Outcome<Tag>> {
   return change(author, updateTagInput, input, async (db, { projectId, tagId, name, color }) => {
-    await enterProject(db, author, projectId, "add tasks");
+    await enterProject(db, author, projectId, "change tags");
     if (!(await isPerson(db, author))) throw new Refusal("Only a person can change a tag.");
     // Tags can still be read and put on tasks, but none is created or changed until this command is done.
     await db.query("lock table dandori.tags in share row exclusive mode");
@@ -505,6 +505,7 @@ const describeBucketChange = (projectId: string, before: Bucket[], after: Bucket
 
 const refusals: Record<Action, string> = {
   "manage the project": "Only the project's Lead can change its settings, members and buckets.",
+  "change tags": "The Sponsor can see a project but not change tags.",
   "add tasks": "The Sponsor can see a project but not add tasks to it.",
   "take a task": "The Sponsor can see a project but not take its tasks.",
   "change a task": "Only the Lead and whoever a task is assigned to can change it.",
@@ -516,7 +517,12 @@ const refusals: Record<Action, string> = {
  */
 
 /** The project as it is now, kept from changing until this command is done. Refuses whoever may not do `action` in it. */
-async function enterProject(db: PoolClient, person: Person, id: string, action: "manage the project" | "add tasks"): Promise<Project> {
+async function enterProject(
+  db: PoolClient,
+  person: Person,
+  id: string,
+  action: "manage the project" | "add tasks" | "change tags",
+): Promise<Project> {
   const { project, role } = await lockProject(db, person, id, action === "manage the project" ? "update" : "share");
   if (!may({ id: person.id, role }, action)) throw new Refusal(refusals[action]);
   return project;
@@ -536,7 +542,7 @@ async function lockProject(db: PoolClient, person: Person, id: string, strength:
 }
 
 /** The task as it is now, kept from changing until this command is done. Refuses whoever may not do `action` with it. */
-async function enterTask(db: PoolClient, person: Person, id: string, action: Exclude<Action, "manage the project">): Promise<Task> {
+async function enterTask(db: PoolClient, person: Person, id: string, action: Exclude<Action, "manage the project" | "change tags">): Promise<Task> {
   const { rows } = await db.query<Pick<Task, "projectId">>(
     `select tasks.project_id as "projectId" from dandori.tasks
      join dandori.memberships on memberships.project_id = tasks.project_id

@@ -49,8 +49,7 @@
   cursor: pointer;
 }
 
-.header button:hover,
-button.circle:hover {
+.header button:hover {
   background: var(--surface-hover);
 }
 
@@ -65,24 +64,9 @@ button.circle:hover {
   padding: 5px 0;
 }
 
-.circle {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-}
-
-.circle svg {
+.title > :first-child svg {
   width: 24px;
   height: 24px;
-}
-
-button.circle {
-  cursor: pointer;
 }
 
 .panel textarea[data-kind="line"] {
@@ -177,9 +161,7 @@ p.notes {
     height: 40px;
   }
 
-  .circle {
-    width: 40px;
-    height: 40px;
+  .title > :first-child {
     margin-left: -4px;
   }
 

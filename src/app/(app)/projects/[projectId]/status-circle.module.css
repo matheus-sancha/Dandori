@@ -1,0 +1,25 @@
+.circle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+button.circle {
+  cursor: pointer;
+}
+
+button.circle:hover {
+  background: var(--surface-hover);
+}
+
+@media (max-width: 700px) {
+  .circle {
+    width: 40px;
+    height: 40px;
+  }
+}

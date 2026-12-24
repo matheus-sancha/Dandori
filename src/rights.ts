@@ -6,6 +6,8 @@ export type Action =
   | "manage the project"
   /** And subtasks, also to a task of someone else. */
   | "add tasks"
+  /** Their names and colours, which all projects share. */
+  | "change tags"
   | "take a task"
   | "change a task";
 

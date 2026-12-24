@@ -251,6 +251,42 @@ test("a tag gets another name and colour with only the keyboard, on every card t
   }
 });
 
+test("Escape closes only the list of tags, wherever the keyboard is", async () => {
+  await addTask("Not Started", "Plan the menu");
+  await cardIn(ada, "Not Started", "Plan the menu").click();
+  const addTag = details(ada).getByRole("button", { name: "Add tag" });
+  const isFocused = (element: Locator) => element.evaluate((element) => element === document.activeElement);
+
+  // Creating with the button leaves the keyboard in the search, for the next one.
+  await addTag.click();
+  await tagSearch(ada).fill("Puppets");
+  await ada.keyboard.press("Tab");
+  await ada.keyboard.press("Enter");
+  await tagOnTask("Puppets").waitFor();
+  expect(await isFocused(tagSearch(ada))).toBe(true);
+  // Typing one that the task has doesn't take it off.
+  await expect.poll(() => tagSearch(ada).inputValue()).toBe("");
+  await tagSearch(ada).fill("puppets");
+  await ada.keyboard.press("Enter");
+  expect(await tagInList("Puppets").getAttribute("aria-pressed")).toBe("true");
+
+  // In a tag's form it goes back to the list, also after a click on plain text.
+  await details(ada).getByRole("button", { name: "Change the tag Puppets" }).click();
+  await details(ada).getByText("This changes the tag in every project.").click();
+  await ada.keyboard.press("Escape");
+  await tagSearch(ada).waitFor();
+  await ada.keyboard.press("Escape");
+  await tagSearch(ada).waitFor({ state: "detached" });
+  expect(await isFocused(addTag)).toBe(true);
+  await details(ada).waitFor();
+
+  // Going on to the next field closes it too.
+  await addTag.click();
+  await tagSearch(ada).waitFor();
+  await details(ada).getByLabel("Priority").focus();
+  await tagSearch(ada).waitFor({ state: "detached" });
+});
+
 test("a click beside the list of tags closes it and leaves the task open", async () => {
   await addTask("Not Started", "Plan the menu");
   await cardIn(ada, "Not Started", "Plan the menu").click();
@@ -322,6 +358,11 @@ test("the circle beside the title completes the task, unless a subtask is open",
   await saved(ada, () => details(ada).getByRole("button", { name: "Complete this task" }).click());
   await expect.poll(() => details(ada).getByRole("combobox", { name: "Status", exact: true }).inputValue()).toBe("Completed");
   expect(await details(ada).getByRole("button", { name: "Complete this task" }).count()).toBe(0);
+
+  await saved(ada, () => details(ada).getByRole("combobox", { name: "Status", exact: true }).selectOption("On Going"));
+  await details(ada).getByRole("button", { name: "Complete this task" }).waitFor();
+  await saved(ada, () => details(ada).getByRole("combobox", { name: "Status", exact: true }).selectOption("Cancelled"));
+  await details(ada).getByRole("button", { name: "Complete this task" }).waitFor({ state: "detached" });
 });
 
 test("on a phone the task fills the screen, and the list of tags fits in it", async () => {

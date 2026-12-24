@@ -19,12 +19,12 @@ import { Field } from "@/ui/field";
 import { CloseIcon } from "@/ui/icons";
 import { PriorityIcon } from "@/ui/priority-icon";
 import { Refusal } from "@/ui/refusal";
-import { StatusIcon } from "@/ui/status-icon";
 import { addSubtask, claimTask, updateSubtask, updateTag, updateTask } from "../actions";
 import { attempt } from "../attempt";
 import { Assignees } from "./assignees";
 import { Attachments } from "./attachments";
 import { EditableField, parseNumber } from "./editable-field";
+import { StatusCircle } from "./status-circle";
 import { Subtasks } from "./subtasks";
 import { Tags } from "./tags";
 import styles from "./task-details.module.css";
@@ -72,6 +72,7 @@ export function TaskDetails({
 
   const isCompleted = task.status === "Completed";
   const canChange = may(viewer, "change a task", task);
+  const canComplete = canChange && !isCompleted && task.status !== "Cancelled";
   const canSetProgress = canChange && !isCompleted && listCountedSubtasks(task).length === 0;
   const settle = async (change: Promise<Outcome<unknown>>) => {
     const reason = await attempt(change);
@@ -98,15 +99,10 @@ export function TaskDetails({
           </button>
         </header>
         <div className={styles.title}>
-          {canChange && !isCompleted && task.status !== "Cancelled" ? (
-            <button type="button" className={styles.circle} aria-label="Complete this task" onClick={() => onMove("Completed")}>
-              <StatusIcon status={task.status} />
-            </button>
-          ) : (
-            <span className={styles.circle}>
-              <StatusIcon status={task.status} />
-            </span>
-          )}
+          <StatusCircle
+            status={task.status}
+            complete={canComplete ? { label: "Complete this task", run: () => onMove("Completed") } : null}
+          />
           {canChange ? (
             <EditableField label="Title" hideLabel kind="line" value={task.title} save={(title) => save({ title })} />
           ) : (
