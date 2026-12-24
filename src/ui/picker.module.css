@@ -1,0 +1,32 @@
+.picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-soft);
+}
+
+.picker select {
+  min-width: 0;
+  max-width: 280px;
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--corner);
+  background: var(--page);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.picker select:hover {
+  background: var(--surface-hover);
+}
+
+@media (max-width: 700px) {
+  .picker select {
+    min-height: 40px;
+    /* Anything smaller makes an iPhone zoom in on the field. */
+    font-size: 16px;
+  }
+}

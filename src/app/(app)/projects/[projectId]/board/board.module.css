@@ -1,23 +1,8 @@
 .grouping {
   display: flex;
-  align-items: center;
-  gap: 8px;
   padding: 12px 28px 0;
-  color: var(--text-soft);
 }
 
-.grouping select {
-  min-height: 32px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: var(--corner);
-  background: var(--page);
-  color: var(--text);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.grouping select:hover,
 .menu:hover {
   background: var(--surface-hover);
 }
@@ -264,12 +249,6 @@
 @media (max-width: 700px) {
   .grouping {
     padding: 8px 12px 0;
-  }
-
-  .grouping select {
-    min-height: 40px;
-    /* Anything smaller makes an iPhone zoom in on the field. */
-    font-size: 16px;
   }
 
   .menu {

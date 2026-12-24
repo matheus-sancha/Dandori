@@ -1,0 +1,91 @@
+.card {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 480px;
+  margin-top: 16px;
+  padding: 20px;
+  border-radius: var(--corner-large);
+  background: var(--surface);
+  box-shadow: var(--shadow-low);
+}
+
+.card p {
+  color: var(--text-soft);
+}
+
+.card li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.card li > label {
+  display: flex;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.card li > label > span {
+  display: grid;
+  gap: 2px;
+  color: var(--text-soft);
+}
+
+.card strong {
+  color: var(--text);
+}
+
+.card input[type="radio"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--accent-fill);
+  cursor: pointer;
+}
+
+.edit {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px -6px -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.edit:hover {
+  background: var(--surface-hover);
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+/* Under the row that it changes. */
+.card li .form {
+  grid-column: 1 / -1;
+  margin: 4px 0;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 700px) {
+  .edit {
+    width: 40px;
+    height: 40px;
+    margin: -10px -10px -10px 0;
+  }
+}

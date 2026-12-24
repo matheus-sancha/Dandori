@@ -3,6 +3,12 @@ export function formatDay(day: string): string {
   return `${day.slice(8)}/${day.slice(5, 7)}/${day.slice(2, 4)}`;
 }
 
+/** Says how far something moved: "2 days later", "1 day earlier" or "on the same day". */
+export function describeShift(days: number): string {
+  if (days === 0) return "on the same day";
+  return `${Math.abs(days) === 1 ? "1 day" : `${Math.abs(days)} days`} ${days > 0 ? "later" : "earlier"}`;
+}
+
 /** Names a day as people do when it is close to today: "Today", "Yesterday", or "31/01/26". */
 export function nameDay(day: string, today: string): string {
   if (day === today) return "Today";

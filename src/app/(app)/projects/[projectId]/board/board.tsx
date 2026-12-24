@@ -21,6 +21,7 @@ import {
   MoreIcon,
   SubtasksIcon,
 } from "@/ui/icons";
+import { Picker } from "@/ui/picker";
 import { PriorityIcon } from "@/ui/priority-icon";
 import { StatusIcon } from "@/ui/status-icon";
 import { tagColor } from "@/ui/tag-color";
@@ -64,9 +65,9 @@ export function Board(view: ProjectView) {
   return (
     <>
       <OpenTask view={view} tasks={projectTasks} writeAddress={(open) => writeBoardAddress(pathname, { group: grouping, ...open })} />
-      <label className={styles.grouping}>
-        Group by
-        <select
+      <div className={styles.grouping}>
+        <Picker
+          label="Group by"
           value={grouping}
           onChange={(event) => {
             const group = event.target.value as Grouping;
@@ -78,8 +79,8 @@ export function Board(view: ProjectView) {
               {groupingNames[grouping]}
             </option>
           ))}
-        </select>
-      </label>
+        </Picker>
+      </div>
       <div className={styles.board}>
         {columns.map((column) => (
           <Column

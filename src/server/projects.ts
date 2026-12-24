@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import type { Bucket, Dependency, Goal, Member, Project, Task } from "@/model";
+import type { Baseline, Bucket, Dependency, Goal, Member, Project, Task } from "@/model";
 import { isAllowed } from "./config";
 import { database } from "./database";
 import type { Person } from "./people";
@@ -60,8 +60,8 @@ export async function getProject(person: Person, id: string): Promise<Project | 
 }
 
 /** A project's tasks, oldest first. There are none for someone who isn't a member of it. */
-export async function listTasks(person: Person, projectId: string): Promise<Task[]> {
-  const { rows } = await database().query<Task>(
+export async function listTasks(person: Person, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Task[]> {
+  const { rows } = await db.query<Task>(
     `select ${taskColumns} from dandori.tasks
      join dandori.memberships on memberships.project_id = tasks.project_id
      where tasks.project_id = $1 and memberships.person_id = $2 order by tasks.created_at, tasks.id`,
@@ -127,6 +127,22 @@ export async function listGoals(person: Person, projectId: string): Promise<Goal
     `select ${goalColumns} from dandori.goals
      join dandori.memberships on memberships.project_id = goals.project_id
      where goals.project_id = $1 and memberships.person_id = $2 order by goals.created_at, goals.id`,
+    [projectId, person.id],
+  );
+  return rows;
+}
+
+/** A project's baselines, oldest first. There are none for someone who isn't a member of it. */
+export async function listBaselines(person: Person, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Baseline[]> {
+  const { rows } = await db.query<Baseline>(
+    `select baselines.id, baselines.name, baselines.taken_on::text as "takenOn",
+       baselines.id = coalesce(projects.picked_baseline_id, first_value(baselines.id) over (order by baselines.created_at, baselines.id)) as "isPicked",
+       (select coalesce(json_object_agg(task_id, json_build_object('start', planned_start, 'finish', planned_finish, 'duration', duration)), '{}')
+        from dandori.baseline_tasks where baseline_id = baselines.id) as tasks
+     from dandori.baselines
+     join dandori.projects on projects.id = baselines.project_id
+     join dandori.memberships on memberships.project_id = baselines.project_id
+     where baselines.project_id = $1 and memberships.person_id = $2 order by baselines.created_at, baselines.id`,
     [projectId, person.id],
   );
   return rows;

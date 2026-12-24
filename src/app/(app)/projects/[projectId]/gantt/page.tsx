@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requirePerson } from "@/server/people";
+import { listBaselines } from "@/server/projects";
 import { ProjectPage } from "../project-page";
 import { loadProjectView } from "../project-view";
 import { readOpenTask } from "../task-address";
@@ -13,11 +14,12 @@ export default async function ProjectGantt({ params, searchParams }: PageProps<"
   const { projectId } = await params;
   const query = await searchParams;
   const address = { ...readShown(query), ...readOpenTask(query) };
-  const view = await loadProjectView(await requirePerson(writeGanttAddress(`/projects/${projectId}/gantt`, address)), projectId);
+  const person = await requirePerson(writeGanttAddress(`/projects/${projectId}/gantt`, address));
+  const view = await loadProjectView(person, projectId);
   if (!view) notFound();
   return (
     <ProjectPage project={view.project} viewer={view.viewer} fill>
-      <Gantt {...view} />
+      <Gantt {...view} baselines={await listBaselines(person, projectId)} />
     </ProjectPage>
   );
 }
