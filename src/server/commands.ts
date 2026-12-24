@@ -35,6 +35,7 @@ const role = z.enum(roles, "There is no such role.");
 const assignees = z.array(z.uuid("A task can only be assigned to members of its project."));
 const noSuchBucket = "There is no such bucket in this project.";
 const bucketId = z.uuid(noSuchBucket);
+const noSuchPlace = "A bucket's place is a whole number, where 1 is the first.";
 const bucketName = z.string().trim().min(1, "Give the bucket a name.").max(100, "Keep the bucket's name under 100 characters.");
 const tags = z.array(z.string().trim().min(1, "Give the tag a name.").max(50, "Keep the tag under 50 characters."));
 const attachment = z.object({
@@ -54,7 +55,7 @@ export const updateBucketInput = z.object({
   projectId,
   bucketId,
   name: bucketName.optional(),
-  position: z.int().min(1).optional().describe("Its place in the order, where 1 is the first"),
+  position: z.int(noSuchPlace).min(1, noSuchPlace).optional().describe("Its place in the order, where 1 is the first"),
 });
 export const removeBucketInput = z.object({ projectId, bucketId });
 export const createTaskInput = z.object({
@@ -461,7 +462,8 @@ async function setBucket(db: PoolClient, author: Person, task: Pick<Task, "id" |
 
 /** Puts tags on a task. A person who names one that doesn't exist creates it. */
 async function addTags(db: PoolClient, author: Person, taskId: string, names: string[]) {
-  for (const name of names) {
+  // In one order for everyone, so that two commands with the same new tags never wait for each other.
+  for (const name of names.toSorted((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1))) {
     const known = await db.query("select from dandori.tags where lower(name) = lower($1)", [name]);
     if (known.rowCount === 0) {
       const { rows } = await db.query<Pick<Member, "kind">>("select kind from dandori.people where id = $1", [author.id]);
@@ -469,6 +471,8 @@ async function addTags(db: PoolClient, author: Person, taskId: string, names: st
       // Someone else may be creating it right now.
       await db.query("insert into dandori.tags (name) values ($1) on conflict do nothing", [name]);
     }
+  }
+  for (const name of names) {
     await db.query(
       `insert into dandori.task_tags (task_id, tag_id) select $1, id from dandori.tags where lower(name) = lower($2)
        on conflict do nothing`,

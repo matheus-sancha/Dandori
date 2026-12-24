@@ -86,12 +86,17 @@ test("the Lead adds buckets on the Board, renames, moves and removes them", asyn
   expect(await details(ada).getByRole("button", { name: "Move left" }).isDisabled()).toBe(true);
   await details(ada).getByRole("button", { name: "Move right" }).click();
   await expect.poll(() => columnNames(ada)).toEqual(["No bucket", "Stage", "Food"]);
+  await ada.keyboard.press("Escape");
+  await details(ada).waitFor({ state: "detached" });
+  await ada.getByRole("button", { name: "Change the bucket Food" }).click();
   expect(await details(ada).getByRole("button", { name: "Move right" }).isDisabled()).toBe(true);
   await details(ada).getByLabel("Name of the bucket").fill("Food and drinks");
   await ada.keyboard.press("Enter");
   await cardIn(ada, "Food and drinks", "Plan the menu").waitFor();
 
   await ada.getByRole("button", { name: "Change the bucket Food and drinks" }).click();
+  await ada.getByRole("button", { name: "Remove the bucket Food and drinks" }).click();
+  await ada.getByRole("button", { name: "Cancel" }).click();
   await ada.getByRole("button", { name: "Remove the bucket Food and drinks" }).click();
   await ada.getByRole("dialog", { name: "Remove the bucket Food and drinks" }).getByRole("button", { name: "Remove" }).click();
   await cardIn(ada, "No bucket", "Plan the menu").waitFor();
@@ -148,6 +153,9 @@ test("a card moves between members, unless several hold its task", async () => {
   await details(ada).getByRole("button", { name: "Take Ada Lovelace off this task" }).waitFor();
   await details(ada).getByRole("button", { name: "Close" }).click();
   await cardIn(ada, "Ada Lovelace", "Plan the menu").dragTo(column(ada, "Not assigned"));
+  await ada.getByText("Plan the menu: Several people hold this task").waitFor();
+  await ada.reload();
+  await cardIn(ada, "Ada Lovelace", "Plan the menu").dragTo(column(ada, "Grace Hopper"));
   await ada.getByText("Plan the menu: Several people hold this task").waitFor();
   await cardIn(ada, "Ada Lovelace", "Plan the menu").waitFor();
   await cardIn(ada, "Grace Hopper", "Plan the menu").waitFor();
@@ -236,4 +244,16 @@ test.each(["light", "dark"] as const)("with buckets, a phone only scrolls the Bo
   expect(await findSidewaysScrolling(ada)).toEqual([expect.stringContaining("board")]);
   await ada.getByRole("button", { name: "Change the bucket Food" }).click();
   await expectAccentToBeReplaceable(ada);
+});
+
+test("the form for a new bucket opens without the last refusal", async () => {
+  await groupBy(ada, "Bucket");
+  await ada.getByRole("button", { name: "Add bucket" }).click();
+  await ada.getByLabel("Name of the new bucket").fill("  ");
+  await ada.keyboard.press("Enter");
+  await ada.getByText("Give the bucket a name.").waitFor();
+  await ada.keyboard.press("Escape");
+  await ada.getByRole("button", { name: "Add bucket" }).click();
+  await ada.getByLabel("Name of the new bucket").waitFor();
+  expect(await ada.getByText("Give the bucket a name.").count()).toBe(0);
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Member, Task } from "@/model";
-import { may } from "@/rights";
+import { may, mayTake } from "@/rights";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
@@ -72,7 +72,7 @@ export function Assignees({ task, members, viewer, assign, unassign, take }: Ass
             </select>
           </Field>
         )}
-        {assignees.length === 0 && may(viewer, "take a task") && (
+        {mayTake(viewer, task) && (
           <Button type="button" disabled={isSaving} onClick={() => save(take)}>
             Take this task
           </Button>

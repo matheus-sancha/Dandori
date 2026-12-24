@@ -18,3 +18,7 @@ export function may(member: Pick<Member, "id" | "role">, action: Action, task?: 
   if (action === "change a task") return task !== undefined && task.assignees.includes(member.id);
   return action !== "manage the project";
 }
+
+/** Whether a member can take a task for themselves, which works while nobody holds it. */
+export const mayTake = (member: Pick<Member, "id" | "role">, task: Pick<Task, "assignees">) =>
+  task.assignees.length === 0 && may(member, "take a task");

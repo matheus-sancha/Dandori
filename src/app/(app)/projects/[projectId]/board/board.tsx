@@ -5,20 +5,20 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
 import type { Bucket, Member, Outcome, Project, Tag, Task } from "@/model";
-import { may } from "@/rights";
+import { may, mayTake } from "@/rights";
 import { findDueDate } from "@/schedule";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
-import { AddIcon, AttachIcon, CalendarIcon, ChevronRightIcon, PersonAddIcon } from "@/ui/icons";
+import { AddIcon, AttachIcon, CalendarIcon, ChevronRightIcon, MoreIcon, PersonAddIcon } from "@/ui/icons";
 import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
 import { createTask, setTaskStatus, updateTask } from "../../actions";
 import { attempt } from "../../attempt";
 import { findAssignable, findAssignees } from "../assignees";
 import { TaskDetails } from "../task-details";
-import { BucketMenu, NewBucket } from "./buckets";
+import { BucketDialog, NewBucket } from "./buckets";
 import { groupings, listColumns, readGrouping, writeBoardAddress, type BoardColumn, type Grouping } from "./groupings";
 import styles from "./board.module.css";
 
@@ -40,7 +40,9 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
   );
   /** Why the last change to a task wasn't made, unless the task's own field says it. */
   const [refusal, setRefusal] = useState<{ task: Task; reason: string } | null>(null);
-  const [draggedTask, setDraggedTask] = useState<Task | null>(null);
+  /** The card being dragged, and the key of the column it comes from. */
+  const [dragged, setDragged] = useState<{ task: Task; from: string } | null>(null);
+  const [openBucketId, setOpenBucketId] = useState<string | null>(null);
 
   // The grouping and the open task are in the address, so that a link can open them and Back closes the task.
   const pathname = usePathname();
@@ -49,6 +51,7 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
   const openTask = tasks.find(({ id }) => id === query.get("task"));
   const columns = listColumns(grouping, buckets, members, viewer);
   const canManage = may(viewer, "manage the project");
+  const openBucket = buckets.find(({ id }) => id === openBucketId);
 
   /** Shows a change to a task at once, and takes it back when it is refused. */
   const move = (task: Task, fields: Partial<Task>, save: (task: Task) => Promise<Outcome<Task>>) =>
@@ -82,23 +85,30 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
         </select>
       </label>
       <div className={styles.board}>
-        {columns.map((column, index) => (
+        {columns.map((column) => (
           <Column
             key={column.key}
             name={column.name}
             menu={
               canManage &&
               column.bucket && (
-                // The first column is for tasks without a bucket.
-                <BucketMenu projectId={project.id} bucket={column.bucket} position={index} isLast={index === buckets.length} />
+                <button
+                  type="button"
+                  className={styles.menu}
+                  aria-label={`Change the bucket ${column.name}`}
+                  onClick={() => setOpenBucketId(column.key)}
+                >
+                  <MoreIcon />
+                </button>
               )
             }
             tasks={tasks.filter(column.holds)}
-            canDrop={draggedTask !== null && !column.holds(draggedTask)}
+            // Another column can hold the task too, and dropping it there has to say why it can't move.
+            canDrop={dragged !== null && dragged.from !== column.key}
             onDrop={() => {
-              if (draggedTask) move(draggedTask, column.shows, column.take);
+              if (dragged) move(dragged.task, column.shows, column.take);
               // The card leaves its column at once, and then Chrome doesn't say that the drag ended.
-              setDraggedTask(null);
+              setDragged(null);
             }}
             cardOf={(task) => (
               <Card
@@ -108,7 +118,7 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
                 dueDate={findDueDate(task, project.startDate, today)}
                 assignees={findAssignees(task, members)}
                 canMove={canMove(task, grouping, viewer)}
-                onDrag={setDraggedTask}
+                onDrag={(isDragged) => setDragged(isDragged ? { task, from: column.key } : null)}
               />
             )}
           >
@@ -119,6 +129,17 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
         ))}
         {grouping === "bucket" && canManage && <NewBucket projectId={project.id} />}
       </div>
+      {openBucket && (
+        // Outside the columns, because Chrome lets go of an open dialog that moves along with its column.
+        <BucketDialog
+          key={openBucket.id}
+          projectId={project.id}
+          bucket={openBucket}
+          position={buckets.indexOf(openBucket) + 1}
+          isLast={openBucket === buckets.at(-1)}
+          onClose={() => setOpenBucketId(null)}
+        />
+      )}
       {openTask && (
         <TaskDetails
           key={openTask.id}
@@ -143,7 +164,7 @@ const groupingNames: Record<Grouping, string> = { status: "Status", bucket: "Buc
 /** Whoever may take a free task can also drag it to themselves, on the Board with a column per member. */
 const canMove = (task: Task, grouping: Grouping, viewer: Member) =>
   may(viewer, "change a task", task) ||
-  (grouping === "member" && task.assignees.length === 0 && may(viewer, "take a task"));
+  (grouping === "member" && mayTake(viewer, task));
 
 type ColumnProps = {
   name: string;
@@ -206,7 +227,7 @@ type CardProps = {
   assignees: Member[];
   canMove: boolean;
   /** The card is being dragged, or no longer is. */
-  onDrag: (task: Task | null) => void;
+  onDrag: (isDragged: boolean) => void;
 };
 
 function Card({ task, address, dueDate, assignees, canMove, onDrag }: CardProps) {
@@ -219,8 +240,8 @@ function Card({ task, address, dueDate, assignees, canMove, onDrag }: CardProps)
       data-status={task.status}
       // A link can be dragged unless it says otherwise.
       draggable={canMove}
-      onDragStart={() => onDrag(task)}
-      onDragEnd={() => onDrag(null)}
+      onDragStart={() => onDrag(true)}
+      onDragEnd={() => onDrag(false)}
       onNavigate={(event) => {
         // The task is already here, so there is nothing to fetch.
         event.preventDefault();

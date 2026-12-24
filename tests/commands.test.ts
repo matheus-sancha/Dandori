@@ -541,6 +541,8 @@ test("the Lead adds buckets, renames them and changes their order", async () => 
   done(await change(food!.id, { position: 3, name: " Food and drinks " }));
   expect(await readBuckets()).toEqual(["Music", "Stage", "Food and drinks"]);
   done(await change(music!.id, { position: 9 }));
+  const refused = { ok: false, reason: "A bucket's place is a whole number, where 1 is the first." };
+  expect(await change(music!.id, { position: 0 })).toEqual(refused);
   expect(await readBuckets()).toEqual(["Stage", "Food and drinks", "Music"]);
 
   expect(await change(food!.id, { name: " " })).toEqual({ ok: false, reason: "Give the bucket a name." });
@@ -605,6 +607,18 @@ test("two people who create the same tag at the same moment share it", async () 
     const [one, other] = outcomes.map((outcome) => done(outcome).tags);
     expect(one).toHaveLength(round + 1);
     expect(other).toEqual(one);
+  }
+});
+
+test("two people who create the same tags in a different order don't block each other", async () => {
+  const second = done(await createTask(ada, { projectId: project.id, title: "Print" }));
+  for (let round = 0; round < 10; round++) {
+    const names = ["Lights", "Sound", "Tents", "Chairs", "Signs"].map((name) => `${name} ${round}`);
+    const outcomes = await Promise.all([
+      updateTask(ada, { taskId: task.id, tag: names }),
+      updateTask(ada, { taskId: second.id, tag: names.toReversed() }),
+    ]);
+    for (const outcome of outcomes) expect(done(outcome).tags).toHaveLength(names.length * (round + 1));
   }
 });
 
