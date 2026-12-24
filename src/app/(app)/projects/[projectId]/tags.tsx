@@ -1,38 +1,54 @@
 "use client";
 
-import type { Tag, Task } from "@/model";
+import { useEffect, useEffectEvent, useOptimistic, useRef, useState } from "react";
+import { tagColors, type Tag, type Task } from "@/model";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
-import { CloseIcon } from "@/ui/icons";
+import { AddIcon, CloseIcon, EditIcon, SelectedIcon, TagIcon } from "@/ui/icons";
 import { tagColor } from "@/ui/tag-color";
+import type { updateTag } from "../actions";
 import { useSave } from "../use-save";
 import { TaskSection } from "./task-section";
-import styles from "./task-section.module.css";
+import sectionStyles from "./task-section.module.css";
+import styles from "./tags.module.css";
 
-type TagsProps = {
+/** Each answers why it was refused, or null when it was saved. */
+type TagChanges = {
+  add: (name: string) => Promise<string | null>;
+  remove: (name: string) => Promise<string | null>;
+  /** Changes the tag itself, in every project. */
+  change: (tag: Tag, fields: Parameters<typeof updateTag>[2]) => Promise<string | null>;
+};
+
+type TagsProps = TagChanges & {
   task: Task;
   /** Every tag there is, to choose from. */
   allTags: Tag[];
   canChange: boolean;
-  /** Each answers why it was refused, or null when it was saved. */
-  add: (name: string) => Promise<string | null>;
-  remove: (name: string) => Promise<string | null>;
 };
 
-/** A task's tags. Typing one that doesn't exist creates it, for all projects. */
-export function Tags({ task, allTags, canChange, add, remove }: TagsProps) {
-  const { isSaving, refusal, save } = useSave();
-  const suggestions = allTags.filter(({ id }) => !task.tags.some((tag) => tag.id === id));
-  if (!canChange && task.tags.length === 0) return null;
+/** A task's tags, with a list to choose them from that works like Planner's list of labels. */
+export function Tags({ task, allTags, canChange, add, remove, change }: TagsProps) {
+  const { refusal, save } = useSave();
+  const [tags, showToggled] = useOptimistic(task.tags, (tags, toggled: Tag) => {
+    const others = tags.filter(({ id }) => id !== toggled.id);
+    return others.length < tags.length ? others : [...tags, toggled];
+  });
+  const toggle = (tag: Tag) =>
+    save(() => {
+      showToggled(tag);
+      return tags.some(({ id }) => id === tag.id) ? remove(tag.name) : add(tag.name);
+    });
+  if (!canChange && tags.length === 0) return null;
   return (
-    <TaskSection title="Tags" refusal={refusal}>
-      {task.tags.length > 0 && (
-        <ul className={styles.chips}>
-          {task.tags.map(({ id, name, color }) => (
-            <li key={id} className={styles.tag} style={tagColor(color)}>
-              {name}
+    <TaskSection title="Tags" icon={<TagIcon />} refusal={refusal}>
+      {tags.length > 0 && (
+        <ul className={sectionStyles.chips}>
+          {tags.map((tag) => (
+            <li key={tag.id} className={sectionStyles.tag} style={tagColor(tag.color)}>
+              {tag.name}
               {canChange && (
-                <button type="button" aria-label={`Remove the tag ${name}`} disabled={isSaving} onClick={() => save(() => remove(name))}>
+                <button type="button" aria-label={`Remove the tag ${tag.name}`} onClick={() => toggle(tag)}>
                   <CloseIcon />
                 </button>
               )}
@@ -40,27 +56,160 @@ export function Tags({ task, allTags, canChange, add, remove }: TagsProps) {
           ))}
         </ul>
       )}
-      {canChange && (
-        <form
-          className={styles.change}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const name = String(new FormData(form).get("tag"));
-            save(() => add(name), () => form.reset());
-          }}
-        >
-          <Field label="New tag" hideLabel>
-            <input name="tag" list="all-tags" placeholder="Add a tag" autoComplete="off" required />
-          </Field>
-          <datalist id="all-tags">
-            {suggestions.map(({ id, name }) => (
-              <option key={id} value={name} />
-            ))}
-          </datalist>
-          <Button disabled={isSaving}>Add tag</Button>
-        </form>
-      )}
+      {canChange && <TagPicker tags={tags} allTags={allTags} toggle={toggle} add={add} change={change} />}
     </TaskSection>
+  );
+}
+
+type TagPickerProps = Pick<TagChanges, "add" | "change"> & {
+  /** The ones on the task. */
+  tags: Tag[];
+  allTags: Tag[];
+  toggle: (tag: Tag) => void;
+};
+
+/** A button that opens the list of all tags, to put them on the task, take them off, create one or change one. */
+function TagPicker({ tags, allTags, toggle, add, change }: TagPickerProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [editedId, setEditedId] = useState<string | null>(null);
+  const edited = allTags.find(({ id }) => id === editedId);
+  const picker = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+
+  function close() {
+    setIsOpen(false);
+    setEditedId(null);
+  }
+
+  const closeFromOutside = useEffectEvent((event: PointerEvent) => {
+    if (!picker.current!.contains(event.target as Node)) close();
+  });
+  useEffect(() => {
+    if (!isOpen) return;
+    const onPointerDown = (event: PointerEvent) => closeFromOutside(event);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [isOpen]);
+
+  return (
+    <div
+      ref={picker}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !isOpen) return;
+        // Otherwise it closes the whole task.
+        event.preventDefault();
+        if (edited) return setEditedId(null);
+        close();
+        button.current!.focus();
+      }}
+    >
+      <button ref={button} type="button" className={styles.open} aria-expanded={isOpen} onClick={() => (isOpen ? close() : setIsOpen(true))}>
+        <AddIcon />
+        Add tag
+      </button>
+      {isOpen && (
+        <div className={styles.panel} role="group" aria-label={edited ? `Change the tag ${edited.name}` : "All tags"}>
+          {edited ? (
+            <TagForm key={edited.id} tag={edited} save={(fields) => change(edited, fields)} onDone={() => setEditedId(null)} />
+          ) : (
+            <TagList tags={tags} allTags={allTags} toggle={toggle} add={add} onEdit={({ id }) => setEditedId(id)} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TagList({ tags, allTags, toggle, add, onEdit }: Omit<TagPickerProps, "change"> & { onEdit: (tag: Tag) => void }) {
+  const { isSaving, refusal, save } = useSave();
+  const [query, setQuery] = useState("");
+  const name = query.trim();
+  const found = allTags.filter((tag) => tag.name.toLowerCase().includes(name.toLowerCase()));
+  const exact = found.find((tag) => tag.name.toLowerCase() === name.toLowerCase());
+  const isOn = (tag: Tag) => tags.some(({ id }) => id === tag.id);
+  return (
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!name || isSaving) return;
+          if (!exact) return save(() => add(name), () => setQuery(""));
+          if (!isOn(exact)) toggle(exact);
+          setQuery("");
+        }}
+      >
+        <Field label="Find or create a tag" hideLabel reason={refusal}>
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Find or create a tag"
+            autoComplete="off"
+            autoFocus
+          />
+        </Field>
+        {name && !exact && <Button disabled={isSaving}>Create “{name}”</Button>}
+      </form>
+      {found.length > 0 && (
+        <ul className={styles.list}>
+          {found.map((tag) => (
+            <li key={tag.id}>
+              <button type="button" className={styles.choice} style={tagColor(tag.color)} aria-pressed={isOn(tag)} onClick={() => toggle(tag)}>
+                <span>{tag.name}</span>
+                {isOn(tag) && <SelectedIcon />}
+              </button>
+              <button type="button" className={styles.edit} aria-label={`Change the tag ${tag.name}`} onClick={() => onEdit(tag)}>
+                <EditIcon />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+type TagFormProps = {
+  tag: Tag;
+  save: (fields: Pick<Tag, "name" | "color">) => Promise<string | null>;
+  onDone: () => void;
+};
+
+/** A tag's name and colour. */
+function TagForm({ tag, save: change, onDone }: TagFormProps) {
+  const { isSaving, refusal, save } = useSave();
+  const [name, setName] = useState(tag.name);
+  const [color, setColor] = useState(tag.color);
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(() => change({ name, color }), onDone);
+      }}
+    >
+      <Field label="Name of the tag" reason={refusal}>
+        <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" autoFocus required />
+      </Field>
+      <fieldset className={styles.colors}>
+        <legend>Colour</legend>
+        {tagColors.map((choice) => {
+          const label = choice.replace("-", " ");
+          return (
+            <label key={choice} style={tagColor(choice)} title={label}>
+              <input type="radio" name="color" aria-label={label} checked={choice === color} onChange={() => setColor(choice)} />
+              {choice === color && <SelectedIcon />}
+            </label>
+          );
+        })}
+      </fieldset>
+      <p>This changes the tag in every project.</p>
+      <div className={sectionStyles.change}>
+        <Button primary disabled={isSaving}>
+          Save
+        </Button>
+        <Button type="button" onClick={onDone}>
+          Back
+        </Button>
+      </div>
+    </form>
   );
 }

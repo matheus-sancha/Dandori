@@ -1,0 +1,142 @@
+.open {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.open:hover,
+.edit:hover {
+  background: var(--surface-hover);
+}
+
+/* Below the whole row of tags, where a phone has room for it. */
+.panel {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  gap: 8px;
+  width: min(300px, 100%);
+  padding: 12px;
+  border-radius: var(--corner);
+  background: var(--surface);
+  box-shadow: var(--shadow-high);
+}
+
+.panel form {
+  display: grid;
+  gap: 8px;
+}
+
+.panel p {
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.list {
+  display: grid;
+  gap: 4px;
+  max-height: 264px;
+  margin: 0 -4px;
+  padding: 2px 4px;
+  overflow-y: auto;
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--corner);
+  text-align: left;
+  cursor: pointer;
+}
+
+.choice:hover {
+  box-shadow: var(--shadow-low);
+}
+
+.edit {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 32px);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.colors legend {
+  padding: 0 0 4px;
+  color: var(--text-soft);
+}
+
+.colors label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 32px;
+  border-radius: var(--corner);
+  cursor: pointer;
+}
+
+.colors input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.colors label:has(:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+@media (max-width: 700px) {
+  .open,
+  .choice {
+    min-height: 40px;
+  }
+
+  .edit {
+    width: 40px;
+  }
+
+  .colors {
+    grid-template-columns: repeat(auto-fill, 40px);
+  }
+
+  .colors label {
+    height: 40px;
+  }
+}

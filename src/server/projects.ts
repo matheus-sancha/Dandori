@@ -12,8 +12,8 @@ const subtaskProgress = "case when subtasks.status = 'Completed' then 100 else s
 export const taskColumns = `
   tasks.id, tasks.project_id as "projectId", tasks.title, tasks.notes, tasks.duration, tasks.status,
   case when tasks.status = 'Completed' then 100 else coalesce(
-    (select round(avg(${subtaskProgress}))::integer from dandori.subtasks where task_id = tasks.id and status <> 'Cancelled'),
-    tasks.progress) end as progress,
+    (select floor(avg(${subtaskProgress}))::integer from dandori.subtasks where task_id = tasks.id and status <> 'Cancelled'),
+    tasks.progress) end as progress, tasks.priority,
   array(select person_id::text from dandori.task_assignees where task_id = tasks.id order by assigned_at, person_id) as assignees,
   (select json_build_object('id', id, 'name', name) from dandori.buckets where id = tasks.bucket_id) as bucket,
   (select coalesce(json_agg(json_build_object('id', tags.id, 'name', tags.name, 'color', tags.color) order by task_tags.added_at), '[]')

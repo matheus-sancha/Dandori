@@ -52,8 +52,9 @@ beforeEach(async () => {
 const card = (page: Page) => page.getByRole("link", { name: "Plan the menu" });
 const details = (page: Page) => page.getByRole("dialog");
 const subtask = (page: Page, title: string) => details(page).getByRole("listitem").filter({ hasText: title });
-const taskStatus = () => details(ada).locator("header").getByLabel("Status");
-const progress = (page: Page) => details(page).getByText(/^\d+%$/).last();
+/** The one of the task comes before those of its subtasks. */
+const taskStatus = () => details(ada).getByLabel("Status").first();
+const progress = (page: Page) => details(page).locator("dl > div").filter({ hasText: "Progress" }).locator("dd");
 
 async function split(...titles: string[]) {
   for (const title of titles) {
@@ -128,9 +129,11 @@ test("a Member changes the subtask they hold, reads the others, and can add one"
   await subtask(grace, "Choose the soup").getByText("Completed").first().waitFor();
   expect(await subtask(grace, "Choose the cake").getByRole("button").count()).toBe(0);
   expect(await subtask(grace, "Choose the cake").locator("details").count()).toBe(0);
-  await details(grace).getByLabel("New subtask").fill("Order drinks");
-  await grace.keyboard.press("Enter");
-  await subtask(grace, "Order drinks").waitFor();
+  // She can't change the new one afterwards unless it is hers, so she says so now.
+  await details(grace).getByRole("textbox", { name: "New subtask" }).fill("Order drinks");
+  await details(grace).getByLabel("Assign the new subtask to").selectOption("Grace Hopper");
+  await details(grace).getByRole("button", { name: "Add subtask" }).click();
+  await details(grace).getByRole("button", { name: "Complete Order drinks" }).waitFor();
 });
 
 test.each(["light", "dark"] as const)("with subtasks, a phone scrolls only down, and the %s accent can be replaced", async (colorScheme) => {

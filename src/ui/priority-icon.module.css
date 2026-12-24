@@ -1,0 +1,11 @@
+.icon[data-priority] svg {
+  color: var(--danger);
+}
+
+.icon[data-priority="Medium"] svg {
+  color: var(--success);
+}
+
+.icon[data-priority="Low"] svg {
+  color: var(--calm);
+}

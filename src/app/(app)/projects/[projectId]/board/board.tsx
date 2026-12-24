@@ -13,6 +13,7 @@ import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
 import { AddIcon, AttachIcon, CalendarIcon, ChevronRightIcon, MoreIcon, PersonAddIcon, SubtasksIcon } from "@/ui/icons";
+import { PriorityIcon } from "@/ui/priority-icon";
 import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
 import { tagColor } from "@/ui/tag-color";
@@ -146,6 +147,8 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
         <TaskDetails
           key={openTask.id}
           task={openTask}
+          projectName={project.name}
+          dueDate={findDueDate(openTask, project.startDate, today)}
           members={members}
           buckets={buckets}
           allTags={allTags}
@@ -153,6 +156,7 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
           moveRefusal={refusal?.task.id === openTask.id ? refusal.reason : null}
           onMove={(status) => move(openTask, { status }, (task) => setTaskStatus(task, status))}
           onChangeBucket={(bucket) => move(openTask, { bucket }, (task) => updateTask(task, { bucket: bucket?.id ?? null }))}
+          onChangePriority={(priority) => move(openTask, { priority }, (task) => updateTask(task, { priority }))}
           onClose={() => window.history.replaceState(null, "", writeBoardAddress(pathname, { group: grouping }))}
           onLateRefusal={(reason) => setRefusal({ task: openTask, reason })}
         />
@@ -161,7 +165,7 @@ export function Board({ project, tasks: savedTasks, buckets, allTags, members, v
   );
 }
 
-const groupingNames: Record<Grouping, string> = { status: "Status", bucket: "Bucket", member: "Member" };
+const groupingNames: Record<Grouping, string> = { status: "Status", bucket: "Bucket", priority: "Priority", member: "Member" };
 
 /** Whoever may take a free task can also drag it to themselves, on the Board with a column per member. */
 const canMove = (task: Task, grouping: Grouping, viewer: Member) =>
@@ -271,6 +275,11 @@ function Card({ task, address, dueDate, assignees, canMove, onDrag }: CardProps)
         </span>
       </span>
       <span className={styles.footer}>
+        {(task.priority === "Urgent" || task.priority === "Important") && (
+          <span role="img" aria-label={task.priority} title={task.priority}>
+            <PriorityIcon priority={task.priority} />
+          </span>
+        )}
         {dueDate && (
           <>
             <span role="img" aria-label={dateName} title={dateName}>
@@ -372,7 +381,8 @@ function NewTask({ projectId, members, start }: NewTaskProps) {
     // Emptied at once, so that the next title can be typed while this one is saved.
     setTitle("");
     startTransition(async () => {
-      const reason = await attempt(createTask(projectId, { title, assignees: assignee ? [assignee] : [], bucket: start.bucket }));
+      const { bucket, priority } = start;
+      const reason = await attempt(createTask(projectId, { title, assignees: assignee ? [assignee] : [], bucket, priority }));
       startTransition(() => {
         setRefusal(reason);
         if (!reason) return;

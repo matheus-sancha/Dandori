@@ -49,6 +49,10 @@ export async function removeBucket(projectId: string, bucketId: string) {
   return show(await commands.removeBucket(await requireBoardUser(projectId), { projectId, bucketId }));
 }
 
+export async function updateTag(projectId: string, tagId: string, fields: Pick<Parameters<typeof commands.updateTag>[1], "name" | "color">) {
+  return show(await commands.updateTag(await requireBoardUser(projectId), { projectId, tagId, ...fields }));
+}
+
 export async function createTask(projectId: string, fields: Omit<Parameters<typeof commands.createTask>[1], "projectId">) {
   return show(await commands.createTask(await requireBoardUser(projectId), { projectId, ...fields }));
 }

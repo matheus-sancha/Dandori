@@ -25,8 +25,37 @@ export type Bucket = { id: string; name: string };
 /** A word to find related tasks by. All projects share one list. */
 export type Tag = { id: string; name: string; color: TagColor };
 
-/** Ordered so that the first few tags look as different as they can. `theme.css` holds the colours themselves. */
-export const tagColors = ["blue", "orange", "green", "pink", "yellow", "purple", "teal", "red"] as const;
+/**
+ * The colours of Planner's labels, ordered so that the first few tags look as different as they can. `theme.css` holds
+ * the colours themselves.
+ */
+export const tagColors = [
+  "blue",
+  "orange",
+  "green",
+  "pink",
+  "yellow",
+  "purple",
+  "teal",
+  "red",
+  "lime",
+  "brown",
+  "lavender",
+  "marigold",
+  "gray",
+  "aqua",
+  "cranberry",
+  "bronze",
+  "light-blue",
+  "light-green",
+  "peach",
+  "plum",
+  "silver",
+  "dark-blue",
+  "dark-green",
+  "light-gray",
+  "dark-gray",
+] as const;
 export type TagColor = (typeof tagColors)[number];
 
 /** A link to a file that is kept elsewhere. */
@@ -35,6 +64,10 @@ export type Attachment = { id: string; name: string; url: string };
 /** In the order the Board shows them. */
 export const taskStatuses = ["Not Started", "On Going", "In Review", "Completed", "Paused", "Cancelled"] as const;
 export type TaskStatus = (typeof taskStatuses)[number];
+
+/** Planner's, most pressing first. A task is Medium until someone says otherwise. */
+export const priorities = ["Urgent", "Important", "Medium", "Low"] as const;
+export type Priority = (typeof priorities)[number];
 
 export type Task = {
   id: string;
@@ -45,10 +78,11 @@ export type Task = {
   duration: number;
   status: TaskStatus;
   /**
-   * A percentage. A Completed task is always at 100. Before that it is the mean of the subtasks, leaving out the
-   * Cancelled ones, or what was set by hand when there are none.
+   * A percentage. A Completed task is always at 100. Before that it is the mean of the subtasks, rounded down and
+   * leaving out the Cancelled ones, or what was set by hand when there are none.
    */
   progress: number;
+  priority: Priority;
   /** The ids of the members it is assigned to, in the order they were. */
   assignees: string[];
   bucket: Bucket | null;

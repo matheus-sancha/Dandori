@@ -15,6 +15,7 @@ import {
   updateBucket,
   updateProject,
   updateSubtask,
+  updateTag,
   updateTask,
 } from "../src/server/commands.ts";
 import { database } from "../src/server/database.ts";
@@ -103,6 +104,7 @@ test("a task needs only a title", async () => {
     duration: 1,
     status: "Not Started",
     progress: 0,
+    priority: "Medium",
     assignees: [],
     bucket: null,
     tags: [],
@@ -114,7 +116,7 @@ test("a task needs only a title", async () => {
 });
 
 test("a task keeps the title, notes, duration and progress it is given", async () => {
-  const fields = { title: "Book the town hall", notes: "Ask for the big room.", duration: 3, progress: 40 };
+  const fields = { title: "Book the town hall", notes: "Ask for the big room.", duration: 3, progress: 40, priority: "Urgent" as const };
   expect(done(await updateTask(ada, { taskId: task.id, ...fields }))).toEqual({ ...task, ...fields });
   done(await updateTask(ada, { taskId: task.id, notes: "" }));
   expect(await readTask()).toEqual({ ...task, ...fields, notes: "" });
@@ -128,6 +130,7 @@ test.each([
   [{ duration: 10_001 }, "The duration can't be more than 10,000 days."],
   [{ progress: 101 }, "The progress has to be a whole number from 0 to 100."],
   [{ title: "  " }, "Give the task a title."],
+  [{ priority: "High" as "Urgent" }, "A task's priority can be Urgent, Important, Medium, Low."],
 ])("%o is refused with the reason", async (fields, reason) => {
   expect(await updateTask(ada, { taskId: task.id, ...fields })).toEqual({ ok: false, reason });
   expect(await readTask()).toEqual(task);
@@ -317,6 +320,8 @@ test.each([
   expect(reason(await claimTask(grace, { taskId: freeTask }))).toBe(expected.take);
   expect(reason(await createTask(grace, { ...inProject, title: "Buy tape" }))).toBe(expected.add);
   expect(reason(await addSubtask(grace, { taskId: alansTask, title: "Buy ink" }))).toBe(expected.add);
+  const [paper] = done(await updateTask(lead, { taskId: alansTask, tag: ["paper"] })).tags;
+  expect(reason(await updateTag(grace, { ...inProject, tagId: paper!.id, color: "teal" }))).toBe(expected.add);
   for (const [taskId, answer] of [[alansTask, expected.changeOthers], [gracesTask, expected.changeOwn]] as const) {
     expect(reason(await updateTask(grace, { taskId, title: "Print more" }))).toBe(answer);
     expect(reason(await updateTask(grace, { taskId, assign: [alan.id] }))).toBe(answer);
@@ -588,6 +593,60 @@ test("removing a bucket leaves its tasks with none, and says so on each", async 
   ]);
 });
 
+/** Creates a tag that no other test has, by putting it on the task of this test. */
+async function createTag(name: string) {
+  const { tags } = done(await updateTask(ada, { taskId: task.id, tag: [name] }));
+  return tags.at(-1)!;
+}
+
+test("a tag's new name and colour are on every task that has it, and each project's activity says so", async () => {
+  await add(grace);
+  const tag = await createTag("Lights");
+  const other = done(await createProject(alan, { name: "Autumn fair", startDate: "2026-09-01" }));
+  done(await createTask(alan, { projectId: other.id, title: "Hang the lights", tags: ["Lights"] }));
+
+  const change = { projectId: project.id, tagId: tag.id };
+  expect(done(await updateTag(grace, { ...change, name: "Lighting", color: "dark-gray" }))).toEqual({ ...tag, name: "Lighting", color: "dark-gray" });
+  // Another capital isn't another tag, and the colour stays.
+  const lighting = { ...tag, name: "LIGHTING", color: "dark-gray" };
+  expect(done(await updateTag(ada, { ...change, name: "LIGHTING" }))).toEqual(lighting);
+  expect((await readTask())!.tags).toEqual([lighting]);
+  expect((await listTasks(alan, other.id))[0]!.tags).toEqual([lighting]);
+
+  const entry = { taskId: null, authorId: grace.id, action: "changed the tag" };
+  const renamed = { ...entry, changes: { tag: { from: tag, to: { ...tag, name: "Lighting", color: "dark-gray" } } } };
+  expect((await listEntries()).filter(({ action }) => action === entry.action)).toMatchObject([renamed, { authorId: ada.id }]);
+  const { rows } = await database().query(
+    `select author_id as "authorId", changes from dandori.activity_entries where project_id = $1 and action = 'changed the tag' order by id`,
+    [other.id],
+  );
+  expect(rows).toMatchObject([{ authorId: grace.id, changes: renamed.changes }, { authorId: ada.id }]);
+});
+
+test("a tag can't take the name of another, or change for someone who isn't in the project", async () => {
+  await createTag("Sound");
+  const tag = await createTag("Speakers");
+  const change = { projectId: project.id, tagId: tag.id };
+  expect(await updateTag(ada, { ...change, name: "SOUND" })).toEqual({ ok: false, reason: 'There is already a tag "Sound".' });
+  expect(await updateTag(ada, { ...change, name: " " })).toEqual({ ok: false, reason: "Give the tag a name." });
+  expect(await updateTag(ada, { ...change, color: "gold" as "red" })).toEqual({ ok: false, reason: "There is no such colour for a tag." });
+  expect(await updateTag(ada, { ...change, tagId: task.id, name: "Music" })).toEqual({ ok: false, reason: "There is no such tag." });
+  expect((await updateTag(alan, { ...change, name: "Music" })).ok).toBe(false);
+  expect((await listTags()).find(({ id }) => id === tag.id)).toEqual(tag);
+});
+
+test("of two tags that get the same name at the same moment, only one does", async () => {
+  await add(grace);
+  for (let round = 0; round < 5; round++) {
+    const tags = [await createTag(`Left ${round}`), await createTag(`Right ${round}`)];
+    const outcomes = await Promise.all(
+      tags.map(({ id }, index) => updateTag([ada, grace][index]!, { projectId: project.id, tagId: id, name: `Middle ${round}` })),
+    );
+    expect(outcomes.map(({ ok }) => ok).toSorted()).toEqual([false, true]);
+    expect(outcomes.find(({ ok }) => !ok)).toEqual({ ok: false, reason: `There is already a tag "Middle ${round}".` });
+  }
+});
+
 test("a tag is reused whatever its capitals, also in another project", async () => {
   expect(tagNames(done(await updateTask(ada, { taskId: task.id, tag: ["Décor", " décor ", "Print"] })))).toEqual(["Décor", "Print"]);
   const other = done(await createProject(grace, { name: "Summer fair", startDate: "2026-06-01" }));
@@ -649,6 +708,10 @@ test("an agent uses the tags there are, and can't create one", async () => {
   expect(await updateTask(grace, { taskId: task.id, tag: ["Robots"] })).toEqual(refused);
   expect(await createTask(grace, { projectId: project.id, title: "Print", tags: ["Robots"] })).toEqual(refused);
   expect((await listTags()).map(({ name }) => name)).not.toContain("Robots");
+
+  const venue = (await readTask())!.tags[0]!;
+  const change = { projectId: project.id, tagId: venue.id, name: "Place" };
+  expect(await updateTag(grace, change)).toEqual({ ok: false, reason: "Only a person can change a tag." });
 });
 
 test("an attachment is a name and a web address, and can be taken off again", async () => {
@@ -742,6 +805,11 @@ test("a task's progress is the mean of its subtasks, without the Cancelled ones"
   const refused = await updateSubtask(ada, { subtaskId: first.id, progress: 60 });
   expect(refused).toMatchObject({ ok: false, reason: expect.stringMatching("A Completed subtask is always at 100%.") });
 
+  // It is only at 100% once everything is done.
+  await change(second.id, { status: "Completed" });
+  await change(third.id, { progress: 99 });
+  expect((await readTask())!.progress).toBe(99);
+
   // With nothing left that counts, the task has its own progress again.
   for (const { id } of [first, second, third]) await change(id, { status: "Cancelled" });
   expect((await readTask())!.progress).toBe(70);
@@ -769,12 +837,13 @@ test("a task with open subtasks can't be reviewed or completed, and says which t
 
   await change(look.id, { status: "Completed" });
   await change(compare.id, { status: "Completed" });
-  expect(done(await setTaskStatus(ada, { taskId: task.id, status: "Completed" })).status).toBe("Completed");
-
   // And it stays that way: nothing opens under a task that is done.
-  const reason = "A task that is Completed can't have open subtasks. Move the task to another status first.";
-  expect(await addSubtask(ada, { taskId: task.id, title: "Celebrate" })).toEqual({ ok: false, reason });
-  expect(await updateSubtask(ada, { subtaskId: look.id, status: "On Going" })).toEqual({ ok: false, reason });
+  for (const status of ["In Review", "Completed"] as const) {
+    expect(done(await setTaskStatus(ada, { taskId: task.id, status })).status).toBe(status);
+    const reason = `A task that is ${status} can't have open subtasks. Move the task to another status first.`;
+    expect(await addSubtask(ada, { taskId: task.id, title: "Celebrate" })).toEqual({ ok: false, reason });
+    expect(await updateSubtask(ada, { subtaskId: look.id, status: "On Going" })).toEqual({ ok: false, reason });
+  }
   expect((await change(look.id, { title: "Look around", status: "Cancelled" })).status).toBe("Completed");
 });
 
@@ -794,11 +863,13 @@ test("the day a subtask is completed is recorded, and goes when it is reopened",
   const { id } = await split("Ask for the price");
   const { rows } = await database().query<{ today: string }>("select (now() at time zone 'America/Sao_Paulo')::date::text as today");
   expect((await change(id, { status: "Completed" })).subtasks[0]).toMatchObject({ progress: 100, actualFinish: rows[0]!.today });
+  await database().query("update dandori.subtasks set actual_finish = '2026-03-05' where id = $1", [id]);
+  expect((await change(id, { title: "Ask for a discount" })).subtasks[0]).toMatchObject({ actualFinish: "2026-03-05" });
   expect((await change(id, { status: "On Going" })).subtasks[0]).toMatchObject({ progress: 0, actualFinish: null });
 });
 
 test("changes to a subtask are written on its task", async () => {
-  const { id } = await split("Ask for the price", { dueDate: "2026-03-05" });
+  const { id } = await split("Ask for the price", { dueDate: "2026-03-05", assignees: [ada.id] });
   await change(id, { status: "On Going", progress: 30 });
   await change(id, { status: "On Going" });
   const { rows } = await database().query(
@@ -808,7 +879,15 @@ test("changes to a subtask are written on its task", async () => {
   );
   const about = { taskId: task.id, subtaskId: id };
   expect(rows).toEqual([
-    { ...about, action: "added the subtask", changes: { title: { from: null, to: "Ask for the price" }, dueDate: { from: null, to: "2026-03-05" } } },
+    {
+      ...about,
+      action: "added the subtask",
+      changes: {
+        title: { from: null, to: "Ask for the price" },
+        dueDate: { from: null, to: "2026-03-05" },
+        assignees: { from: null, to: [ada.id] },
+      },
+    },
     { ...about, action: "changed the subtask", changes: { status: { from: "Not Started", to: "On Going" }, progress: { from: 0, to: 30 } } },
     {
       taskId: task.id,

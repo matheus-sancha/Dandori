@@ -8,6 +8,8 @@ export const parseNumber = (text: string) => (text.trim() ? Number(text) : NaN);
 
 type EditableFieldProps = {
   label: string;
+  /** For a field that is clear without its label. Screen readers still say it. */
+  hideLabel?: boolean;
   kind: "line" | "number" | "date" | "text";
   value: string;
   /** Answers why the new value was refused, or null when it was saved. */
@@ -15,7 +17,7 @@ type EditableFieldProps = {
 };
 
 /** A field that saves when the person leaves it, presses Enter in a single line, or closes what it is in. */
-export function EditableField({ label, kind, value, save }: EditableFieldProps) {
+export function EditableField({ label, hideLabel, kind, value, save }: EditableFieldProps) {
   /** What was typed and isn't saved, or null when the field shows the saved value. */
   const [draft, setDraft] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -56,7 +58,7 @@ export function EditableField({ label, kind, value, save }: EditableFieldProps) 
     },
   };
   return (
-    <Field label={label} reason={refusal}>
+    <Field label={label} hideLabel={hideLabel} reason={refusal}>
       {kind === "number" || kind === "date" ? (
         <input type={kind} {...field} />
       ) : (

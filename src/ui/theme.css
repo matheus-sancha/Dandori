@@ -27,6 +27,7 @@
   --line-strong: light-dark(#d1d1d1, #666);
   --danger: light-dark(#b10e1c, #e37d80);
   --success: light-dark(#107c10, #54b054);
+  --calm: light-dark(#2c72a8, #83bdeb);
   --person: light-dark(#c8d1fa, #2c3c85);
   --on-person: light-dark(#2c3c85, #c8d1fa);
 
@@ -40,12 +41,46 @@
   --on-tag-pink: light-dark(#80215d, #f7c0e3);
   --tag-yellow: light-dark(#ecdfa5, #6c5700);
   --on-tag-yellow: light-dark(#6c5700, #ecdfa5);
-  --tag-purple: light-dark(#d2ccf8, #3f3682);
-  --on-tag-purple: light-dark(#3f3682, #d2ccf8);
+  --tag-purple: light-dark(#c6b1de, #532982);
+  --on-tag-purple: light-dark(#341a51, #e0d3ed);
   --tag-teal: light-dark(#9bd9db, #02494c);
   --on-tag-teal: light-dark(#02494c, #9bd9db);
   --tag-red: light-dark(#f1bbbc, #751d1f);
   --on-tag-red: light-dark(#751d1f, #f1bbbc);
+  --tag-lime: light-dark(#cfe5af, #405f14);
+  --on-tag-lime: light-dark(#405f14, #cfe5af);
+  --tag-brown: light-dark(#ddc3b0, #50301a);
+  --on-tag-brown: light-dark(#50301a, #ddc3b0);
+  --tag-lavender: light-dark(#d2ccf8, #3f3682);
+  --on-tag-lavender: light-dark(#3f3682, #d2ccf8);
+  --tag-marigold: light-dark(#f9e2ae, #835b00);
+  --on-tag-marigold: light-dark(#835b00, #f9e2ae);
+  --tag-gray: light-dark(#c4c4c4, #484848);
+  --on-tag-gray: light-dark(#202020, #e6e6e6);
+  --tag-aqua: light-dark(#a6e9ed, #00666d);
+  --on-tag-aqua: light-dark(#00666d, #a6e9ed);
+  --tag-cranberry: light-dark(#eeacb2, #960b18);
+  --on-tag-cranberry: light-dark(#6e0811, #f6d1d5);
+  --tag-bronze: light-dark(#e5bba4, #5e2405);
+  --on-tag-bronze: light-dark(#5e2405, #e5bba4);
+  --tag-light-blue: light-dark(#dcedfa, #20547c);
+  --on-tag-light-blue: light-dark(#20547c, #dcedfa);
+  --tag-light-green: light-dark(#cef0cd, #0b5a08);
+  --on-tag-light-green: light-dark(#0b5a08, #cef0cd);
+  --tag-peach: light-dark(#ffddb3, #8f4e00);
+  --on-tag-peach: light-dark(#8f4e00, #ffddb3);
+  --tag-plum: light-dark(#d696c0, #5a003b);
+  --on-tag-plum: light-dark(#43002b, #e9c4dc);
+  --tag-silver: light-dark(#d8dfe0, #4a5356);
+  --on-tag-silver: light-dark(#4a5356, #d8dfe0);
+  --tag-dark-blue: light-dark(#003966, #002039);
+  --on-tag-dark-blue: light-dark(#fff, #92b5d1);
+  --tag-dark-green: light-dark(#0b6a0b, #063b06);
+  --on-tag-dark-green: light-dark(#fff, #9ad29a);
+  --tag-light-gray: light-dark(#ebebeb, #707070);
+  --on-tag-light-gray: light-dark(#424242, #fff);
+  --tag-dark-gray: light-dark(#616161, #141414);
+  --on-tag-dark-gray: light-dark(#fff, #d6d6d6);
 
   --shadow-low: 0 0 2px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 24%)),
     0 1px 2px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 28%));

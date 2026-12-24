@@ -1,15 +1,26 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { taskStatuses, type Bucket, type Member, type Outcome, type Tag, type Task, type TaskStatus } from "@/model";
+import {
+  priorities,
+  taskStatuses,
+  type Bucket,
+  type Member,
+  type Outcome,
+  type Priority,
+  type Tag,
+  type Task,
+  type TaskStatus,
+} from "@/model";
 import { may } from "@/rights";
 import { listCountedSubtasks } from "@/subtasks";
 import { formatDay } from "@/ui/day";
 import { Field } from "@/ui/field";
 import { CloseIcon } from "@/ui/icons";
+import { PriorityIcon } from "@/ui/priority-icon";
 import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
-import { addSubtask, claimTask, updateSubtask, updateTask } from "../actions";
+import { addSubtask, claimTask, updateSubtask, updateTag, updateTask } from "../actions";
 import { attempt } from "../attempt";
 import { Assignees } from "./assignees";
 import { Attachments } from "./attachments";
@@ -20,6 +31,8 @@ import styles from "./task-details.module.css";
 
 type TaskDetailsProps = {
   task: Task;
+  projectName: string;
+  dueDate: string | null;
   members: Member[];
   buckets: Bucket[];
   allTags: Tag[];
@@ -29,17 +42,20 @@ type TaskDetailsProps = {
   moveRefusal: string | null;
   onMove: (status: TaskStatus) => void;
   onChangeBucket: (bucket: Bucket | null) => void;
+  onChangePriority: (priority: Priority) => void;
   onClose: () => void;
   /** An edit that was still being saved when the details closed was refused. */
   onLateRefusal: (reason: string) => void;
 };
 
 /**
- * Everything about one task, on a panel over the view it was opened from. Each field saves when you leave it. Whoever
- * may not change the task reads it instead.
+ * Everything about one task, in a window over the view it was opened from and in the order that Planner has. Each field
+ * saves when you leave it. Whoever may not change the task reads it instead.
  */
 export function TaskDetails({
   task,
+  projectName,
+  dueDate,
   members,
   buckets,
   allTags,
@@ -47,6 +63,7 @@ export function TaskDetails({
   moveRefusal,
   onMove,
   onChangeBucket,
+  onChangePriority,
   onClose,
   onLateRefusal,
 }: TaskDetailsProps) {
@@ -56,7 +73,7 @@ export function TaskDetails({
   const isCompleted = task.status === "Completed";
   const canChange = may(viewer, "change a task", task);
   const canSetProgress = canChange && !isCompleted && listCountedSubtasks(task).length === 0;
-  const settle = async (change: Promise<Outcome<Task>>) => {
+  const settle = async (change: Promise<Outcome<unknown>>) => {
     const reason = await attempt(change);
     if (reason && !panel.current?.open) onLateRefusal(reason);
     return reason;
@@ -75,25 +92,79 @@ export function TaskDetails({
     >
       <div className={styles.content}>
         <header className={styles.header}>
-          <StatusIcon status={task.status} />
-          {canChange ? (
-            <select aria-label="Status" value={task.status} onChange={(event) => onMove(event.target.value as TaskStatus)}>
-              {taskStatuses.map((status) => (
-                <option key={status}>{status}</option>
-              ))}
-            </select>
-          ) : (
-            <strong>{task.status}</strong>
-          )}
+          <span>{projectName}</span>
           <button type="button" aria-label="Close" onClick={() => panel.current!.close()}>
             <CloseIcon />
           </button>
         </header>
+        <div className={styles.title}>
+          {canChange && !isCompleted && task.status !== "Cancelled" ? (
+            <button type="button" className={styles.circle} aria-label="Complete this task" onClick={() => onMove("Completed")}>
+              <StatusIcon status={task.status} />
+            </button>
+          ) : (
+            <span className={styles.circle}>
+              <StatusIcon status={task.status} />
+            </span>
+          )}
+          {canChange ? (
+            <EditableField label="Title" hideLabel kind="line" value={task.title} save={(title) => save({ title })} />
+          ) : (
+            <h2>{task.title}</h2>
+          )}
+        </div>
         <Refusal reason={moveRefusal} />
-        {canChange ? (
-          <>
-            <EditableField label="Title" kind="line" value={task.title} save={(title) => save({ title })} />
-            <div className={styles.numbers}>
+        <Assignees
+          task={task}
+          members={members}
+          viewer={viewer}
+          assign={(member) => save({ assign: [member] })}
+          unassign={(member) => save({ unassign: [member] })}
+          take={() => settle(claimTask(task))}
+        />
+        <Tags
+          task={task}
+          allTags={allTags}
+          canChange={canChange}
+          add={(name) => save({ tag: [name] })}
+          remove={(name) => save({ untag: [name] })}
+          change={(tag, fields) => settle(updateTag(task.projectId, tag.id, fields))}
+        />
+        <div className={styles.fields}>
+          {canChange && (
+            <>
+              {buckets.length > 0 && (
+                <Field label="Bucket">
+                  <select
+                    value={task.bucket?.id ?? ""}
+                    onChange={(event) => onChangeBucket(buckets.find(({ id }) => id === event.target.value) ?? null)}
+                  >
+                    <option value="">No bucket</option>
+                    {buckets.map(({ id, name }) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              <Field label="Status">
+                <select value={task.status} onChange={(event) => onMove(event.target.value as TaskStatus)}>
+                  {taskStatuses.map((status) => (
+                    <option key={status}>{status}</option>
+                  ))}
+                </select>
+              </Field>
+              <div className={styles.priority}>
+                <PriorityIcon priority={task.priority} />
+                <Field label="Priority">
+                  <select value={task.priority} onChange={(event) => onChangePriority(event.target.value as Priority)}>
+                    {priorities.map((priority) => (
+                      <option key={priority}>{priority}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
               <EditableField
                 label="Duration in days"
                 kind="number"
@@ -108,66 +179,46 @@ export function TaskDetails({
                   save={(progress) => save({ progress: parseNumber(progress) })}
                 />
               )}
-            </div>
-            {buckets.length > 0 && (
-              <Field label="Bucket">
-                <select
-                  value={task.bucket?.id ?? ""}
-                  onChange={(event) => onChangeBucket(buckets.find(({ id }) => id === event.target.value) ?? null)}
-                >
-                  <option value="">No bucket</option>
-                  {buckets.map(({ id, name }) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+            </>
+          )}
+          <dl className={styles.facts}>
+            {!canChange && (
+              <>
+                {task.bucket && <Fact name="Bucket">{task.bucket.name}</Fact>}
+                <Fact name="Status">{task.status}</Fact>
+                <Fact name="Priority">
+                  <PriorityIcon priority={task.priority} />
+                  {task.priority}
+                </Fact>
+                <Fact name="Duration">{task.duration === 1 ? "1 day" : `${task.duration} days`}</Fact>
+              </>
             )}
-          </>
+            {!canSetProgress && <Fact name="Progress">{task.progress}%</Fact>}
+            {dueDate && !task.actualFinish && <Fact name="Due">{formatDay(dueDate)}</Fact>}
+            {task.actualStart && <Fact name="Started">{formatDay(task.actualStart)}</Fact>}
+            {task.actualFinish && <Fact name="Finished">{formatDay(task.actualFinish)}</Fact>}
+          </dl>
+        </div>
+        {canChange ? (
+          <div className={styles.notes}>
+            <EditableField label="Notes" kind="text" value={task.notes} save={(notes) => save({ notes })} />
+          </div>
         ) : (
-          <h2>{task.title}</h2>
+          task.notes && <p className={styles.notes}>{task.notes}</p>
         )}
-        <Assignees
-          task={task}
-          members={members}
-          viewer={viewer}
-          assign={(member) => save({ assign: [member] })}
-          unassign={(member) => save({ unassign: [member] })}
-          take={() => settle(claimTask(task))}
-        />
         <Subtasks
           task={task}
           members={members}
           viewer={viewer}
-          add={(title) => settle(addSubtask(task, { title }))}
+          add={(title, assignee) => settle(addSubtask(task, { title, assignees: assignee ? [assignee] : [] }))}
           change={(subtask, fields) => settle(updateSubtask(task, subtask, fields))}
         />
-        <Tags
-          task={task}
-          allTags={allTags}
-          canChange={canChange}
-          add={(name) => save({ tag: [name] })}
-          remove={(name) => save({ untag: [name] })}
-        />
-        {canChange ? (
-          <EditableField label="Notes" kind="text" value={task.notes} save={(notes) => save({ notes })} />
-        ) : (
-          task.notes && <p className={styles.notes}>{task.notes}</p>
-        )}
         <Attachments
           task={task}
           canChange={canChange}
           attach={(file) => save({ attach: [file] })}
           detach={(attachment) => save({ detach: [attachment] })}
         />
-        <dl className={styles.facts}>
-          {!canChange && task.bucket && <Fact name="Bucket">{task.bucket.name}</Fact>}
-          {!canChange && <Fact name="Duration">{task.duration === 1 ? "1 day" : `${task.duration} days`}</Fact>}
-          {!canSetProgress && <Fact name="Progress">{task.progress}%</Fact>}
-          {task.actualStart && <Fact name="Started">{formatDay(task.actualStart)}</Fact>}
-          {task.actualFinish && <Fact name="Finished">{formatDay(task.actualFinish)}</Fact>}
-        </dl>
       </div>
     </dialog>
   );

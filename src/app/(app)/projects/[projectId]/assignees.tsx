@@ -5,7 +5,7 @@ import { may, mayTake } from "@/rights";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
-import { CloseIcon } from "@/ui/icons";
+import { CloseIcon, PersonIcon } from "@/ui/icons";
 import { Refusal } from "@/ui/refusal";
 import { useSave } from "../use-save";
 import { TaskSection } from "./task-section";
@@ -24,14 +24,15 @@ type AssigneesProps = {
 /** Who a task is assigned to, with what the viewer may change about it. */
 export function Assignees({ task, members, viewer, assign, unassign, take }: AssigneesProps) {
   const { isSaving, refusal, save } = useSave();
+  const canChange = may(viewer, "change a task", task);
   return (
-    <TaskSection title="Assigned to" refusal={refusal}>
-      {task.assignees.length === 0 && <p>Nobody yet</p>}
+    <TaskSection title="Assigned to" icon={<PersonIcon />} refusal={refusal}>
+      {task.assignees.length === 0 && !canChange && <p>Nobody yet</p>}
       <AssigneePicker
         work={task}
         kind="task"
         members={members}
-        canChange={may(viewer, "change a task", task)}
+        canChange={canChange}
         assign={assign}
         unassign={unassign}
       />

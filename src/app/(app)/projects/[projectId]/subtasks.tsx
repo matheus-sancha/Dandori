@@ -13,7 +13,7 @@ import { Refusal } from "@/ui/refusal";
 import { StatusIcon } from "@/ui/status-icon";
 import type { updateSubtask } from "../actions";
 import { useSave } from "../use-save";
-import { AssigneePicker, findAssignees } from "./assignees";
+import { AssigneePicker, findAssignable, findAssignees } from "./assignees";
 import { EditableField, parseNumber } from "./editable-field";
 import { TaskSection } from "./task-section";
 import sectionStyles from "./task-section.module.css";
@@ -24,7 +24,7 @@ type SubtasksProps = {
   members: Member[];
   viewer: Member;
   /** Each answers why it was refused, or null when it was saved. */
-  add: (title: string) => Promise<string | null>;
+  add: (title: string, assignee?: string) => Promise<string | null>;
   change: (subtask: string, fields: Parameters<typeof updateSubtask>[2]) => Promise<string | null>;
 };
 
@@ -32,6 +32,8 @@ type SubtasksProps = {
 export function Subtasks({ task, members, viewer, add, change }: SubtasksProps) {
   const { isSaving, refusal, save } = useSave();
   const canAdd = may(viewer, "add tasks");
+  // Whoever can't open the new subtask to say who does it, says so while adding it.
+  const mustAssignNow = !may(viewer, "change a task", task);
   if (!canAdd && task.subtasks.length === 0) return null;
   return (
     <TaskSection title="Subtasks" refusal={refusal}>
@@ -55,13 +57,26 @@ export function Subtasks({ task, members, viewer, add, change }: SubtasksProps) 
           onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget;
-            const title = String(new FormData(form).get("title"));
-            save(() => add(title), () => form.reset());
+            const fields = new FormData(form);
+            const assignee = String(fields.get("assignee") ?? "");
+            save(() => add(String(fields.get("title")), assignee || undefined), () => form.reset());
           }}
         >
           <Field label="New subtask" hideLabel>
             <input name="title" placeholder="Add a subtask" autoComplete="off" required />
           </Field>
+          {mustAssignNow && (
+            <Field label="Assign the new subtask to" hideLabel>
+              <select name="assignee">
+                <option value="">Assign to nobody yet</option>
+                {findAssignable(members).map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Button disabled={isSaving}>Add subtask</Button>
         </form>
       )}

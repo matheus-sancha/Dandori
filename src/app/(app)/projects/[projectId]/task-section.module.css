@@ -1,13 +1,38 @@
-.section {
+.section,
+.section > .content {
   display: grid;
   gap: 8px;
 }
 
 .section h3 {
   margin: 0;
-  color: var(--text-soft);
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 600;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: 8px;
+}
+
+.row > svg {
+  justify-self: center;
+  margin-top: 6px;
+  color: var(--text-soft);
+}
+
+.row > .content {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.row > [role="alert"] {
+  grid-column: 2;
 }
 
 .chips {
@@ -46,7 +71,7 @@
   color: var(--accent);
 }
 
-.section li button {
+:is(.chips, .files) li button {
   display: grid;
   flex: none;
   place-items: center;
@@ -60,15 +85,15 @@
   cursor: pointer;
 }
 
-.section li button:hover {
+:is(.chips, .files) li button:hover {
   background: var(--surface-hover);
 }
 
-.section .tag button {
+.chips .tag button {
   color: inherit;
 }
 
-.section li svg {
+:is(.chips, .files) li svg {
   width: 16px;
   height: 16px;
 }
@@ -98,7 +123,7 @@
     border-radius: 20px;
   }
 
-  .section li button {
+  :is(.chips, .files) li button {
     width: 34px;
     height: 34px;
   }
