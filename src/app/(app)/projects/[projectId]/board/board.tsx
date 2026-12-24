@@ -6,7 +6,7 @@ import { startTransition, useEffect, useEffectEvent, useRef, useState, type Subm
 import { flushSync } from "react-dom";
 import { findLate, type Flag } from "@/flags";
 import { isMilestone, type Member, type Task } from "@/model";
-import { may, mayTake } from "@/rights";
+import { may, mayReview, mayTake } from "@/rights";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
@@ -30,6 +30,7 @@ import { attempt } from "../../attempt";
 import { findAssignable, findAssignees } from "../assignees";
 import { OpenTask } from "../open-task";
 import { People } from "../people";
+import { describeWait } from "../review";
 import { openInPage } from "../task-address";
 import { useProjectTasks, type ProjectView } from "../use-project-tasks";
 import { BucketDialog, NewBucket } from "./buckets";
@@ -115,6 +116,7 @@ export function Board(view: ProjectView) {
                 dueDate={dates.get(task.id)?.finish}
                 assignees={findAssignees(task, members)}
                 notes={activityOf(task).notes}
+                wait={task.status === "In Review" ? describeWait(activityOf(task).inReviewSince, view.today) : null}
                 flags={flagsOf(task)}
                 canMove={canMove(task, grouping, viewer)}
                 onDrag={(isDragged) => setDragged(isDragged ? { task, from: column.key } : null)}
@@ -145,9 +147,13 @@ export function Board(view: ProjectView) {
 
 const groupingNames: Record<Grouping, string> = { status: "Status", bucket: "Bucket", priority: "Priority", member: "Member" };
 
-/** Whoever may take a free task can also drag it to themselves, on the Board with a column per member. */
+/**
+ * With a column per member, whoever may take a free task can also drag it to themselves. With one per status, a reviewer
+ * approves a task by dragging it.
+ */
 const canMove = (task: Task, grouping: Grouping, viewer: Member) =>
   may(viewer, "change a task", task) ||
+  (grouping === "status" && mayReview(viewer, task)) ||
   (grouping === "member" && mayTake(viewer, task));
 
 type ColumnProps = {
@@ -212,6 +218,8 @@ type CardProps = {
   assignees: Member[];
   /** How many notes were posted on it. */
   notes: number;
+  /** How long it has been In Review, in words. */
+  wait: string | null;
   /** Most pressing first. The card shows that one, and is also red at the date when the task is late. */
   flags: Flag[];
   canMove: boolean;
@@ -219,7 +227,7 @@ type CardProps = {
   onDrag: (isDragged: boolean) => void;
 };
 
-function Card({ task, address, dueDate, assignees, notes, flags, canMove, onDrag }: CardProps) {
+function Card({ task, address, dueDate, assignees, notes, wait, flags, canMove, onDrag }: CardProps) {
   const [flag] = flags;
   const dateName = task.actualFinish ? "Finished" : "Due";
   return (
@@ -250,6 +258,7 @@ function Card({ task, address, dueDate, assignees, notes, flags, canMove, onDrag
               <FlagLabel flag={flag} />
             </span>
           )}
+          {wait && <span className={styles.wait}>{wait}</span>}
           <span className={styles.facts}>
             <span>{task.duration === 1 ? "1 day" : `${task.duration} days`}</span>
             {task.status !== "Completed" && task.progress > 0 && <span>{task.progress}%</span>}

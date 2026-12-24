@@ -32,7 +32,7 @@ export function useProjectTasks({ project, tasks: savedTasks, dependencies, acti
 
   const dates = scheduleTasks(project, tasks, dependencies, today);
   // A task that was added a moment ago may not have any yet.
-  const activityOf = (task: Task) => activity[task.id] ?? { notes: 0, blockedBy: null, lastDay: today, lastEntry: "0" };
+  const activityOf = (task: Task) => activity[task.id] ?? { notes: 0, blockedBy: null, inReviewSince: null, lastDay: today, lastEntry: "0" };
   const linked = new Set(dependencies.flatMap(({ predecessor, successor }) => [predecessor, successor]));
   const flagsOf = (task: Task) =>
     listFlags({ ...task, ...activityOf(task), isLinked: linked.has(task.id), dates: dates.get(task.id) }, project.quietDays, today);

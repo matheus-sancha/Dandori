@@ -69,6 +69,22 @@ export async function setTaskStatus({ projectId, id }: TaskAddress, status: Task
   return show(await commands.setTaskStatus(await requireBoardUser(projectId), { taskId: id, status }));
 }
 
+export async function setReviewer({ projectId, id }: TaskAddress, reviewer: string | null) {
+  return show(await commands.setReviewer(await requireBoardUser(projectId), { taskId: id, reviewer }));
+}
+
+export async function submitForReview({ projectId, id }: TaskAddress) {
+  return show(await commands.submitForReview(await requireBoardUser(projectId), { taskId: id }));
+}
+
+export async function approve({ projectId, id }: TaskAddress) {
+  return show(await commands.approve(await requireBoardUser(projectId), { taskId: id }));
+}
+
+export async function sendBack({ projectId, id }: TaskAddress) {
+  return show(await commands.sendBack(await requireBoardUser(projectId), { taskId: id }));
+}
+
 export async function correctActualDates(
   { projectId, id }: TaskAddress,
   dates: Omit<Parameters<typeof commands.correctActualDates>[1], "taskId">,

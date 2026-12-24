@@ -12,7 +12,16 @@ export type SavedChange = {
 };
 
 /** What says enough without the fields that it changed. */
-const wholeActions = new Set(["added the task", "took the task", "added the milestone", "reached the milestone", "reopened the milestone"]);
+const wholeActions = new Set([
+  "added the task",
+  "took the task",
+  "handed the task over for review",
+  "approved the task",
+  "sent the task back",
+  "added the milestone",
+  "reached the milestone",
+  "reopened the milestone",
+]);
 
 /** Says what changed, in words that follow the author's name: `changed the status from Paused to On Going`. */
 export function describeChange({ action, changes, subtaskTitle }: SavedChange, names: Map<string, string>): string {
@@ -30,8 +39,8 @@ export function describeChange({ action, changes, subtaskTitle }: SavedChange, n
 }
 
 /** The ids of the people that a change names. */
-export const listPeopleIn = ({ assignees }: SavedChange["changes"]): string[] =>
-  assignees ? [...listOf<string>(assignees.from), ...listOf<string>(assignees.to)] : [];
+export const listPeopleIn = ({ assignees, reviewer }: SavedChange["changes"]): string[] =>
+  [assignees?.from, assignees?.to, reviewer?.from, reviewer?.to].flatMap((people) => listOf<string>(people));
 
 type Wording = (from: unknown, to: unknown, names: Map<string, string>) => string[];
 
@@ -74,6 +83,11 @@ const wordings: Record<string, Wording> = {
     const { added, removed } = compare(listOf<string>(from), listOf<string>(to), (id) => id);
     const nameAll = (ids: string[]) => listInWords(ids.map((id) => names.get(id) ?? "someone"));
     return [...(added.length > 0 ? [`assigned ${nameAll(added)}`] : []), ...(removed.length > 0 ? [`unassigned ${nameAll(removed)}`] : [])];
+  },
+  reviewer: (from, to, names) => {
+    const [before, after] = [from, to].map((id) => id && (names.get(id as string) ?? "someone"));
+    if (!after) return [`removed ${before} as the reviewer`];
+    return [before ? `changed the reviewer from ${before} to ${after}` : `made ${after} the reviewer`];
   },
   tags: (from, to) => describeList("tag", listOf<Tag>(from), listOf<Tag>(to)),
   attachments: (from, to) => describeList("file link", listOf<Attachment>(from), listOf<Attachment>(to)),

@@ -6,6 +6,7 @@ import {
   addDependency,
   addMember,
   addSubtask,
+  approve,
   changeRole,
   claimTask,
   correctActualDates,
@@ -21,7 +22,10 @@ import {
   removeGoal,
   removeMember,
   renameBaseline,
+  sendBack,
+  setReviewer,
   setTaskStatus,
+  submitForReview,
   takeBaseline,
   updateBucket,
   updateDependency,
@@ -138,6 +142,7 @@ test("a task needs only a title", async () => {
     tags: [],
     attachments: [],
     subtasks: [],
+    reviewer: null,
     actualStart: null,
     actualFinish: null,
     pauses: [],
@@ -419,7 +424,7 @@ test("the Sponsor holds no tasks", async () => {
 
   done(await claimTask(grace, { taskId: task.id }));
   const toSponsor = { projectId: project.id, memberId: grace.id, role: "Sponsor" } as const;
-  expect(await changeRole(ada, toSponsor)).toEqual({ ok: false, reason: "The Sponsor holds no tasks or subtasks. Take Grace Hopper off theirs first." });
+  expect(await changeRole(ada, toSponsor)).toEqual({ ok: false, reason: "The Sponsor holds no tasks or subtasks, and reviews none. Take Grace Hopper off theirs first." });
   done(await updateTask(ada, { taskId: task.id, unassign: [grace.id] }));
   done(await changeRole(ada, toSponsor));
 });
@@ -1616,4 +1621,167 @@ test("the plans of someone's projects hold what is in each, its picked baseline 
   await add(grace);
   expect(await listPlans(grace)).toContainEqual(plan);
   expect(await readsIt(alan)).toBe(false);
+});
+
+/** Gives the task of this test to Grace, with Alan as its reviewer. */
+async function giveToGrace() {
+  await add(grace);
+  await add(alan);
+  done(await updateTask(ada, { taskId: task.id, assign: [grace.id] }));
+  done(await setReviewer(ada, { taskId: task.id, reviewer: alan.id }));
+}
+const refusedFor = (reason: string) => ({ ok: false, reason });
+const needsAlan = refusedFor("Alan Turing has to approve this task first. Move it to In Review to hand it over.");
+const onlyAlan = refusedFor("Only Alan Turing, this task's reviewer, can approve it or send it back.");
+
+test("a task with a reviewer is only completed when that reviewer approves it, on that day", async () => {
+  await giveToGrace();
+  const { id: taskId } = task;
+  done(await setTaskStatus(grace, { taskId, status: "On Going" }));
+  for (const person of [ada, grace]) expect(await setTaskStatus(person, { taskId, status: "Completed" })).toEqual(needsAlan);
+  // Before the task is handed over, the reviewer has no more say in it than any other member.
+  expect(await setTaskStatus(alan, { taskId, status: "Completed" })).toEqual(refusedFor("Only the Lead and whoever a task is assigned to can change it."));
+  expect(await approve(alan, { taskId })).toEqual(refusedFor("This task isn't In Review. It is On Going."));
+
+  expect(done(await submitForReview(grace, { taskId })).status).toBe("In Review");
+  await database().query("update dandori.tasks set actual_start = '2026-03-02' where id = $1", [taskId]);
+  for (const person of [ada, grace]) {
+    expect(await approve(person, { taskId })).toEqual(onlyAlan);
+    expect(await setTaskStatus(person, { taskId, status: "Completed" })).toEqual(onlyAlan);
+  }
+  expect(done(await approve(alan, { taskId }))).toMatchObject({ status: "Completed", actualStart: "2026-03-02", actualFinish: await daysAgo(0) });
+});
+
+test("the reviewer sends a task back to On Going, and nobody else does", async () => {
+  await giveToGrace();
+  const { id: taskId } = task;
+  done(await submitForReview(grace, { taskId }));
+  for (const person of [ada, grace]) {
+    expect(await sendBack(person, { taskId })).toEqual(onlyAlan);
+    expect(await setTaskStatus(person, { taskId, status: "On Going" })).toEqual(onlyAlan);
+  }
+  // Sending it back is all the reviewer decides. Whoever works on it can still pause it.
+  expect(await setTaskStatus(alan, { taskId, status: "Paused" })).toEqual(refusedFor("Only the Lead and whoever a task is assigned to can change it."));
+  expect(done(await sendBack(alan, { taskId })).status).toBe("On Going");
+  expect(done(await setTaskStatus(grace, { taskId, status: "Paused" })).status).toBe("Paused");
+});
+
+test("moving a task to another status is how a reviewer approves it or sends it back too", async () => {
+  await giveToGrace();
+  const { id: taskId } = task;
+  done(await setTaskStatus(grace, { taskId, status: "In Review" }));
+  expect(done(await setTaskStatus(alan, { taskId, status: "On Going" })).status).toBe("On Going");
+  done(await setTaskStatus(grace, { taskId, status: "In Review" }));
+  expect(done(await setTaskStatus(alan, { taskId, status: "Completed" })).status).toBe("Completed");
+});
+
+test("the Lead approves a task when they are its reviewer", async () => {
+  await add(grace);
+  done(await updateTask(ada, { taskId: task.id, assign: [grace.id] }));
+  done(await setReviewer(ada, { taskId: task.id, reviewer: ada.id }));
+  expect(await setTaskStatus(ada, { taskId: task.id, status: "Completed" })).toMatchObject({ ok: false });
+  done(await submitForReview(grace, { taskId: task.id }));
+  expect(done(await approve(ada, { taskId: task.id })).status).toBe("Completed");
+});
+
+test("only the Lead picks the reviewer, who is a member that doesn't work on the task", async () => {
+  await add(grace);
+  await add(alan, "Sponsor");
+  const pick = (person: typeof ada, reviewer: string | null) => setReviewer(person, { taskId: task.id, reviewer });
+  done(await updateTask(ada, { taskId: task.id, assign: [grace.id] }));
+  expect(await pick(grace, ada.id)).toEqual(refusedFor("Only the project's Lead can pick a task's reviewer."));
+  expect(await pick(ada, nobodysId)).toEqual(refusedFor("A task's reviewer has to be a member of its project."));
+  expect(await pick(ada, mary.id)).toEqual(refusedFor("A task's reviewer has to be a member of its project."));
+  expect(await pick(ada, alan.id)).toEqual(refusedFor("Alan Turing is the Sponsor, who can't review tasks."));
+  expect(await pick(ada, grace.id)).toEqual(refusedFor("Grace Hopper is assigned to this task, and nobody reviews their own work."));
+  const milestone = done(await createMilestone(ada, { projectId: project.id, title: "Opening day" }));
+  expect(await setReviewer(ada, { taskId: milestone.id, reviewer: ada.id })).toMatchObject({ ok: false });
+  expect(done(await pick(ada, ada.id)).reviewer).toBe(ada.id);
+  expect(await pick(grace, null)).toEqual(refusedFor("Only the project's Lead can pick a task's reviewer."));
+
+  // Without a reviewer it is completed directly again.
+  expect(done(await pick(ada, null)).reviewer).toBeNull();
+  expect(done(await setTaskStatus(grace, { taskId: task.id, status: "Completed" })).status).toBe("Completed");
+  expect(await approve(ada, { taskId: task.id })).toEqual(refusedFor("This task has no reviewer."));
+});
+
+test("a task's reviewer can't be assigned to it or take it", async () => {
+  await add(grace);
+  done(await setReviewer(ada, { taskId: task.id, reviewer: grace.id }));
+  const refused = refusedFor("Grace Hopper is this task's reviewer, and nobody reviews their own work.");
+  expect(await updateTask(ada, { taskId: task.id, assign: [grace.id] })).toEqual(refused);
+  expect(await claimTask(grace, { taskId: task.id })).toEqual(refused);
+  expect(await readTask()).toMatchObject({ assignees: [], reviewer: grace.id });
+});
+
+test("someone made the reviewer and an assignee at the same moment is only one of the two", async () => {
+  await add(grace);
+  const outcomes = await Promise.all([
+    setReviewer(ada, { taskId: task.id, reviewer: grace.id }),
+    updateTask(ada, { taskId: task.id, assign: [grace.id] }),
+  ]);
+  expect(outcomes.filter(({ ok }) => ok)).toHaveLength(1);
+});
+
+test("a reviewer can't become the Sponsor, and leaves their reviews behind with the project", async () => {
+  await giveToGrace();
+  const alanIn = { projectId: project.id, memberId: alan.id };
+  expect(await changeRole(ada, { ...alanIn, role: "Sponsor" })).toEqual(
+    refusedFor("The Sponsor holds no tasks or subtasks, and reviews none. Take Alan Turing off theirs first."),
+  );
+  done(await removeMember(ada, alanIn));
+  expect(await readTask()).toMatchObject({ assignees: [grace.id], reviewer: null });
+  expect((await listActivity(ada, { taskId: task.id })).entries[0]).toMatchObject({ text: "removed Alan Turing as the reviewer" });
+});
+
+test("a review reads as sentences, and says since when the task waits", async () => {
+  await giveToGrace();
+  const { id: taskId } = task;
+  const said = async () => (await listActivity(ada, { taskId, limit: 1 })).entries[0]!.text;
+  const since = async () => (await summarizeActivity(ada, project.id))[taskId]!.inReviewSince;
+  expect(await said()).toBe("made Alan Turing the reviewer");
+  done(await setReviewer(ada, { taskId, reviewer: ada.id }));
+  expect(await said()).toBe("changed the reviewer from Alan Turing to Ada Lovelace");
+  expect(await since()).toBeNull();
+
+  done(await submitForReview(grace, { taskId }));
+  expect(await said()).toBe("handed the task over for review");
+  await database().query("update dandori.activity_entries set at = at - interval '4 days' where task_id = $1", [taskId]);
+  // What else happens to it doesn't start the wait again.
+  done(await postNote(alan, { taskId, text: "Looks good so far." }));
+  expect(await since()).toBe(await daysAgo(4));
+
+  done(await sendBack(ada, { taskId }));
+  expect(await said()).toBe("sent the task back");
+  expect(await since()).toBeNull();
+  done(await submitForReview(grace, { taskId }));
+  expect(await since()).toBe(await daysAgo(0));
+  done(await approve(ada, { taskId }));
+  expect(await said()).toBe("approved the task");
+});
+
+test("a task without a reviewer is only moved, whatever it is moved to", async () => {
+  for (const status of ["In Review", "On Going", "In Review", "Completed"] as const) done(await setTaskStatus(ada, { taskId: task.id, status }));
+  expect((await listActivity(ada, { taskId: task.id, limit: 4 })).entries).toMatchObject([
+    { text: "changed the status from In Review to Completed" },
+    { text: "changed the status from On Going to In Review" },
+    { text: "changed the status from In Review to On Going" },
+    { text: "changed the status from Not Started to In Review" },
+  ]);
+});
+
+test("of two tasks that are approved at the same moment, the last one reaches the milestone", async () => {
+  await giveToGrace();
+  const other = done(await createTask(ada, { projectId: project.id, title: "Print the posters", assignees: [grace.id] }));
+  done(await setReviewer(ada, { taskId: other.id, reviewer: alan.id }));
+  const milestone = done(await createMilestone(ada, { projectId: project.id, title: "Opening day" }));
+  for (const { id } of [task, other]) done(await addDependency(ada, { predecessor: id, successor: milestone.id }));
+  const readMilestone = async () => (await listTasks(ada, project.id)).find(({ id }) => id === milestone.id)!;
+  // More than once, because the two don't always meet.
+  for (let round = 0; round < 5; round++) {
+    for (const { id } of [task, other]) done(await submitForReview(grace, { taskId: id }));
+    expect((await readMilestone()).status).toBe("Not Started");
+    (await Promise.all([task, other].map(({ id }) => approve(alan, { taskId: id })))).forEach(done);
+    expect((await readMilestone()).status).toBe("Completed");
+  }
 });

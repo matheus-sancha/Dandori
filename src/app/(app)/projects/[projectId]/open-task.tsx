@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Refusal } from "@/ui/refusal";
-import { setTaskStatus, updateTask } from "../actions";
+import { approve, sendBack, setReviewer, setTaskStatus, submitForReview, updateTask } from "../actions";
 import { readTaskTab, type OpenTaskAddress } from "./task-address";
 import { TaskDetails } from "./task-details";
 import type { ProjectTasks, ProjectView } from "./use-project-tasks";
@@ -54,6 +54,10 @@ export function OpenTask({ view, tasks: { tasks, dates, activityOf, flagsOf, mov
       moveRefusal={refusal?.task.id === task.id ? refusal.reason : null}
       onCloseMoveRefusal={() => setRefusal((latest) => (latest === refusal && latest?.task.id === task.id ? null : latest))}
       onMove={(status) => move(task, { status }, (task) => setTaskStatus(task, status))}
+      onHandOver={() => move(task, { status: "In Review" }, submitForReview)}
+      onApprove={() => move(task, { status: "Completed" }, approve)}
+      onSendBack={() => move(task, { status: "On Going" }, sendBack)}
+      onChangeReviewer={(reviewer) => move(task, { reviewer }, (task) => setReviewer(task, reviewer))}
       onChangeBucket={(bucket) => move(task, { bucket }, (task) => updateTask(task, { bucket: bucket?.id ?? null }))}
       onChangePriority={(priority) => move(task, { priority }, (task) => updateTask(task, { priority }))}
       isInAddress={() => new URLSearchParams(window.location.search).get("task") === task.id}

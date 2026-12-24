@@ -31,7 +31,8 @@ export function Assignees({ task, members, viewer, assign, unassign, take }: Ass
       <AssigneePicker
         work={task}
         kind="task"
-        members={members}
+        // Nobody reviews their own work.
+        members={members.filter(({ id }) => id !== task.reviewer)}
         canChange={canChange}
         assign={assign}
         unassign={unassign}
