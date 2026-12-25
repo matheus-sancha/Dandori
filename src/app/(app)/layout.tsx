@@ -3,6 +3,7 @@ import { needsYou } from "@/server/brief";
 import { getVisitor } from "@/server/people";
 import { Logo } from "@/ui/logo";
 import { AccountMenu } from "./account-menu";
+import { FollowAddress } from "./follow-address";
 import styles from "./frame.module.css";
 import { Navigation } from "./navigation";
 import { NeedsYouCount } from "./needs-you-count";
@@ -16,6 +17,7 @@ export default async function Frame({ children }: { children: ReactNode }) {
   const { length: count } = await needsYou(visitor.person);
   return (
     <NeedsYouCount fromServer={{ count }}>
+      <FollowAddress />
       <div className={styles.frame}>
         <header className={styles.title}>
           <Logo height={22} />
