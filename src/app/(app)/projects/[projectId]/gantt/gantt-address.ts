@@ -1,3 +1,4 @@
+import { readHeldBy, type HeldBy } from "../held-by";
 import { writeViewAddress, type OpenTaskAddress } from "../task-address";
 import { zooms, type Zoom } from "./time-line";
 
@@ -8,13 +9,16 @@ export type Shown = {
   hasAllLinks: boolean;
   /** The id of the baseline under the bars. */
   baseline?: string;
+  /** Whose tasks it is limited to. */
+  held?: HeldBy;
 };
 
-export const readShown = ({ zoom, critical, links, baseline }: Record<string, unknown>): Shown => ({
+export const readShown = ({ zoom, critical, links, baseline, held }: Record<string, unknown>): Shown => ({
   zoom: zooms.find((known) => known === zoom) ?? "week",
   hasCriticalPath: critical !== "off",
   hasAllLinks: links === "all",
   baseline: typeof baseline === "string" ? baseline : undefined,
+  held: readHeldBy(held),
 });
 
 /** Where the Gantt is, with what it shows and the task that is open. */

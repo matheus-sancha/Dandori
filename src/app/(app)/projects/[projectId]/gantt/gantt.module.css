@@ -21,31 +21,6 @@
   margin-left: auto;
 }
 
-.zooms {
-  display: flex;
-  gap: 2px;
-}
-
-.zooms button {
-  min-height: 32px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--corner);
-  background: none;
-  color: var(--text-soft);
-  cursor: pointer;
-}
-
-.zooms button:hover {
-  background: var(--surface-hover);
-}
-
-.zooms button[aria-pressed="true"] {
-  background: var(--frame);
-  color: var(--text);
-  font-weight: 600;
-}
-
 /* It scrolls both ways inside itself. The names stay at the left, and the days at the top. */
 .chart {
   --names: 280px;
@@ -404,10 +379,6 @@
 @media (max-width: 700px) {
   .tools {
     padding: 8px 12px;
-  }
-
-  .zooms button {
-    min-height: 40px;
   }
 
   .end {

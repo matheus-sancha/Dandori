@@ -31,6 +31,8 @@ export async function summarizeActivity(person: Participant, projectId: string |
 type ActivityFilter = {
   projectId?: string;
   taskId?: string;
+  /** Only tasks that at least one member of this kind is assigned to now. */
+  heldBy?: Participant["kind"];
   /** Only what came before the entry with this id. */
   before?: string;
   /** The most entries to answer with. */
@@ -40,7 +42,7 @@ type ActivityFilter = {
 const filterIds = z.object({ projectId: z.uuid().optional(), taskId: z.uuid().optional(), before: z.string().regex(/^\d{1,18}$/).optional() });
 
 /** What happened to the tasks of this person's projects, newest first. */
-export async function listActivity(person: Participant, { limit = 50, ...filter }: ActivityFilter = {}): Promise<ActivityPage> {
+export async function listActivity(person: Participant, { limit = 50, heldBy, ...filter }: ActivityFilter = {}): Promise<ActivityPage> {
   const ids = filterIds.safeParse(filter);
   if (!ids.success) return { entries: [], hasOlder: false };
   const { projectId, taskId, before } = ids.data;
@@ -58,8 +60,11 @@ export async function listActivity(person: Participant, { limit = 50, ...filter 
      left join dandori.subtasks on subtasks.id = subtask_id
      where ($2::uuid is null or entries.project_id = $2) and ($3::uuid is null or entries.task_id = $3)
        and ($4::bigint is null or entries.id < $4)
+       and ($7::text is null or exists (
+         select from dandori.task_assignees join dandori.people holders on holders.id = person_id
+         where task_id = entries.task_id and holders.kind = $7))
      order by entries.id desc limit $5`,
-    [person.id, projectId, taskId, before, limit + 1, timeZone()],
+    [person.id, projectId, taskId, before, limit + 1, timeZone(), heldBy],
   );
   const { rows: people } = await database().query<Pick<Participant, "id" | "name">>("select id, name from dandori.people where id = any ($1)", [
     rows.flatMap(({ changes }) => listPeopleIn(changes)),

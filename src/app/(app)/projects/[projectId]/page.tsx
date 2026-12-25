@@ -4,6 +4,7 @@ import { listActivity } from "@/server/activity";
 import { requirePerson } from "@/server/people";
 import { listBaselines } from "@/server/projects";
 import { Overview } from "./overview/overview";
+import { readHeldBy } from "./held-by";
 import { ProjectPage } from "./project-page";
 import { loadProjectView } from "./project-view";
 import { readOpenTask, writeViewAddress } from "./task-address";
@@ -17,16 +18,19 @@ export default async function ProjectOverview({ params, searchParams }: PageProp
   const { projectId } = await params;
   const query = await searchParams;
   const baseline = typeof query.baseline === "string" ? query.baseline : undefined;
-  const person = await requirePerson(writeViewAddress(`/projects/${projectId}`, { baseline, ...readOpenTask(query) }));
+  const person = await requirePerson(writeViewAddress(`/projects/${projectId}`, { baseline, held: readHeldBy(query.held), ...readOpenTask(query) }));
   const view = await loadProjectView(person, projectId);
   if (!view) notFound();
-  const [baselines, { entries }] = await Promise.all([
+  const readLatest = async (heldBy?: "person" | "agent") => (await listActivity(person, { projectId, heldBy, limit: latestEntries })).entries;
+  const [baselines, all, people, agents] = await Promise.all([
     listBaselines(person, projectId),
-    listActivity(person, { projectId, limit: latestEntries }),
+    readLatest(),
+    readLatest("person"),
+    readLatest("agent"),
   ]);
   return (
     <ProjectPage project={view.project} viewer={view.viewer}>
-      <Overview {...view} baselines={baselines} latest={entries} />
+      <Overview {...view} baselines={baselines} latest={{ all, people, agents }} />
     </ProjectPage>
   );
 }

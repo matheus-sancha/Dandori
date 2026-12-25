@@ -11,6 +11,8 @@ import { TaskIcon } from "@/ui/status-icon";
 import { Switch } from "@/ui/switch";
 import { findAssignees } from "../assignees";
 import { NewTask } from "../board/new-task";
+import { listHeldBy } from "../held-by";
+import { NothingHeld } from "../nothing-held";
 import { OpenTask } from "../open-task";
 import { openInPage } from "../task-address";
 import { useProjectTasks, type ProjectView } from "../use-project-tasks";
@@ -49,7 +51,7 @@ export function Grid(view: ProjectView) {
     );
   }
 
-  const rows = tasks.map(
+  const rows = listHeldBy(shown.held, tasks, members).map(
     (task): Row => ({
       task,
       dates: dates.get(task.id),
@@ -58,6 +60,14 @@ export function Grid(view: ProjectView) {
       reviewer: members.find(({ id }) => id === task.reviewer),
     }),
   );
+  if (shown.held && rows.length === 0) {
+    return (
+      <>
+        {openTask}
+        <NothingHeld heldBy={shown.held} />
+      </>
+    );
+  }
   const valueOf = shown.sort === "title" ? ({ task }: Row) => task.title : columns[shown.sort].valueOf;
   // A column that is sorted by stays in sight.
   const shownColumns = columnKeys.filter(isAfterTitle).filter((key) => shown.hasAllColumns || !columns[key].isExtra || key === shown.sort);

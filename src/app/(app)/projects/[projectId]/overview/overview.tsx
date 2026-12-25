@@ -19,6 +19,8 @@ import { Picker } from "@/ui/picker";
 import { ProgressBar } from "@/ui/progress-bar";
 import { TaskIcon } from "@/ui/status-icon";
 import { findAssignees } from "../assignees";
+import { listHeldBy, readHeldBy, type HeldBy } from "../held-by";
+import { NothingHeld } from "../nothing-held";
 import { OpenTask } from "../open-task";
 import { People } from "../people";
 import { openInPage, writeViewAddress, type OpenTaskAddress } from "../task-address";
@@ -28,8 +30,8 @@ import styles from "./overview.module.css";
 
 type OverviewProps = ProjectView & {
   baselines: Baseline[];
-  /** The latest entries of the project's activity, newest first. */
-  latest: ActivityEntry[];
+  /** The latest entries of the project's activity, newest first, and those about the tasks of either side. */
+  latest: Record<"all" | HeldBy, ActivityEntry[]>;
 };
 
 /** Where a project stands, on one page: when it finishes, how far it is, what it is for and what needs attention. */
@@ -38,12 +40,14 @@ export function Overview({ baselines, latest, ...view }: OverviewProps) {
   const projectTasks = useProjectTasks(view);
   const { tasks, dates, activityOf, flagsOf } = projectTasks;
   const pathname = usePathname();
-  const chosenId = useSearchParams().get("baseline");
+  const query = useSearchParams();
+  const chosenId = query.get("baseline");
+  const held = readHeldBy(query.get("held"));
   const picked = baselines.find(({ isPicked }) => isPicked);
   // It may have been deleted since the address was written.
   const baseline = baselines.find(({ id }) => id === chosenId) ?? picked;
   const writeAddress = (open: OpenTaskAddress, shown = baseline) =>
-    writeViewAddress(pathname, { baseline: shown === picked ? undefined : shown?.id, ...open });
+    writeViewAddress(pathname, { baseline: shown === picked ? undefined : shown?.id, held, ...open });
 
   const openTask = <OpenTask view={view} tasks={projectTasks} writeAddress={writeAddress} />;
   if (tasks.length === 0) {
@@ -60,9 +64,12 @@ export function Overview({ baselines, latest, ...view }: OverviewProps) {
     );
   }
 
-  const progress = measureProgress(tasks);
-  const { completed, all } = countCompleted(tasks);
-  const attention = listAttention(projectTasks, today);
+  // When the project finishes, its goals and its milestones are about the whole plan. The rest is about these.
+  const heldTasks = listHeldBy(held, tasks, members);
+  const isEmpty = held !== undefined && heldTasks.length === 0;
+  const progress = measureProgress(heldTasks);
+  const { completed, all } = countCompleted(heldTasks);
+  const attention = listAttention({ ...projectTasks, tasks: heldTasks }, today);
   const milestoneProgress = measureMilestones(tasks, dependencies, dates);
   const milestones = tasks
     .filter(isMilestone)
@@ -75,9 +82,9 @@ export function Overview({ baselines, latest, ...view }: OverviewProps) {
     })
     .sort((a, b) => (a.day < b.day ? -1 : Number(a.day > b.day)));
   // What was finished without ever being planned matters less than what still can be.
-  const unplaced = tasks.filter((task) => flagsOf(task).some(({ name }) => name === "Unplaced"));
+  const unplaced = heldTasks.filter((task) => flagsOf(task).some(({ name }) => name === "Unplaced"));
   unplaced.sort((a, b) => Number(a.status === "Completed") - Number(b.status === "Completed"));
-  const thisWeek = latest.filter(({ day }) => day > addDays(today, -7));
+  const thisWeek = latest[held ?? "all"].filter(({ day }) => day > addDays(today, -7));
 
   return (
     <div className={styles.screen}>
@@ -103,18 +110,20 @@ export function Overview({ baselines, latest, ...view }: OverviewProps) {
         )}
       </header>
 
-      <section className={`${styles.card} ${styles.figures}`} aria-label="Progress">
-        <p>
-          <strong>{progress === null ? "–" : `${progress}%`}</strong> done
-          <ProgressBar progress={progress ?? 0} />
-        </p>
-        <p>
-          <strong>{completed}</strong> of {all} {all === 1 ? "task" : "tasks"} completed
-        </p>
-        <p>
-          <strong>{attention.length}</strong> {attention.length === 1 ? "needs" : "need"} attention
-        </p>
-      </section>
+      {!isEmpty && (
+        <section className={`${styles.card} ${styles.figures}`} aria-label="Progress">
+          <p>
+            <strong>{progress === null ? "–" : `${progress}%`}</strong> done
+            <ProgressBar progress={progress ?? 0} />
+          </p>
+          <p>
+            <strong>{completed}</strong> of {all} {all === 1 ? "task" : "tasks"} completed
+          </p>
+          <p>
+            <strong>{attention.length}</strong> {attention.length === 1 ? "needs" : "need"} attention
+          </p>
+        </section>
+      )}
 
       <div className={styles.main}>
         <section className={styles.card} aria-label="Goals">
@@ -193,31 +202,35 @@ export function Overview({ baselines, latest, ...view }: OverviewProps) {
           )}
         </section>
 
-        <section className={styles.card} aria-label="Needs attention">
-          <h2>
-            Needs attention <span>{attention.length}</span>
-          </h2>
-          {attention.length > 0 ? (
-            <ul>
-              {attention.map(({ task, reason }) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  members={members}
-                  address={writeAddress({ task: task.id })}
-                  finish={dates.get(task.id)?.finish}
-                  isLate={flagsOf(task).some(({ name }) => name === "Late")}
-                >
-                  <FlagLabel flag={reason} />
-                  {reason.name === "Blocked" && <span className={styles.note}>{activityOf(task).blockedBy}</span>}
-                  {reason.name === "In Review" && nameReviewer(task, members)}
-                </TaskRow>
-              ))}
-            </ul>
-          ) : (
-            <p>Nothing needs attention.</p>
-          )}
-        </section>
+        {isEmpty ? (
+          <NothingHeld heldBy={held} />
+        ) : (
+          <section className={styles.card} aria-label="Needs attention">
+            <h2>
+              Needs attention <span>{attention.length}</span>
+            </h2>
+            {attention.length > 0 ? (
+              <ul>
+                {attention.map(({ task, reason }) => (
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    members={members}
+                    address={writeAddress({ task: task.id })}
+                    finish={dates.get(task.id)?.finish}
+                    isLate={flagsOf(task).some(({ name }) => name === "Late")}
+                  >
+                    <FlagLabel flag={reason} />
+                    {reason.name === "Blocked" && <span className={styles.note}>{activityOf(task).blockedBy}</span>}
+                    {reason.name === "In Review" && nameReviewer(task, members)}
+                  </TaskRow>
+                ))}
+              </ul>
+            ) : (
+              <p>Nothing needs attention.</p>
+            )}
+          </section>
+        )}
 
         {unplaced.length > 0 && (
           <section className={styles.card} aria-label="Unplaced">
@@ -239,35 +252,37 @@ export function Overview({ baselines, latest, ...view }: OverviewProps) {
         )}
       </div>
 
-      <div className={styles.side}>
-        <section className={styles.card} aria-label="People and agents">
-          <h2>People and agents</h2>
-          <Side name="People" tasks={listHeldBy("person", tasks, members)} />
-          <Side name="Agents" tasks={listHeldBy("agent", tasks, members)} />
-        </section>
+      {!isEmpty && (
+        <div className={styles.side}>
+          <section className={styles.card} aria-label="People and agents">
+            <h2>People and agents</h2>
+            {held !== "agents" && <Side name="People" tasks={listHeldBy("people", tasks, members)} />}
+            {held !== "people" && <Side name="Agents" tasks={listHeldBy("agents", tasks, members)} />}
+          </section>
 
-        <section className={styles.card} aria-label="This week">
-          <h2>This week</h2>
-          {thisWeek.length > 0 ? (
-            <ul>
-              {thisWeek.map((entry) => {
-                const address = writeAddress({ task: entry.task.id, tab: "activity" });
-                const place = `${entry.task.title} · ${nameDay(entry.day, today)}, ${entry.time}`;
-                return (
-                  <li key={entry.id}>
-                    <Entry entry={entry} address={address} place={place} onNavigate={openInPage(address)} />
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p>Nothing happened in the last 7 days.</p>
-          )}
-          <p>
-            <Link href={`/activity?project=${project.id}`}>All activity</Link>
-          </p>
-        </section>
-      </div>
+          <section className={styles.card} aria-label="This week">
+            <h2>This week</h2>
+            {thisWeek.length > 0 ? (
+              <ul>
+                {thisWeek.map((entry) => {
+                  const address = writeAddress({ task: entry.task.id, tab: "activity" });
+                  const place = `${entry.task.title} · ${nameDay(entry.day, today)}, ${entry.time}`;
+                  return (
+                    <li key={entry.id}>
+                      <Entry entry={entry} address={address} place={place} onNavigate={openInPage(address)} />
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p>Nothing happened in the last 7 days.</p>
+            )}
+            <p>
+              <Link href={`/activity?project=${project.id}`}>All activity</Link>
+            </p>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
@@ -279,10 +294,6 @@ const nameReviewer = ({ reviewer }: Task, members: Member[]) => {
   const member = members.find(({ id }) => id === reviewer);
   return member ? `Waiting for ${member.name}` : "Nobody was picked to review it";
 };
-
-/** A task that both a person and an agent hold counts for both. */
-const listHeldBy = (kind: Member["kind"], tasks: Task[], members: Member[]) =>
-  tasks.filter((task) => findAssignees(task, members).some((member) => member.kind === kind));
 
 type TaskRowProps = {
   task: Task;
