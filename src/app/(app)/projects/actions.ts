@@ -138,6 +138,18 @@ export async function removeGoal(projectId: string, goalId: string) {
   return show(await commands.removeGoal(await requireMilestonesUser(projectId), { goalId }));
 }
 
+export async function createSprint(projectId: string, fields: Omit<Parameters<typeof commands.createSprint>[1], "projectId">) {
+  return show(await commands.createSprint(await requireSettingsUser(projectId), { projectId, ...fields }));
+}
+
+export async function updateSprint(projectId: string, sprintId: string, fields: Omit<Parameters<typeof commands.updateSprint>[1], "sprintId">) {
+  return show(await commands.updateSprint(await requireSettingsUser(projectId), { sprintId, ...fields }));
+}
+
+export async function removeSprint(projectId: string, sprintId: string) {
+  return show(await commands.removeSprint(await requireSettingsUser(projectId), { sprintId }));
+}
+
 export async function takeBaseline(projectId: string, name: string) {
   return show(await commands.takeBaseline(await requireSettingsUser(projectId), { projectId, name }));
 }

@@ -3,7 +3,7 @@ import { isMilestone, type BaselineTask, type Dependency, type Project, type Tas
 /** What decides a task's dates, apart from its links. */
 export type ScheduledTask = Pick<
   Task,
-  "id" | "status" | "duration" | "earliestStart" | "actualStart" | "actualFinish" | "pauses"
+  "id" | "status" | "duration" | "earliestStart" | "sprint" | "actualStart" | "actualFinish" | "pauses"
 >;
 
 /** A task's first and last day, which are the same for a milestone. What really happened replaces what was planned. */
@@ -63,7 +63,10 @@ export function findFirstStart(
     const dates = findDatesOf(link.predecessor);
     return dates ? [{ day: requireStart(link, dates, task), link }] : [];
   });
-  return required.reduce((first, next) => (next.day > first.day ? next : first), { day: latest(startDate, today), link: null });
+  return required.reduce((first, next) => (next.day > first.day ? next : first), {
+    day: latest(startDate, today, ...(task.sprint ? [task.sprint.start] : [])),
+    link: null,
+  });
 }
 
 /**

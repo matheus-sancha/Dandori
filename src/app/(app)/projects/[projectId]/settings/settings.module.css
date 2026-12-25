@@ -28,6 +28,7 @@
   cursor: pointer;
 }
 
+.card li > div,
 .card li > label > span {
   display: grid;
   gap: 2px;
@@ -67,6 +68,12 @@
 
 .form {
   display: grid;
+  gap: 12px;
+}
+
+.days {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
 

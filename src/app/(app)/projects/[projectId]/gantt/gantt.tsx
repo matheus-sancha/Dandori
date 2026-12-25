@@ -9,7 +9,7 @@ import { may } from "@/rights";
 import { copyPlan, countDays, countDrift, findCriticalPath, findFirstStart, type FirstStart, type TaskDates } from "@/schedule";
 import { Button, ButtonLink } from "@/ui/button";
 import { Choices } from "@/ui/choices";
-import { describeShift, formatDay } from "@/ui/day";
+import { describeShift, formatDay, formatPeriod } from "@/ui/day";
 import { EmptyState } from "@/ui/empty-state";
 import { CalendarIcon } from "@/ui/icons";
 import { Picker } from "@/ui/picker";
@@ -69,7 +69,7 @@ export function Gantt({ baselines, ...view }: ProjectView & { baselines: Baselin
     const linksInto = dependencies.filter(({ successor }) => successor === task.id);
     const first = findFirstStart(project, task, linksInto, (id) => dates.get(id), today);
     if (grip === "bar" && dropped.start < first.day) {
-      return setRefusal({ task, reason: explainFirstStart(first, tasks, today) });
+      return setRefusal({ task, reason: explainFirstStart(task, first, tasks, today) });
     }
     const { duration, earliestStart } = task;
     move(task, fields, (task) => track(updateTask(task, fields), (entry) => putBack(task, entry, { duration, earliestStart })));
@@ -190,12 +190,14 @@ export function Gantt({ baselines, ...view }: ProjectView & { baselines: Baselin
 const compare = (a: string, b: string) => (a < b ? -1 : Number(a > b));
 
 /** Says why a task can't start earlier than the first day that it could. */
-function explainFirstStart({ day, link }: FirstStart, tasks: Task[], today: string): string {
+function explainFirstStart({ sprint }: Task, { day, link }: FirstStart, tasks: Task[], today: string): string {
   if (link) {
     const { title } = tasks.find(({ id }) => id === link.predecessor)!;
     return `It can’t start before ${formatDay(day)}, because it waits on “${title}”.`;
   }
-  return day === today ? "It hasn’t started yet, so it can’t start before today." : `It can’t start before ${formatDay(day)}, when the project starts.`;
+  if (day === today) return "It hasn’t started yet, so it can’t start before today.";
+  if (day === sprint?.start) return `It can’t start before ${formatDay(day)}, when its sprint “${sprint.name}” starts.`;
+  return `It can’t start before ${formatDay(day)}, when the project starts.`;
 }
 
 /** What a bar or a diamond says when you point at it. */
@@ -210,8 +212,8 @@ function describe(task: Task, dates: TaskDates, slack: number | undefined, late:
   return facts.join(", ");
 }
 
-/** The days a task or a baseline takes: "01/06/26 to 03/06/26", or just the one. */
-const describeDays = ({ start, finish }: TaskDates) => (start === finish ? formatDay(start) : `${formatDay(start)} to ${formatDay(finish)}`);
+/** The days a task or a baseline takes. */
+const describeDays = ({ start, finish }: TaskDates) => formatPeriod(start, finish);
 
 const zoomNames: Record<Zoom, string> = { day: "Days", week: "Weeks", month: "Months" };
 

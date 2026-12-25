@@ -63,6 +63,7 @@ export const columns: Record<Exclude<ColumnKey, "title">, Column> = {
     ),
   },
   bucket: { name: "Bucket", valueOf: ({ task }) => task.bucket?.name ?? null, show: ({ task }) => task.bucket!.name },
+  sprint: { name: "Sprint", isExtra: true, valueOf: ({ task }) => task.sprint?.start ?? null, show: ({ task }) => task.sprint!.name },
   priority: {
     name: "Priority",
     isExtra: true,

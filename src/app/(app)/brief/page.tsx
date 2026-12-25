@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { loadBriefProjects } from "@/server/brief";
 import { today } from "@/server/config";
 import { requirePerson } from "@/server/people";
-import { groupBuckets, listGoals } from "@/server/projects";
+import { groupBuckets, groupSprints, listGoals } from "@/server/projects";
 import { listTags } from "@/server/tags";
 import { readOpenTask, writeViewAddress } from "../projects/[projectId]/task-address";
 import { Brief } from "./brief";
@@ -14,10 +14,11 @@ export default async function MyBrief({ searchParams }: PageProps<"/brief">) {
   const query = await searchParams;
   const project = typeof query.project === "string" ? query.project : undefined;
   const person = await requirePerson(writeViewAddress("/brief", { project, ...readOpenTask(query) }));
-  const [projects, goals, bucketsOf, allTags] = await Promise.all([
+  const [projects, goals, bucketsOf, sprintsOf, allTags] = await Promise.all([
     loadBriefProjects(person),
     listGoals(person, null),
     groupBuckets(person),
+    groupSprints(person),
     listTags(),
   ]);
   const day = today();
@@ -27,6 +28,7 @@ export default async function MyBrief({ searchParams }: PageProps<"/brief">) {
       ...project,
       goals: goals.filter(({ milestone }) => milestones.has(milestone)),
       buckets: bucketsOf.get(project.project.id) ?? [],
+      sprints: sprintsOf.get(project.project.id) ?? [],
       allTags,
       today: day,
     };

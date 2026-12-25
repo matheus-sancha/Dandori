@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import type { Baseline, Bucket, Dependency, Goal, Member, Participant, Project, Task } from "@/model";
+import type { Baseline, Bucket, Dependency, Goal, Member, Participant, Project, Sprint, Task } from "@/model";
 import type { ProjectPlan } from "@/project-status";
 import { isAllowed } from "./config";
 import { database } from "./database";
@@ -18,6 +18,7 @@ export const taskColumns = `
   array(select person_id::text from dandori.task_assignees where task_id = tasks.id order by assigned_at, person_id) as assignees,
   tasks.reviewer_id as reviewer,
   (select json_build_object('id', id, 'name', name) from dandori.buckets where id = tasks.bucket_id) as bucket,
+  (select json_build_object('id', id, 'name', name, 'start', starts_on, 'end', ends_on) from dandori.sprints where id = tasks.sprint_id) as sprint,
   (select coalesce(json_agg(json_build_object('id', tags.id, 'name', tags.name, 'color', tags.color) order by task_tags.added_at), '[]')
    from dandori.task_tags join dandori.tags on tags.id = task_tags.tag_id where task_tags.task_id = tasks.id) as tags,
   (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'url', url) order by added_at), '[]')
@@ -161,6 +162,23 @@ export async function groupBuckets(person: Participant, projectId: string | null
     [projectId, person.id],
   );
   return groupByProject(rows, ({ id, name }): Bucket => ({ id, name }));
+}
+
+/** A project's sprints, first one first. There are none for someone who isn't a member of it. */
+export async function listSprints(person: Participant, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Sprint[]> {
+  return (await groupSprints(person, projectId, db)).get(projectId) ?? [];
+}
+
+/** The sprints of all this person's projects, or of one, by the project's id. */
+export async function groupSprints(person: Participant, projectId: string | null = null, db: Pick<PoolClient, "query"> = database()) {
+  const { rows } = await db.query<{ projectId: string } & Sprint>(
+    `select sprints.project_id as "projectId", sprints.id, sprints.name, starts_on::text as start, ends_on::text as "end"
+     from dandori.sprints
+     join dandori.memberships on memberships.project_id = sprints.project_id
+     where ($1::uuid is null or sprints.project_id = $1) and memberships.person_id = $2 order by starts_on`,
+    [projectId, person.id],
+  );
+  return groupByProject(rows, ({ id, name, start, end }): Sprint => ({ id, name, start, end }));
 }
 
 const groupByProject = <R extends { projectId: string }, T>(rows: R[], read: (row: R) => T): Map<string, T[]> =>

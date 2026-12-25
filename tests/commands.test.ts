@@ -13,6 +13,7 @@ import {
   createGoal,
   createMilestone,
   createProject,
+  createSprint,
   createTask,
   deleteBaseline,
   pickBaseline,
@@ -21,6 +22,7 @@ import {
   removeDependency,
   removeGoal,
   removeMember,
+  removeSprint,
   renameBaseline,
   sendBack,
   setReviewer,
@@ -32,6 +34,7 @@ import {
   updateDependency,
   updateGoal,
   updateProject,
+  updateSprint,
   updateSubtask,
   updateTag,
   updateTask,
@@ -50,9 +53,11 @@ import {
   listPeopleToAdd,
   listPlans,
   listProjects,
+  listSprints,
   listTasks,
 } from "../src/server/projects.ts";
 import { listTags } from "../src/server/tags.ts";
+import { scheduleTasks } from "../src/schedule.ts";
 import { createDatabase } from "./support/database.ts";
 
 const ada = { id: "0b0e7a52-6a0f-4f0e-9a55-3f1f5e3c9a01", kind: "person" as const, githubLogin: "ada-l", name: "Ada Lovelace" };
@@ -148,6 +153,7 @@ test("a task needs only a title", async () => {
     priority: "Medium",
     assignees: [],
     bucket: null,
+    sprint: null,
     tags: [],
     attachments: [],
     subtasks: [],
@@ -1205,7 +1211,7 @@ test("only the Lead changes links and corrects dates, while an assignee sets the
   for (const { id } of [task, poster]) done(await updateTask(ada, { taskId: id, assign: [grace.id] }));
   done(await setTaskStatus(grace, { taskId: task.id, status: "On Going" }));
 
-  const refused = { ok: false, reason: "Only the project's Lead can change its links, milestones, goals and baselines, and correct the days that tasks started and finished." };
+  const refused = { ok: false, reason: "Only the project's Lead can change its links, sprints, milestones, goals and baselines, and correct the days that tasks started and finished." };
   for (const person of [grace, alan]) {
     expect(await addDependency(person, { predecessor: task.id, successor: poster.id })).toEqual(refused);
     expect(await updateDependency(person, { dependencyId: link.id, delay: 1 })).toEqual(refused);
@@ -1395,10 +1401,11 @@ test("nobody completes a milestone by hand, also with nothing before it, but the
 test("a milestone has nothing that only fits work", async () => {
   await add(grace);
   const { id: taskId } = await addMilestone();
-  const refused = { ok: false, reason: "A milestone isn't work, so it has no assignees, reviewer, subtasks, duration, progress or earliest start." };
+  const refused = { ok: false, reason: "A milestone isn't work, so it has no assignees, reviewer, subtasks, sprint, duration, progress or earliest start." };
   expect(await addSubtask(ada, { taskId, title: "Buy tape" })).toEqual(refused);
   expect(await claimTask(grace, { taskId })).toEqual(refused);
-  for (const fields of [{ assign: [grace.id] }, { duration: 2 }, { progress: 50 }, { earliestStart: "2026-06-01" }]) {
+  const sprint = (await addSprint("Sprint 1", "2098-06-01", "2098-06-14")).id;
+  for (const fields of [{ assign: [grace.id] }, { duration: 2 }, { progress: 50 }, { earliestStart: "2026-06-01" }, { sprint }, { sprint: null }]) {
     expect(await updateTask(ada, { taskId, ...fields })).toEqual(refused);
   }
   // And a task doesn't become one.
@@ -1457,7 +1464,7 @@ test("only the Lead creates or changes milestones and goals, and only members se
   await add(alan, "Sponsor");
   const milestone = await addMilestone();
   const goal = done(await createGoal(ada, { projectId: project.id, statement: "Raise money", milestone: milestone.id }));
-  const refused = { ok: false, reason: "Only the project's Lead can change its links, milestones, goals and baselines, and correct the days that tasks started and finished." };
+  const refused = { ok: false, reason: "Only the project's Lead can change its links, sprints, milestones, goals and baselines, and correct the days that tasks started and finished." };
   const projectId = project.id;
   for (const person of [grace, alan]) {
     expect(await createMilestone(person, { projectId, title: "Mine" })).toEqual(refused);
@@ -1495,6 +1502,144 @@ test("a deadline is a real day that can be set, moved and taken away by whoever 
     'changed the title from "Print" to "Print the posters"',
     "removed the deadline",
   ]);
+});
+
+/* Sprints */
+
+const addSprint = async (name: string, start: string, end: string) => done(await createSprint(ada, { projectId: project.id, name, start, end }));
+
+test("the Lead adds sprints, which are in the order of their days, and changes and removes them", async () => {
+  const second = await addSprint(" Sprint 2 ", "2098-06-15", "2098-06-28");
+  expect(second).toEqual({ id: expect.any(String), name: "Sprint 2", start: "2098-06-15", end: "2098-06-28" });
+  const first = await addSprint("Sprint 1", "2098-06-01", "2098-06-14");
+  expect(await listSprints(ada, project.id)).toEqual([first, second]);
+
+  const renamed = { ...first, name: "Prepare" };
+  expect(done(await updateSprint(ada, { sprintId: first.id, name: "Prepare" }))).toEqual(renamed);
+  const moved = { ...renamed, start: "2098-07-01", end: "2098-07-01" };
+  expect(done(await updateSprint(ada, { sprintId: first.id, start: "2098-07-01", end: "2098-07-01" }))).toEqual(moved);
+  expect(await listSprints(ada, project.id)).toEqual([second, moved]);
+  expect(done(await removeSprint(ada, { sprintId: second.id }))).toEqual(second);
+  expect(await listSprints(ada, project.id)).toEqual([moved]);
+
+  expect((await listEntries()).filter(({ action }) => action.endsWith("a sprint")).map(({ action, changes }) => [action, changes])).toEqual([
+    ["added a sprint", { sprint: { from: null, to: second } }],
+    ["added a sprint", { sprint: { from: null, to: first } }],
+    ["changed a sprint", { sprint: { from: first, to: renamed } }],
+    ["changed a sprint", { sprint: { from: renamed, to: moved } }],
+    ["removed a sprint", { sprint: { from: second, to: null } }],
+  ]);
+});
+
+test("a sprint can't end before it starts, or share a day with another one of its project", async () => {
+  const first = await addSprint("Sprint 1", "2098-06-08", "2098-06-14");
+  const second = await addSprint("Sprint 2", "2098-06-15", "2098-06-21");
+  const create = (start: string, end: string) => createSprint(ada, { projectId: project.id, name: "Mine", start, end });
+  const backwards = { ok: false, reason: "A sprint can't end before it starts." };
+  expect(await create("2098-08-02", "2098-08-01")).toEqual(backwards);
+  expect(await updateSprint(ada, { sprintId: first.id, end: "2098-06-07" })).toEqual(backwards);
+
+  const overlaps = { ok: false, reason: 'Sprints can\'t overlap, and "Sprint 1" is from 08/06/98 to 14/06/98.' };
+  for (const [start, end] of [["2098-06-01", "2098-06-08"], ["2098-06-14", "2098-06-14"], ["2098-06-10", "2098-06-12"], ["2098-06-01", "2098-06-30"]] as const) {
+    expect(await create(start, end)).toEqual(overlaps);
+  }
+  expect(await updateSprint(ada, { sprintId: second.id, start: "2098-06-14" })).toEqual(overlaps);
+  expect(await listSprints(ada, project.id)).toEqual([first, second]);
+  // Its own days are no obstacle, and neither are those of another project.
+  done(await updateSprint(ada, { sprintId: first.id, start: "2098-06-09" }));
+  const other = done(await createProject(ada, { name: "Summer fair", startDate: "2098-06-01" }));
+  done(await createSprint(ada, { projectId: other.id, name: "Sprint 1", start: "2098-06-08", end: "2098-06-14" }));
+
+  expect(await createSprint(ada, { projectId: project.id, name: " ", start: "2098-08-01", end: "2098-08-02" })).toEqual({ ok: false, reason: "Give the sprint a name." });
+  expect(await create("", "2098-08-01")).toEqual({ ok: false, reason: "Give the day the sprint starts, such as 2026-01-31." });
+});
+
+test("of two overlapping sprints that are added at the same moment, one is refused", async () => {
+  const add = (name: string) => createSprint(ada, { projectId: project.id, name, start: "2098-06-01", end: "2098-06-14" });
+  const outcomes = await Promise.all([add("Mine"), add("Yours")]);
+  expect(outcomes.filter(({ ok }) => ok)).toHaveLength(1);
+  expect(await listSprints(ada, project.id)).toHaveLength(1);
+});
+
+test("a task sits in at most one sprint of its own project", async () => {
+  const [first, second] = [await addSprint("Sprint 1", "2098-06-01", "2098-06-14"), await addSprint("Sprint 2", "2098-06-15", "2098-06-28")];
+  expect(task.sprint).toBeNull();
+  expect(done(await updateTask(ada, { taskId: task.id, sprint: first.id })).sprint).toEqual(first);
+  expect(done(await updateTask(ada, { taskId: task.id, sprint: second.id })).sprint).toEqual(second);
+  done(await updateTask(ada, { taskId: task.id, title: "Book a hall" }));
+  expect(await readTask()).toMatchObject({ sprint: second });
+  expect(done(await updateTask(ada, { taskId: task.id, sprint: null })).sprint).toBeNull();
+  expect(done(await createTask(ada, { projectId: project.id, title: "Print", sprint: first.id })).sprint).toEqual(first);
+  expect((await readWords(task)).slice(1)).toEqual([
+    'moved it to the sprint "Sprint 1"',
+    'moved it to the sprint "Sprint 2"',
+    'changed the title from "Book the hall" to "Book a hall"',
+    'took it out of the sprint "Sprint 2"',
+  ]);
+
+  const other = done(await createProject(ada, { name: "Summer fair", startDate: "2026-06-01" }));
+  const elsewhere = done(await createSprint(ada, { projectId: other.id, name: "Sprint 1", start: "2098-06-01", end: "2098-06-14" }));
+  const unknown = { ok: false, reason: "There is no such sprint in this project." };
+  for (const sprint of [elsewhere.id, nobodysId, "not-an-id"]) {
+    expect(await updateTask(ada, { taskId: task.id, sprint })).toEqual(unknown);
+    expect(await createTask(ada, { projectId: project.id, title: "Paint", sprint })).toEqual(unknown);
+  }
+  expect(await listTasks(ada, project.id)).toHaveLength(2);
+});
+
+test("removing a sprint leaves its tasks with none, and says so on each", async () => {
+  const [first, second] = [await addSprint("Sprint 1", "2098-06-01", "2098-06-14"), await addSprint("Sprint 2", "2098-06-15", "2098-06-28")];
+  done(await updateTask(ada, { taskId: task.id, sprint: first.id }));
+  const later = done(await createTask(ada, { projectId: project.id, title: "Rent a stage", sprint: second.id }));
+  done(await removeSprint(ada, { sprintId: first.id }));
+  expect(await listTasks(ada, project.id)).toEqual([task, later]);
+  expect((await listEntries()).slice(-2)).toMatchObject([
+    { taskId: null, action: "removed a sprint" },
+    { taskId: task.id, action: "changed the task", changes: { sprint: { from: first, to: null } } },
+  ]);
+});
+
+test("other days for a sprint move the planned dates of its tasks that haven't started", async () => {
+  const sprint = await addSprint("Sprint 1", "2098-06-08", "2098-06-14");
+  done(await updateTask(ada, { taskId: task.id, duration: 3, sprint: sprint.id }));
+  const running = done(await createTask(ada, { projectId: project.id, title: "Print", sprint: sprint.id }));
+  await move(running, "On Going");
+  const readDates = async () => {
+    const dates = scheduleTasks(project, await listTasks(ada, project.id), [], today());
+    return [task, running].map(({ id }) => dates.get(id));
+  };
+  const started = { start: today(), finish: today() };
+  expect(await readDates()).toEqual([{ start: "2098-06-08", finish: "2098-06-10" }, started]);
+  done(await updateSprint(ada, { sprintId: sprint.id, start: "2098-06-10", end: "2098-06-16" }));
+  expect(await readDates()).toEqual([{ start: "2098-06-10", finish: "2098-06-12" }, started]);
+});
+
+test("only the Lead creates, changes or removes sprints, and only members see them", async () => {
+  await add(grace);
+  await add(alan, "Sponsor");
+  const sprint = await addSprint("Sprint 1", "2098-06-01", "2098-06-14");
+  const projectId = project.id;
+  const create = (person: typeof ada) => createSprint(person, { projectId, name: "Mine", start: "2098-07-01", end: "2098-07-02" });
+  const tryAll = async (person: typeof ada, sprintId = sprint.id) => [await updateSprint(person, { sprintId, name: "Mine" }), await removeSprint(person, { sprintId })];
+  const refused = {
+    ok: false,
+    reason: "Only the project's Lead can change its links, sprints, milestones, goals and baselines, and correct the days that tasks started and finished.",
+  };
+  for (const person of [grace, alan]) {
+    expect(await create(person)).toEqual(refused);
+    expect(await tryAll(person)).toEqual([refused, refused]);
+    expect(await listSprints(person, projectId)).toEqual([sprint]);
+  }
+  // Whoever holds a task can still say in which sprint it is.
+  done(await updateTask(ada, { taskId: task.id, assign: [grace.id] }));
+  expect(done(await updateTask(grace, { taskId: task.id, sprint: sprint.id })).sprint).toEqual(sprint);
+
+  const gone = { ok: false, reason: "There is no such sprint, or you aren't a member of its project." };
+  expect(await create(mary)).toEqual({ ok: false, reason: noSuchProject });
+  expect(await tryAll(mary)).toEqual([gone, gone]);
+  expect(await listSprints(mary, projectId)).toEqual([]);
+  expect(await tryAll(ada, nobodysId)).toEqual([gone, gone]);
+  expect(await listSprints(ada, projectId)).toEqual([sprint]);
 });
 
 /* Baselines */
@@ -1584,7 +1729,7 @@ test("only the Lead takes, renames, deletes or picks a baseline, and only member
     await deleteBaseline(person, { baselineId: second.id }),
     await pickBaseline(person, { baselineId: second.id }),
   ];
-  const refused = { ok: false, reason: "Only the project's Lead can change its links, milestones, goals and baselines, and correct the days that tasks started and finished." };
+  const refused = { ok: false, reason: "Only the project's Lead can change its links, sprints, milestones, goals and baselines, and correct the days that tasks started and finished." };
   for (const person of [grace, alan]) {
     expect(await takeBaseline(person, { projectId, name: "Mine" })).toEqual(refused);
     expect(await tryAll(person)).toEqual([refused, refused, refused]);

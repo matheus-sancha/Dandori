@@ -1,23 +1,26 @@
-import { priorities, taskStatuses, type Bucket, type Member, type Outcome, type Priority, type Task } from "@/model";
+import { priorities, taskStatuses, type Bucket, type Member, type Outcome, type Priority, type Sprint, type Task } from "@/model";
 import { claimTask, setTaskStatus, updateTask } from "../../actions";
 import { findAssignable } from "../assignees";
 import type { HeldBy } from "../held-by";
 import { writeViewAddress, type OpenTaskAddress } from "../task-address";
+import type { ProjectView } from "../use-project-tasks";
 
 /** What the Board can have a column for. */
-export const groupings = ["status", "bucket", "priority", "member"] as const;
+export const groupings = ["status", "bucket", "sprint", "priority", "member"] as const;
 export type Grouping = (typeof groupings)[number];
 
 export type BoardColumn = {
   key: string;
   name: string;
+  /** The days it stands for, when it is a sprint. */
+  days?: Pick<Sprint, "start" | "end">;
   holds: (task: Task) => boolean;
   /** What a card dropped here shows while its move is being saved. */
   shows: Partial<Task>;
   /** Saves such a move. */
   take: (task: Task) => Promise<Outcome<Task>>;
   /** What a task that is added here starts with, or null where none can be added. */
-  start: { bucket?: string; priority?: Priority; assignee?: string } | null;
+  start: { bucket?: string; sprint?: string; priority?: Priority; assignee?: string } | null;
   /** The bucket it stands for, which the Lead can change. */
   bucket?: Bucket;
   /** Whose tasks it holds. */
@@ -30,8 +33,12 @@ export const readGrouping = (value: unknown): Grouping => groupings.find((groupi
 export const writeBoardAddress = (path: string, { group = "status", ...open }: { group?: Grouping; held?: HeldBy } & OpenTaskAddress) =>
   writeViewAddress(path, { group: group === "status" ? undefined : group, ...open });
 
-export function listColumns(grouping: Grouping, buckets: Bucket[], members: Member[], viewer: Member): BoardColumn[] {
+export function listColumns(
+  grouping: Grouping,
+  { buckets, sprints, members, viewer }: Pick<ProjectView, "buckets" | "sprints" | "members" | "viewer">,
+): BoardColumn[] {
   if (grouping === "bucket") return [null, ...buckets].map(describeBucket);
+  if (grouping === "sprint") return [null, ...sprints].map(describeSprint);
   if (grouping === "priority") return priorities.map(describePriority);
   if (grouping === "member") return [null, ...findAssignable(members)].map((member) => describeMember(member, viewer));
   return taskStatuses.map((status) => ({
@@ -52,6 +59,16 @@ const describeBucket = (bucket: Bucket | null): BoardColumn => ({
   take: (task) => updateTask(task, { bucket: bucket?.id ?? null }),
   start: { bucket: bucket?.id },
   bucket: bucket ?? undefined,
+});
+
+const describeSprint = (sprint: Sprint | null): BoardColumn => ({
+  key: sprint?.id ?? "none",
+  name: sprint?.name ?? "No sprint",
+  days: sprint ?? undefined,
+  holds: (task) => task.sprint?.id === sprint?.id,
+  shows: { sprint },
+  take: (task) => updateTask(task, { sprint: sprint?.id ?? null }),
+  start: { sprint: sprint?.id },
 });
 
 const describePriority = (priority: Priority): BoardColumn => ({
