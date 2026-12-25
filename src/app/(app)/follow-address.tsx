@@ -1,0 +1,22 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { useEffect, useEffectEvent } from "react";
+
+/**
+ * Makes the views follow an address that changed while the page was starting. They react to a click a moment before
+ * Next.js starts to watch the address, so a task that was clicked right then would be in the address and never open.
+ */
+export function FollowAddress() {
+  const query = useSearchParams();
+  const catchUp = useEffectEvent(() => {
+    const isBehind = new URLSearchParams(window.location.search).toString() !== query.toString();
+    if (isBehind) window.history.replaceState(null, "", window.location.href);
+  });
+  useEffect(() => {
+    // Next.js starts to watch it right after this effect.
+    const timer = setTimeout(() => catchUp());
+    return () => clearTimeout(timer);
+  }, []);
+  return null;
+}

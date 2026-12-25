@@ -169,6 +169,24 @@ test("taking a free task makes it the person's own", async () => {
   expect(await titles("Up next")).toContain("Sweep the path");
 });
 
+test("a task that is clicked while the page is starting opens too", async () => {
+  await planBoth();
+  const [{ id }] = (await run("select id from dandori.tasks where title = 'Sweep the path'")) as [{ id: string }];
+  // Next.js writes to the history once before it watches the address. A click can come in between, and this does what it does.
+  await ada.addInitScript((address) => {
+    const { pushState, replaceState } = History.prototype;
+    History.prototype.replaceState = function (...change) {
+      replaceState.apply(this, change);
+      History.prototype.replaceState = replaceState;
+      pushState.call(this, null, "", address);
+    };
+  }, `/brief?task=${id}`);
+  await ada.goto("/brief");
+  await task("Sweep the path").waitFor({ timeout: 5_000 });
+  await ada.goBack();
+  await task("Book the hall").waitFor({ timeout: 5_000 });
+});
+
 test("the project filter limits every group, and not the count", async () => {
   await planBoth();
   await ada.goto("/brief");
