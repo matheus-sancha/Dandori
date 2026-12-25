@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { findLate, type Flag } from "@/flags";
-import { isMilestone, type Baseline, type BaselineTask, type Member, type Task } from "@/model";
+import { isMilestone, type Baseline, type BaselineTask, type Dependency, type DependencyType, type Member, type Task } from "@/model";
 import { may } from "@/rights";
 import { copyPlan, countDays, countDrift, findCriticalPath, findFirstStart, type FirstStart, type TaskDates } from "@/schedule";
 import { Button, ButtonLink } from "@/ui/button";
@@ -13,7 +13,8 @@ import { EmptyState } from "@/ui/empty-state";
 import { CalendarIcon } from "@/ui/icons";
 import { Picker } from "@/ui/picker";
 import { TaskIcon } from "@/ui/status-icon";
-import { undoChange, updateTask } from "../../actions";
+import { addDependency, removeDependency, undoChange, updateDependency, updateTask } from "../../actions";
+import { attempt } from "../../attempt";
 import { findAssignees } from "../assignees";
 import { OpenTask } from "../open-task";
 import { People } from "../people";
@@ -21,10 +22,11 @@ import { openInPage } from "../task-address";
 import { useProjectTasks, type ProjectView } from "../use-project-tasks";
 import { canHold, dragBar, type Dragged, type Grip } from "./drag";
 import { readShown, writeGanttAddress, type Shown } from "./gantt-address";
+import { LinkDialog } from "./link-dialog";
 import { LinkLines } from "./link-lines";
-import { barHeight, baselineHeight, milestoneWidth, rowHeight, type Bar } from "./link-path";
+import { barHeight, baselineHeight, findBarAt, middleOf, milestoneWidth, rowHeight, type Bar } from "./link-path";
 import { dayWidths, layOutTimeLine, zooms, type TimeLine, type Zoom } from "./time-line";
-import { useDrag } from "./use-drag";
+import { useDrag, type Held } from "./use-drag";
 import { useUndo } from "./use-undo";
 import styles from "./gantt.module.css";
 
@@ -33,7 +35,7 @@ export function Gantt({ baselines, ...view }: ProjectView & { baselines: Baselin
   const { project, dependencies, members, viewer, today } = view;
   const projectTasks = useProjectTasks(view);
   const { tasks, dates, flagsOf, move, setRefusal } = projectTasks;
-  const { undo, remember, forget } = useUndo();
+  const { undo, track, retry } = useUndo();
   // What it shows is in the address, so that a link can open it the same way and Back closes the task.
   const pathname = usePathname();
   const shown = readShown(Object.fromEntries(useSearchParams()));
@@ -65,23 +67,30 @@ export function Gantt({ baselines, ...view }: ProjectView & { baselines: Baselin
     if (grip === "bar" && dropped.start < first.day) {
       return setRefusal({ task, reason: explainFirstStart(first, tasks, today) });
     }
-    forget();
-    move(task, fields, async (task) => {
-      const outcome = await updateTask(task, fields);
-      if (outcome.ok && outcome.entry) remember(() => putBack(task, outcome.entry!));
-      return outcome;
-    });
+    const { duration, earliestStart } = task;
+    move(task, fields, (task) => track(updateTask(task, fields), (entry) => putBack(task, entry, { duration, earliestStart })));
   };
-  const putBack = (task: Task, entry: string) =>
-    move(task, { duration: task.duration, earliestStart: task.earliestStart }, async (task) => {
+  const putBack = (task: Task, entry: string, fields: Dragged["fields"] = {}) =>
+    move(task, fields, async (task) => {
       try {
         return await undoChange(task.projectId, entry);
       } catch (error) {
         // It never arrived, so it can be tried again.
-        remember(() => putBack(task, entry));
+        retry(() => putBack(task, entry, fields));
         throw error;
       }
     });
+
+  /** The id of the link that was clicked. Someone may have removed it since. */
+  const [openLinkId, setOpenLinkId] = useState<string | null>(null);
+  const openLink = dependencies.find(({ id }) => id === openLinkId);
+  const findTask = (id: string) => tasks.find((task) => task.id === id)!;
+  const canLink = may(viewer, "change the plan");
+  const drawLink = (link: Pick<Dependency, "predecessor" | "successor" | "type">) => {
+    // A new link is often not on the critical path, and drawing one that doesn't show would look like it failed.
+    show({ hasAllLinks: true });
+    move(findTask(link.successor), {}, (task) => track(addDependency(project.id, link), (entry) => putBack(task, entry)));
+  };
 
   const openTask = (
     <OpenTask view={view} tasks={projectTasks} writeAddress={(open) => writeGanttAddress(pathname, { ...shown, ...open })} />
@@ -104,6 +113,19 @@ export function Gantt({ baselines, ...view }: ProjectView & { baselines: Baselin
   return (
     <>
       {openTask}
+      {openLink && (
+        <LinkDialog
+          key={openLink.id}
+          link={openLink}
+          first={findTask(openLink.predecessor)}
+          second={findTask(openLink.successor)}
+          change={(fields) =>
+            attempt(track(updateDependency(project.id, openLink.id, fields), (entry) => putBack(findTask(openLink.successor), entry)))
+          }
+          remove={() => attempt(track(removeDependency(project.id, openLink.id), (entry) => putBack(findTask(openLink.successor), entry)))}
+          onClose={() => setOpenLinkId(null)}
+        />
+      )}
       <Tools shown={shown} onChange={show} onUndo={undo}>
         {baselines.length > 0 ? (
           <>
@@ -145,6 +167,8 @@ export function Gantt({ baselines, ...view }: ProjectView & { baselines: Baselin
         zoom={shown.zoom}
         today={today}
         onDrop={drop}
+        onDrawLink={canLink ? drawLink : undefined}
+        onOpenLink={canLink ? ({ id }) => setOpenLinkId(id) : undefined}
       />
       <Legend hasCriticalPath={shown.hasCriticalPath} hasBaseline={baseline !== undefined} />
     </>
@@ -182,7 +206,7 @@ const zoomNames: Record<Zoom, string> = { day: "Days", week: "Weeks", month: "Mo
 type ToolsProps = {
   shown: Shown;
   onChange: (change: Partial<Shown>) => void;
-  /** Undoes the last drag, or null when there is none to undo. */
+  /** Undoes the last change that was made on the Gantt, or null when there is none to undo. */
   onUndo: (() => void) | null;
   /** What chooses the baseline, in front of the rest. */
   children: ReactNode;
@@ -207,7 +231,7 @@ function Tools({ shown, onChange, onUndo, children }: ToolsProps) {
       </label>
       <div className={styles.end}>
         {onUndo && (
-          <Button type="button" title="Undo the last drag (Ctrl+Z)" onClick={onUndo}>
+          <Button type="button" title="Undo the last change here (Ctrl+Z)" onClick={onUndo}>
             Undo
           </Button>
         )}
@@ -240,25 +264,29 @@ type Row = {
 
 type ChartProps = {
   rows: Row[];
-  links: Parameters<typeof LinkLines>[0]["links"];
+  links: Dependency[];
   criticalLinks: Set<string>;
   zoom: Zoom;
   today: string;
   onDrop: (task: Task, grip: Grip, dragged: Dragged) => void;
+  /** Links two tasks, and opens a link that is there. Whoever may not change the plan has neither. */
+  onDrawLink?: (link: Pick<Dependency, "predecessor" | "successor" | "type">) => void;
+  onOpenLink?: (link: Dependency) => void;
 };
 
-function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop }: ChartProps) {
+/** What the mouse can hold: a task's bar, or the start or the end of one to draw a link from there. */
+type Holdable = { task: string; grip: Grip } | { task: string; link: DependencyType };
+
+function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop, onDrawLink, onOpenLink }: ChartProps) {
   const chart = useRef<HTMLDivElement>(null);
-  const dragRow = ({ task, dates }: Row, grip: Grip, days: number) => dragBar(task, dates, grip, days, today);
-  const { held, hold, onClickCapture } = useDrag(chart, dayWidths[zoom], (id, grip, days) => {
-    const row = savedRows.find(({ task }) => task.id === id)!;
-    const dragged = dragRow(row, grip, days);
-    // An end that can't go any further back stays where it is.
-    if (dragged.dates.finish !== row.dates.finish) onDrop(row.task, grip, dragged);
-  });
+  const lines = useRef<HTMLDivElement>(null);
+  /** What a drag gives a row's task, or null when it isn't its bar that is dragged. */
+  const dragRow = ({ task, dates }: Row, { item, from, to }: Held<Holdable>) =>
+    item.task === task.id && "grip" in item ? dragBar(task, dates, item.grip, Math.round((to.x - from.x) / dayWidths[zoom]), today) : null;
+  const { dragged, hold, onClickCapture } = useDrag<Holdable>(lines);
   // The bar that is dragged shows its new dates. What depends on it follows when it is dropped.
-  const isDragged = ({ task }: Row) => held?.task === task.id && held.days !== null;
-  const rows = savedRows.map((row) => (isDragged(row) ? { ...row, dates: dragRow(row, held!.grip, held!.days!).dates } : row));
+  const isDragged = ({ task }: Row) => dragged?.item.task === task.id && "grip" in dragged.item;
+  const rows = savedRows.map((row) => ({ ...row, dates: (dragged && dragRow(row, dragged)?.dates) ?? row.dates }));
   const timeLine = layOutTimeLine(
     // Days are added at the end for a bar that is dragged there, but not at the start, which would move every bar.
     rows.flatMap((row, place) => {
@@ -274,6 +302,26 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop }: C
   const bars = new Map(
     rows.map(({ task, dates }, row): [string, Bar] => [task.id, { ...placeBar({ ...dates, duration: task.duration }, timeLine), row }]),
   );
+
+  const holdBar = (task: string, grip: Grip) =>
+    hold({ task, grip }, (dropped) => {
+      const row = savedRows.find((row) => row.task.id === task)!;
+      const moved = dragRow(row, dropped)!;
+      // An end that can't go any further back stays where it is.
+      if (moved.dates.finish !== row.dates.finish) onDrop(row.task, grip, moved);
+    });
+  const holdLink = (task: string, link: DependencyType) =>
+    hold({ task, link }, ({ to }) => {
+      const successor = findBarAt(bars, to);
+      if (successor && successor !== task) onDrawLink?.({ predecessor: task, successor, type: link });
+    });
+  const drawn = dragged && "link" in dragged.item ? dragged.item : null;
+  const target = drawn && findBarAt(bars, dragged!.to);
+  /** Where a link that is being drawn starts. */
+  const findOrigin = ({ task, link }: { task: string; link: DependencyType }) => {
+    const { left, right, row } = bars.get(task)!;
+    return { x: link === "Start to Start" ? left : right, y: middleOf(row) };
+  };
 
   // It opens on what goes on now, and only another zoom brings it back there.
   const goToToday = useEffectEvent(() => {
@@ -295,7 +343,7 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop }: C
         </span>
       </div>
       <div className={styles.body}>
-        <div className={styles.lines}>
+        <div ref={lines} className={styles.lines}>
           {columns.map(({ day, left }) => (
             <span key={day} className={styles.line} style={{ left }} />
           ))}
@@ -322,7 +370,7 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop }: C
                     <span className={styles.title}>{task.title}</span>
                     {!isMilestone(task) && <People assignees={assignees} />}
                   </span>
-                  <span className={styles.time} style={{ width }}>
+                  <span className={styles.time} style={{ width }} data-target={target === task.id && drawn?.task !== task.id}>
                     {isMilestone(task) ? (
                       <>
                         <span
@@ -333,7 +381,7 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop }: C
                           data-critical={isCritical}
                           style={{ left, width: right - left, top: (rowHeight - milestoneWidth) / 2, height: milestoneWidth }}
                         />
-                        <span className={styles.date} data-late={isLate} style={{ left: right + milestoneWidth }}>
+                        <span className={styles.date} data-late={isLate} style={{ left: right + 20 }}>
                           {formatDay(dates.finish)}
                         </span>
                       </>
@@ -348,7 +396,7 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop }: C
                           data-completed={task.status === "Completed"}
                           data-movable={canMove}
                           style={{ left, width: right - left, top: (rowHeight - barHeight) / 2, height: barHeight }}
-                          {...(canMove && hold(task.id, "bar"))}
+                          {...(canMove && holdBar(task.id, "bar"))}
                         >
                           <span style={{ width: `${task.progress}%` }} />
                         </span>
@@ -356,8 +404,8 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop }: C
                           <span
                             className={styles.barEnd}
                             title="Drag to change the duration"
-                            style={{ left: right - Math.min(6, (right - left) / 3), top: (rowHeight - barHeight) / 2, height: barHeight }}
-                            {...hold(task.id, "end")}
+                            style={{ left: right - Math.min(6, (right - left) / 3), right: width - right - 6, top: (rowHeight - barHeight) / 2, height: barHeight }}
+                            {...holdBar(task.id, "end")}
                           />
                         )}
                         {isDragged(row) && (
@@ -367,6 +415,23 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop }: C
                         )}
                       </>
                     )}
+                    {onDrawLink &&
+                      linkEnds.map(({ link, side, hint }) => (
+                        <span
+                          key={link}
+                          className={styles.linkEnd}
+                          title={hint}
+                          data-held={drawn?.task === task.id && drawn.link === link}
+                          style={{
+                            left: side === "start" ? left - linkEndWidth : right + 6,
+                            width: linkEndWidth,
+                            // No higher than the bar, to leave room to click a link that goes past it.
+                            top: (rowHeight - barHeight) / 2,
+                            height: barHeight,
+                          }}
+                          {...holdLink(task.id, link)}
+                        />
+                      ))}
                     {baseline && <BaselineBar baseline={baseline} finish={dates.finish} timeLine={timeLine} />}
                   </span>
                 </Link>
@@ -374,11 +439,26 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop }: C
             );
           })}
         </ul>
-        <LinkLines links={links} critical={criticalLinks} bars={bars} width={width} height={rows.length * rowHeight} />
+        <LinkLines
+          links={links}
+          critical={criticalLinks}
+          bars={bars}
+          width={width}
+          height={rows.length * rowHeight}
+          onOpen={onOpenLink}
+          drawn={drawn && { from: findOrigin(drawn), to: dragged!.to }}
+        />
       </div>
     </div>
   );
 }
+
+const linkEndWidth = 12;
+/** What a link can be drawn from, on either side of a bar. */
+const linkEnds = [
+  { link: "Start to Start", side: "start", hint: "Drag to a task that can start once this one starts" },
+  { link: "Finish to Start", side: "end", hint: "Drag to a task that waits until this one finishes" },
+] as const;
 
 /** Where a task goes on the time line. A milestone is around the middle of its day. */
 function placeBar(planned: BaselineTask, { place, dayWidth }: TimeLine): Omit<Bar, "row"> {

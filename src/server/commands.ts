@@ -445,32 +445,33 @@ export function updateTask(author: Participant, input: z.input<typeof updateTask
   });
 }
 
-/** What a drag on the Gantt changes, and so what can be undone. */
-const undoableFields = ["duration", "earliestStart"] as const;
+/** What dragging a bar on the Gantt changes. */
+const draggedFields = ["duration", "earliestStart"] as const;
 
 /**
- * Puts back what a task's duration and earliest start were before a change, which its activity entry names. Only whoever
- * made that change can undo it, and only while nobody else has changed the task since.
+ * Undoes what someone did on the Gantt: a change of a task's duration or earliest start, or of a link. The activity entry
+ * of the change says what was there before. Only whoever made the change can undo it, and only while nobody else has
+ * changed the task since.
  */
 export function undoChange(author: Participant, input: z.input<typeof undoChangeInput>): Promise<Outcome<Task>> {
   return change(author, undoChangeInput, input, async (db, { entryId }) => {
-    const { rows: entries } = await db.query<{ taskId: string; changes: Changes }>(
+    const { rows } = await db.query<{ taskId: string; changes: Changes }>(
       `select task_id as "taskId", changes from dandori.activity_entries
        where id = $1 and author_id = $2 and task_id is not null and subtask_id is null and note is null`,
       [entryId, author.id],
     );
-    const undone = entries[0];
-    const isUndoable = (field: string) => undoableFields.some((undoable) => undoable === field);
-    if (!undone || !Object.keys(undone.changes).every(isUndoable)) throw new Refusal(noSuchChange);
-    const { taskId, changes } = undone;
+    const { taskId, changes } = rows[0] ?? { taskId: "", changes: {} };
+    const fields = Object.keys(changes);
+    const { waitsOn } = changes;
+    if (waitsOn) {
+      const entries = await undoLink(db, author, entryId, taskId, waitsOn as LinkChange);
+      return { value: await readTask(db, taskId), entries };
+    }
+    if (fields.length === 0 || !fields.every((field) => draggedFields.some((dragged) => dragged === field))) throw new Refusal(noSuchChange);
+
     const before = await enterTask(db, author, taskId, "change a task");
-    const { rows: others } = await db.query<Pick<Participant, "name">>(
-      `select name from dandori.activity_entries entries join dandori.people on people.id = author_id
-       where task_id = $1 and entries.id > $2 and author_id <> $3 and note is null order by entries.id desc limit 1`,
-      [taskId, entryId, author.id],
-    );
-    if (others[0]) throw new Refusal(`${others[0].name} has changed this task since, so that can't be undone any more.`);
-    if (undoableFields.some((field) => changes[field] && changes[field].to !== before[field])) {
+    await refuseChangedByOthers(db, author, entryId, taskId);
+    if (draggedFields.some((field) => changes[field] && changes[field].to !== before[field])) {
       throw new Refusal("The task's duration or earliest start has changed again since, so that can't be undone any more.");
     }
     const { duration, earliestStart } = { ...before, ...Object.fromEntries(Object.entries(changes).map(([field, { from }]) => [field, from])) };
@@ -478,6 +479,36 @@ export function undoChange(author: Participant, input: z.input<typeof undoChange
     const task = await readTask(db, taskId);
     return { value: task, entries: [describeTaskChange("changed the task", before, task)] };
   });
+}
+
+/** Puts a link into a task back as it was before a change, or takes it away when it wasn't there. */
+async function undoLink(db: PoolClient, author: Participant, entryId: string, successor: string, { from, to }: LinkChange): Promise<NewEntry[]> {
+  const projectId = await findProjectOf(db, author, successor);
+  await enterProject(db, author, projectId, "change the plan");
+  await refuseChangedByOthers(db, author, entryId, successor);
+  // An entry from before undo existed doesn't say which task the link came from.
+  const predecessor = (from ?? to)!.id;
+  if (!predecessor) throw new Refusal(noSuchChange);
+  const link = (await listDependencies(author, projectId, db)).find((link) => link.predecessor === predecessor && link.successor === successor);
+  if (link?.type !== to?.type || link?.delay !== to?.delay) {
+    throw new Refusal("The link has changed again since, so that can't be undone any more.");
+  }
+  const { entry } = !link
+    ? await insertLink(db, author, projectId, { predecessor, successor, type: from!.type, delay: from!.delay })
+    : from
+      ? await rewriteLink(db, projectId, link, from)
+      : await deleteLink(db, projectId, link);
+  return [entry, ...(await settleMilestones(db, author, projectId))];
+}
+
+/** For undoing a change of a task, which would hide what others did after it. A note changes nothing. */
+async function refuseChangedByOthers(db: PoolClient, author: Participant, entryId: string, taskId: string) {
+  const { rows } = await db.query<Pick<Participant, "name">>(
+    `select name from dandori.activity_entries entries join dandori.people on people.id = author_id
+     where task_id = $1 and entries.id > $2 and author_id <> $3 and note is null order by entries.id desc limit 1`,
+    [taskId, entryId, author.id],
+  );
+  if (rows[0]) throw new Refusal(`${rows[0].name} has changed this task since, so that can't be undone any more.`);
 }
 
 /** Adds a milestone. It completes by itself, once tasks are linked to it and all of them are done. */
@@ -713,37 +744,57 @@ export function addDependency(author: Participant, input: z.input<typeof addDepe
     await enterProject(db, author, projectId, "change the plan");
     if (!isSameProject) throw new Refusal("A task can only be linked to tasks of its own project.");
     if (predecessor === successor) throw new Refusal("A task can't wait on itself.");
-    await refuseStartOfMilestone(db, successor, type);
-    const dependencies = await listDependencies(author, projectId, db);
-    if (dependencies.some((link) => [link.predecessor, link.successor].every((id) => id === predecessor || id === successor))) {
-      throw new Refusal("These two tasks are already linked. Change that link instead.");
-    }
-    if (waitsOn(predecessor, successor, dependencies)) {
-      const [first, second] = [await readTask(db, predecessor), await readTask(db, successor)];
-      throw new Refusal(`That would close a loop, because "${first.title}" already waits on "${second.title}" through other tasks.`);
-    }
-    const { rows } = await db.query<Dependency>(
-      `insert into dandori.dependencies (project_id, predecessor_id, successor_id, type, delay)
-       values ($1, $2, $3, $4, $5) returning ${dependencyColumns}`,
-      [projectId, predecessor, successor, type, delay],
-    );
-    const dependency = rows[0]!;
-    const entry = await describeDependencyChange(db, projectId, "added a link", null, dependency);
+    const { dependency, entry } = await insertLink(db, author, projectId, { predecessor, successor, type, delay });
     return { value: dependency, entries: [entry, ...(await settleMilestones(db, author, projectId))] };
   });
+}
+
+/*
+ * What writes a link, for the commands on links and for undoing them. The project is locked by then, and each answers the
+ * link with the entry about it.
+ */
+
+async function insertLink(db: PoolClient, author: Participant, projectId: string, link: Omit<Dependency, "id">) {
+  const { predecessor, successor, type, delay } = link;
+  await refuseStartOfMilestone(db, successor, type);
+  const dependencies = await listDependencies(author, projectId, db);
+  if (dependencies.some((link) => [link.predecessor, link.successor].every((id) => id === predecessor || id === successor))) {
+    throw new Refusal("These two tasks are already linked. Change that link instead.");
+  }
+  if (waitsOn(predecessor, successor, dependencies)) {
+    const [first, second] = [await readTask(db, predecessor), await readTask(db, successor)];
+    throw new Refusal(`That would close a loop, because "${first.title}" already waits on "${second.title}" through other tasks.`);
+  }
+  const { rows } = await db.query<Dependency>(
+    `insert into dandori.dependencies (project_id, predecessor_id, successor_id, type, delay)
+     values ($1, $2, $3, $4, $5) returning ${dependencyColumns}`,
+    [projectId, predecessor, successor, type, delay],
+  );
+  const dependency = rows[0]!;
+  return { dependency, entry: await describeDependencyChange(db, projectId, "added a link", null, dependency) };
+}
+
+async function rewriteLink(db: PoolClient, projectId: string, before: Dependency, { type, delay }: Partial<Pick<Dependency, "type" | "delay">>) {
+  await refuseStartOfMilestone(db, before.successor, type);
+  const { rows } = await db.query<Dependency>(
+    `update dandori.dependencies set type = coalesce($2, type), delay = coalesce($3, delay) where id = $1 returning ${dependencyColumns}`,
+    [before.id, type, delay],
+  );
+  const dependency = rows[0]!;
+  return { dependency, entry: await describeDependencyChange(db, projectId, "changed a link", before, dependency) };
+}
+
+async function deleteLink(db: PoolClient, projectId: string, dependency: Dependency) {
+  await db.query("delete from dandori.dependencies where id = $1", [dependency.id]);
+  return { dependency, entry: await describeDependencyChange(db, projectId, "removed a link", dependency, null) };
 }
 
 /** Gives a link another type, another delay, or both. */
 export function updateDependency(author: Participant, input: z.input<typeof updateDependencyInput>): Promise<Outcome<Dependency>> {
   return change(author, updateDependencyInput, input, async (db, { dependencyId, type, delay }) => {
     const { projectId, dependency: before } = await enterDependency(db, author, dependencyId);
-    await refuseStartOfMilestone(db, before.successor, type);
-    const { rows } = await db.query<Dependency>(
-      `update dandori.dependencies set type = coalesce($2, type), delay = coalesce($3, delay) where id = $1 returning ${dependencyColumns}`,
-      [dependencyId, type, delay],
-    );
-    const dependency = rows[0]!;
-    return { value: dependency, entries: [await describeDependencyChange(db, projectId, "changed a link", before, dependency)] };
+    const { dependency, entry } = await rewriteLink(db, projectId, before, { type, delay });
+    return { value: dependency, entries: [entry] };
   });
 }
 
@@ -751,8 +802,7 @@ export function updateDependency(author: Participant, input: z.input<typeof upda
 export function removeDependency(author: Participant, input: z.input<typeof removeDependencyInput>): Promise<Outcome<Dependency>> {
   return change(author, removeDependencyInput, input, async (db, { dependencyId }) => {
     const { projectId, dependency } = await enterDependency(db, author, dependencyId);
-    await db.query("delete from dandori.dependencies where id = $1", [dependencyId]);
-    const entry = await describeDependencyChange(db, projectId, "removed a link", dependency, null);
+    const { entry } = await deleteLink(db, projectId, dependency);
     return { value: dependency, entries: [entry, ...(await settleMilestones(db, author, projectId))] };
   });
 }
@@ -815,6 +865,10 @@ export function updateSubtask(author: Participant, input: z.input<typeof updateS
 }
 
 type Changes = Record<string, { from: unknown; to: unknown }>;
+/** A link as an entry on the task that waits keeps it, with the id and the title of the task that comes first. */
+type WrittenLink = Pick<Dependency, "type" | "delay"> & { id?: string; title: string };
+/** Without a `from` the link was added, and without a `to` it was removed. */
+type LinkChange = { from: WrittenLink | null; to: WrittenLink | null };
 type NewEntry = {
   projectId: string;
   taskId?: string;
@@ -913,7 +967,9 @@ async function describeDependencyChange(
 ): Promise<NewEntry> {
   const { predecessor, successor } = (after ?? before)!;
   const { title } = await readTask(db, predecessor);
-  const write = (link: Dependency | null) => ({ waitsOn: link && { title, type: link.type, delay: link.delay } });
+  const write = (link: Dependency | null) => ({
+    waitsOn: link && ({ id: predecessor, title, type: link.type, delay: link.delay } satisfies WrittenLink),
+  });
   return { projectId, taskId: successor, action, changes: differences(write(before), write(after)) };
 }
 

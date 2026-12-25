@@ -1,0 +1,8 @@
+.dialog[open] {
+  display: grid;
+  gap: 12px;
+}
+
+.dialog p {
+  margin: 0;
+}

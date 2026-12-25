@@ -163,7 +163,7 @@ type LinkFormProps = {
 };
 
 /** How one task waits on the other. */
-function LinkForm({ link, first, second, save: change, onDone }: LinkFormProps) {
+export function LinkForm({ link, first, second, save: change, onDone }: LinkFormProps) {
   const { isSaving, refusal, save, clearRefusal } = useSave();
   const [type, setType] = useState(link.type);
   const [delay, setDelay] = useState(String(link.delay));

@@ -1840,12 +1840,16 @@ test("an update can also move a task, which happens together with its other chan
   expect((await listEntries()).length).toBe(entries.length + 1);
 });
 
-/** Changes the task as whoever drags its bar, and answers the id of the entry about it. */
-async function replan(author: Participant, fields: { duration?: number; earliestStart?: string | null }) {
-  const outcome = await updateTask(author, { taskId: task.id, ...fields });
+/** The id of the activity entry about a change. */
+async function entryOf(change: Promise<Outcome<unknown>>) {
+  const outcome = await change;
   done(outcome);
   return (outcome as { entry?: string }).entry!;
 }
+
+/** Changes the task as whoever drags its bar, and answers the id of the entry about it. */
+const replan = (author: Participant, fields: { duration?: number; earliestStart?: string | null }) =>
+  entryOf(updateTask(author, { taskId: task.id, ...fields }));
 
 test("undoing a change of a task's duration or earliest start puts back exactly what it was, once", async () => {
   await replan(ada, { duration: 4 });
@@ -1877,7 +1881,7 @@ test("a change can't be undone once someone else has changed the task, and their
   expect(await readTask()).toMatchObject({ duration: 4, title: "Book a bigger hall" });
 });
 
-test("only whoever made a change undoes it, while they may change the task, and only a duration or an earliest start", async () => {
+test("only whoever made a change undoes it, while they may change the task, and not a change of anything else", async () => {
   await add(grace);
   done(await updateTask(ada, { taskId: task.id, assign: [grace.id] }));
   const byGrace = await replan(grace, { duration: 4 });
@@ -1889,11 +1893,78 @@ test("only whoever made a change undoes it, while they may change the task, and 
     reason: "Only the Lead and whoever a task is assigned to can change it.",
   });
 
-  const renamed = await updateTask(ada, { taskId: task.id, title: "Book a bigger hall", duration: 5 });
-  const noted = await postNote(ada, { taskId: task.id, text: "Bigger" });
-  for (const outcome of [renamed, noted]) {
-    expect(await undoChange(ada, { entryId: (outcome as { entry?: string }).entry! })).toEqual(noSuchChange);
-  }
+  const renamed = await entryOf(updateTask(ada, { taskId: task.id, title: "Book a bigger hall", duration: 5 }));
+  const noted = await entryOf(postNote(ada, { taskId: task.id, text: "Bigger" }));
+  for (const entryId of [renamed, noted]) expect(await undoChange(ada, { entryId })).toEqual(noSuchChange);
   expect(await undoChange(ada, { entryId: "the last one" })).toEqual(noSuchChange);
   expect(await readTask()).toMatchObject({ title: "Book a bigger hall", duration: 5 });
+});
+
+test("adding, changing and removing a link can each be undone, once", async () => {
+  const poster = await addTask("Print the posters");
+  const ends = { predecessor: task.id, successor: poster.id };
+  const readLinks = async () =>
+    (await listDependencies(ada, project.id)).map(({ predecessor, successor, type, delay }) => ({ predecessor, successor, type, delay }));
+  const changedSince = { ok: false, reason: "The link has changed again since, so that can't be undone any more." };
+
+  const added = await entryOf(addDependency(ada, { ...ends, delay: 2 }));
+  done(await undoChange(ada, { entryId: added }));
+  expect(await readLinks()).toEqual([]);
+  expect(await undoChange(ada, { entryId: added })).toEqual(changedSince);
+
+  const link = done(await addDependency(ada, { ...ends, delay: 2 }));
+  const changed = await entryOf(updateDependency(ada, { dependencyId: link.id, type: "Start to Start", delay: -1 }));
+  done(await undoChange(ada, { entryId: changed }));
+  expect(await readLinks()).toEqual([{ ...ends, type: "Finish to Start", delay: 2 }]);
+
+  const removed = await entryOf(removeDependency(ada, { dependencyId: link.id }));
+  done(await undoChange(ada, { entryId: removed }));
+  expect(await readLinks()).toEqual([{ ...ends, type: "Finish to Start", delay: 2 }]);
+  expect(await undoChange(ada, { entryId: removed })).toEqual(changedSince);
+  expect((await readWords(poster)).slice(-2)).toEqual([
+    'removed the link to "Book the hall"',
+    'linked it to "Book the hall" (Finish to Start, 2 days later)',
+  ]);
+});
+
+test("undoing a removed link keeps the rules for links, and undoing any link settles the milestones", async () => {
+  const poster = await addTask("Print the posters");
+  const link = await linkTasks(task, poster);
+  const removed = await entryOf(removeDependency(ada, { dependencyId: link.id }));
+  const back = await linkTasks(poster, task);
+  expect(await undoChange(ada, { entryId: removed })).toEqual({
+    ok: false,
+    reason: "These two tasks are already linked. Change that link instead.",
+  });
+  done(await removeDependency(ada, { dependencyId: back.id }));
+  const lights = await addTask("Hang the lights");
+  await linkTasks(poster, lights);
+  await linkTasks(lights, task);
+  expect(await undoChange(ada, { entryId: removed })).toMatchObject({ ok: false, reason: expect.stringContaining("close a loop") });
+
+  const milestone = await addMilestone();
+  const food = await addTask("Order the food");
+  await linkTasks(food, milestone);
+  await move(food, "Completed");
+  expect(await readStatus(milestone)).toBe("Completed");
+  const added = await entryOf(addDependency(ada, { predecessor: poster.id, successor: milestone.id }));
+  expect(await readStatus(milestone)).toBe("Not Started");
+  done(await undoChange(ada, { entryId: added }));
+  expect(await readStatus(milestone)).toBe("Completed");
+});
+
+test("a link can't be put back once someone else has changed the task that waits, or by someone who no longer leads", async () => {
+  await add(grace);
+  const poster = await addTask("Print the posters");
+  done(await updateTask(ada, { taskId: poster.id, assign: [grace.id] }));
+  const first = await entryOf(addDependency(ada, { predecessor: task.id, successor: poster.id }));
+  done(await updateTask(grace, { taskId: poster.id, duration: 2 }));
+  const reason = "Grace Hopper has changed this task since, so that can't be undone any more.";
+  expect(await undoChange(ada, { entryId: first })).toEqual({ ok: false, reason });
+
+  const lights = await addTask("Hang the lights");
+  const second = await entryOf(addDependency(ada, { predecessor: task.id, successor: lights.id }));
+  done(await changeRole(ada, { projectId: project.id, memberId: grace.id, role: "Lead" }));
+  expect(await undoChange(ada, { entryId: second })).toMatchObject({ ok: false, reason: expect.stringContaining("Only the project's Lead") });
+  expect(await listDependencies(ada, project.id)).toHaveLength(2);
 });

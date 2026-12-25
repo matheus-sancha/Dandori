@@ -1,6 +1,10 @@
 import { useEffect, useEffectEvent, useState } from "react";
+import type { Outcome } from "@/model";
 
-/** Keeps how to undo the last drag. It works once, by calling `undo` or with Ctrl+Z, and `undo` is null when there is nothing to undo. */
+/**
+ * Keeps how to undo the last thing that was done on the Gantt. It works once, by calling `undo` or with Ctrl+Z, and `undo`
+ * is null when there is nothing to undo.
+ */
 export function useUndo() {
   const [last, setLast] = useState<{ undo: () => void } | null>(null);
   const undo =
@@ -23,10 +27,22 @@ export function useUndo() {
     return () => document.removeEventListener("keydown", listener);
   }, []);
 
-  return {
-    undo,
-    /** Makes this what undoing does from now on. */
-    remember: (undo: () => void) => setLast({ undo }),
-    forget: () => setLast(null),
-  };
+  /** Waits for a change. Once it is saved, `undoIt` undoes it, given the id of its activity entry. */
+  async function track<T>(change: Promise<Outcome<T>>, undoIt: (entry: string) => void): Promise<Outcome<T>> {
+    setLast(null);
+    let entry: string | undefined;
+    try {
+      const outcome = await change;
+      if (outcome.ok) entry = outcome.entry;
+      return outcome;
+    } finally {
+      // A change that wasn't made leaves the one before it to undo.
+      setLast((latest) => (entry ? { undo: () => undoIt(entry!) } : (latest ?? last)));
+    }
+  }
+
+  /** Makes this what undoing does, for when an undo never arrived. */
+  const retry = (undo: () => void) => setLast((latest) => latest ?? { undo });
+
+  return { undo, track, retry };
 }

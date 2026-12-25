@@ -32,7 +32,7 @@ export function useProjectTasks({ project, tasks: savedTasks, dependencies, memb
   const { dates, activityOf, flagsOf } = workOutTasks({ project, tasks, dependencies, members, activity }, today);
 
   /** Shows a change to a task at once, and takes it back when it is refused. */
-  const move = (task: Task, fields: Partial<Task>, save: (task: Task) => Promise<Outcome<Task>>) =>
+  const move = (task: Task, fields: Partial<Task>, save: (task: Task) => Promise<Outcome<unknown>>) =>
     startTransition(async () => {
       showMove({ id: task.id, ...fields });
       const reason = await attempt(save(task));

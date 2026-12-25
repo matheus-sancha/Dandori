@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { drawLink } from "../src/app/(app)/projects/[projectId]/gantt/link-path.ts";
+import { drawLink, findBarAt } from "../src/app/(app)/projects/[projectId]/gantt/link-path.ts";
 import { layOutTimeLine, type Zoom } from "../src/app/(app)/projects/[projectId]/gantt/time-line.ts";
 
 const layOut = (start: string, finish: string, zoom: Zoom, today = start) => layOutTimeLine([{ start, finish }], zoom, today);
@@ -60,4 +60,12 @@ test.each([
 test("a Start to Start link leads around the earlier start into the start of the other bar", () => {
   expect(drawLink({ type: "Start to Start" }, from, { left: 140, right: 180, row: 2 })).toBe("M100 60H94V100H140");
   expect(drawLink({ type: "Start to Start" }, from, { left: 40, right: 80, row: 0 })).toBe("M100 60H34V20H40");
+});
+
+test("a place on the time line belongs to the bar in its row, also a little beside it", () => {
+  const bars = new Map([["A", { left: 100, right: 106, row: 0 }], ["B", { left: 100, right: 200, row: 1 }]]);
+  expect([88, 103, 118].map((x) => findBarAt(bars, { x, y: 39 }))).toEqual(["A", "A", "A"]);
+  expect([87, 119].map((x) => findBarAt(bars, { x, y: 39 }))).toEqual([null, null]);
+  expect(findBarAt(bars, { x: 119, y: 40 })).toBe("B");
+  expect(findBarAt(bars, { x: 119, y: 80 })).toBeNull();
 });
