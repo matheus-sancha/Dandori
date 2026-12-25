@@ -1,0 +1,188 @@
+.tools {
+  display: flex;
+  justify-content: end;
+  padding: 12px 24px 8px;
+}
+
+/* It scrolls both ways inside itself, under its header and beside the titles. */
+.grid {
+  min-height: 0;
+  margin: 0 24px 24px;
+  border-radius: var(--corner-large);
+  background: var(--surface);
+  box-shadow: var(--shadow-low);
+  overflow: auto;
+}
+
+.grid table {
+  width: 100%;
+  border-spacing: 0;
+}
+
+.grid :is(th, td) {
+  height: 48px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.grid tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.grid thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  height: 40px;
+  padding: 4px;
+}
+
+.grid th:first-child {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  width: 40%;
+  min-width: 280px;
+  white-space: normal;
+}
+
+.grid thead th:first-child {
+  z-index: 2;
+  padding-left: 12px;
+}
+
+.grid tbody th {
+  padding-left: 20px;
+}
+
+.grid thead button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--text-soft);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.grid thead button:hover {
+  background: var(--surface-hover);
+}
+
+.grid [aria-sort] button {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.grid [aria-sort="ascending"] svg {
+  rotate: 180deg;
+}
+
+.grid tbody tr {
+  cursor: pointer;
+}
+
+.grid tbody tr:hover > * {
+  background: var(--surface-hover);
+}
+
+.title {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.title a[data-milestone="true"] {
+  font-weight: 600;
+}
+
+/* The flag, under the title. */
+.title a + span {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.grid tr:is([data-status="Completed"], [data-status="Cancelled"]) :is(a, td) {
+  color: var(--text-soft);
+}
+
+.grid tr[data-status="Cancelled"] a {
+  text-decoration: line-through;
+}
+
+.grid [data-late="true"] {
+  color: var(--danger);
+}
+
+.progress {
+  display: grid;
+  grid-template-columns: 64px auto;
+  align-items: center;
+  justify-content: start;
+  gap: 8px;
+}
+
+.pictured {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pictured > :last-child:not(:first-child) {
+  margin-left: 4px;
+}
+
+.tags {
+  display: flex;
+  gap: 4px;
+}
+
+.tags span {
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@media (max-width: 700px) {
+  .tools {
+    padding: 8px 16px 4px;
+  }
+
+  .grid thead button {
+    min-height: 40px;
+  }
+
+  .grid {
+    margin: 0 12px 12px;
+  }
+
+  .grid th:first-child {
+    width: auto;
+    min-width: 168px;
+    max-width: 168px;
+  }
+
+  .grid tbody th {
+    padding-inline: 12px 8px;
+  }
+
+  .grid thead th:first-child {
+    padding-left: 4px;
+  }
+}

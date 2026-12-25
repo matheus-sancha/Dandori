@@ -2,19 +2,15 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { startTransition, useEffect, useEffectEvent, useRef, useState, type SubmitEvent } from "react";
-import { flushSync } from "react-dom";
+import { useState } from "react";
 import { describeWait, findLate, type Flag } from "@/flags";
 import { isMilestone, type Member, type Task } from "@/model";
 import { may, mayReview, mayTake } from "@/rights";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { Avatar } from "@/ui/avatar";
-import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
-import { Field } from "@/ui/field";
 import { FlagLabel } from "@/ui/flag-label";
 import {
-  AddIcon,
   AttachIcon,
   CalendarIcon,
   ChevronRightIcon,
@@ -26,9 +22,7 @@ import { Picker } from "@/ui/picker";
 import { PriorityIcon } from "@/ui/priority-icon";
 import { StatusIcon } from "@/ui/status-icon";
 import { tagColor } from "@/ui/tag-color";
-import { createTask } from "../../actions";
-import { attempt } from "../../attempt";
-import { findAssignable, findAssignees } from "../assignees";
+import { findAssignees } from "../assignees";
 import { OpenTask } from "../open-task";
 import { People } from "../people";
 import { openInPage } from "../task-address";
@@ -39,9 +33,9 @@ import {
   listColumns,
   readGrouping,
   writeBoardAddress,
-  type BoardColumn,
   type Grouping,
 } from "./groupings";
+import { NewTask } from "./new-task";
 import styles from "./board.module.css";
 
 /** A project's tasks as cards, with a column per status, bucket or member. Dragging a card to another column changes that. */
@@ -348,101 +342,5 @@ function NoteCount({ count }: { count: number }) {
         {count}
       </span>
     )
-  );
-}
-
-type NewTaskProps = {
-  projectId: string;
-  members: Member[];
-  /** What puts the task in the column it is added to. */
-  start: NonNullable<BoardColumn["start"]>;
-};
-
-/** A button that turns into a field for a title, and stays open to add one task after another. */
-function NewTask({ projectId, members, start }: NewTaskProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const form = useRef<HTMLFormElement>(null);
-  const [title, setTitle] = useState("");
-  const [assignee, setAssignee] = useState(start.assignee ?? "");
-  const [refusal, setRefusal] = useState<string | null>(null);
-
-  function add(event: SubmitEvent) {
-    event.preventDefault();
-    // Emptied at once, so that the next title can be typed while this one is saved.
-    setTitle("");
-    startTransition(async () => {
-      const { bucket, priority } = start;
-      const reason = await attempt(createTask(projectId, { title, assignees: assignee ? [assignee] : [], bucket, priority }));
-      startTransition(() => {
-        setRefusal(reason);
-        if (!reason) return;
-        setTitle((next) => next || title);
-        // It may have been closed while the task was being saved.
-        setIsOpen(true);
-      });
-    });
-  }
-
-  function close() {
-    setAssignee(start.assignee ?? "");
-    setIsOpen(false);
-  }
-
-  function giveUp() {
-    setTitle("");
-    setRefusal(null);
-    flushSync(close);
-    button.current?.focus();
-  }
-
-  // Closing it moves the cards up, so it waits for the whole click. On blur, a pressed card would slip away.
-  const closeWhenEmpty = useEffectEvent((event: MouseEvent) => {
-    if (!title && !refusal && !form.current?.contains(event.target as Node)) close();
-  });
-  useEffect(() => {
-    if (!isOpen) return;
-    const onClick = (event: MouseEvent) => closeWhenEmpty(event);
-    document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
-  }, [isOpen]);
-
-  if (!isOpen) {
-    return (
-      <button ref={button} type="button" className={styles.addTask} onClick={() => setIsOpen(true)}>
-        <AddIcon />
-        Add task
-      </button>
-    );
-  }
-  return (
-    <form
-      ref={form}
-      className={styles.newTask}
-      onSubmit={add}
-      onKeyDown={(event) => event.key === "Escape" && giveUp()}
-    >
-      <Field label="Title of the new task" hideLabel refusal={{ reason: refusal, onClose: () => setRefusal(null) }}>
-        <input
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder="Name the task"
-          autoComplete="off"
-          autoFocus
-          required
-        />
-      </Field>
-      <Field label="Assign the new task to" hideLabel>
-        <select value={assignee} onChange={(event) => setAssignee(event.target.value)}>
-          <option value="">Assign to nobody yet</option>
-          {findAssignable(members).map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Button primary>Add task</Button>
-    </form>
   );
 }

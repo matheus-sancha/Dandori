@@ -12,6 +12,7 @@ import { describeShift, formatDay } from "@/ui/day";
 import { EmptyState } from "@/ui/empty-state";
 import { CalendarIcon } from "@/ui/icons";
 import { Picker } from "@/ui/picker";
+import { Switch } from "@/ui/switch";
 import { TaskIcon } from "@/ui/status-icon";
 import { addDependency, removeDependency, undoChange, updateDependency, updateTask } from "../../actions";
 import { attempt } from "../../attempt";
@@ -216,19 +217,8 @@ function Tools({ shown, onChange, onUndo, children }: ToolsProps) {
   return (
     <div className={styles.tools}>
       {children}
-      <label>
-        <input
-          type="checkbox"
-          role="switch"
-          checked={shown.hasCriticalPath}
-          onChange={({ target }) => onChange({ hasCriticalPath: target.checked })}
-        />
-        Critical path
-      </label>
-      <label>
-        <input type="checkbox" role="switch" checked={shown.hasAllLinks} onChange={({ target }) => onChange({ hasAllLinks: target.checked })} />
-        All links
-      </label>
+      <Switch label="Critical path" isOn={shown.hasCriticalPath} onChange={(hasCriticalPath) => onChange({ hasCriticalPath })} />
+      <Switch label="All links" isOn={shown.hasAllLinks} onChange={(hasAllLinks) => onChange({ hasAllLinks })} />
       <div className={styles.end}>
         {onUndo && (
           <Button type="button" title="Undo the last change here (Ctrl+Z)" onClick={onUndo}>
