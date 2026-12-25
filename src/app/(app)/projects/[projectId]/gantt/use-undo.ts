@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useOptimistic, useState } from "react";
 import type { Outcome } from "@/model";
 
 /**
@@ -6,7 +6,8 @@ import type { Outcome } from "@/model";
  * is null when there is nothing to undo.
  */
 export function useUndo() {
-  const [last, setLast] = useState<{ undo: () => void } | null>(null);
+  const [saved, setLast] = useState<{ undo: () => void } | null>(null);
+  const [last, showLast] = useOptimistic(saved);
   const undo =
     last &&
     (() => {
@@ -27,18 +28,18 @@ export function useUndo() {
     return () => document.removeEventListener("keydown", listener);
   }, []);
 
-  /** Waits for a change. Once it is saved, `undoIt` undoes it, given the id of its activity entry. */
+  /**
+   * Waits for a change, inside the transition that makes it. Once it is saved, `undoIt` undoes it, given the id of its
+   * activity entry. Until then there is nothing to undo, and a change that wasn't made leaves the one before it.
+   */
   async function track<T>(change: Promise<Outcome<T>>, undoIt: (entry: string) => void): Promise<Outcome<T>> {
-    setLast(null);
-    let entry: string | undefined;
-    try {
-      const outcome = await change;
-      if (outcome.ok) entry = outcome.entry;
-      return outcome;
-    } finally {
-      // A change that wasn't made leaves the one before it to undo.
-      setLast((latest) => (entry ? { undo: () => undoIt(entry!) } : (latest ?? last)));
+    showLast(null);
+    const outcome = await change;
+    if (outcome.ok && outcome.entry) {
+      const { entry } = outcome;
+      setLast({ undo: () => undoIt(entry) });
     }
+    return outcome;
   }
 
   /** Makes this what undoing does, for when an undo never arrived. */
