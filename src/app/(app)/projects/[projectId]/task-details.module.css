@@ -10,6 +10,18 @@
   box-shadow: var(--shadow-high);
 }
 
+/* The same in its own place on a screen, which it fills and scrolls in. */
+.beside {
+  flex: 1;
+  min-height: 0;
+  background: var(--surface);
+  overflow-y: auto;
+}
+
+.beside :is(.title, .details) {
+  max-width: 720px;
+}
+
 .panel::backdrop {
   background: var(--shade);
 }
@@ -35,7 +47,11 @@
   overflow: hidden;
 }
 
-.panel[data-tab="activity"] .content {
+.beside[data-tab="activity"] {
+  overflow: hidden;
+}
+
+:is(.panel, .beside)[data-tab="activity"] .content {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -115,7 +131,7 @@
   height: 24px;
 }
 
-.panel textarea[data-kind="line"] {
+.content textarea[data-kind="line"] {
   min-height: 0;
   resize: none;
 }

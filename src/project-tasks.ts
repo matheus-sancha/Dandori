@@ -3,7 +3,8 @@ import type { ActivitySummary, Dependency, Member, Project, Task } from "@/model
 import { needsReviewer } from "@/rights";
 import { scheduleTasks, type TaskDates } from "@/schedule";
 
-type TasksOfProject = {
+/** A project with everything that its tasks' dates and flags follow from. */
+export type TasksOfProject = {
   project: Project;
   tasks: Task[];
   dependencies: Dependency[];

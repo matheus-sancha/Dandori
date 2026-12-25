@@ -11,13 +11,13 @@ A Next.js app with an MCP endpoint, on Vercel and Supabase. What to build is in 
 | `npx vitest run tests/mcp.test.ts` | Runs one test file |
 | `npm run db:migrate` | Applies new migrations to the database in `DATABASE_URL` |
 
-The tests build the app and call it over HTTP or in Chrome, with a stand-in for Supabase's sign-in service and a real Postgres. The rules in `commands.ts` are tested by calling it directly, on the same kind of database, and those in `schedule.ts`, `flags.ts` and `project-status.ts` with none, like what the Gantt works out in `time-line.ts` and `link-path.ts` and the Overview in `strip.ts`. On a machine without Chrome, set `CHROMIUM_PATH`.
+The tests build the app and call it over HTTP or in Chrome, with a stand-in for Supabase's sign-in service and a real Postgres. The rules in `commands.ts` are tested by calling it directly, on the same kind of database, and those in `schedule.ts`, `flags.ts`, `project-status.ts` and `brief.ts` with none, like what the Gantt works out in `time-line.ts` and `link-path.ts` and the Overview in `strip.ts`. On a machine without Chrome, set `CHROMIUM_PATH`.
 
 ## Where things go
 
 | Folder | Holds |
 |---|---|
-| `src/app/` | Pages and HTTP routes, kept thin. Screens inside the app frame are in `(app)/`. What is a person's own, such as their agents, is in `settings/`. The views of a project's tasks share what is beside them in `[projectId]/`: `project-view.ts` reads the data, `use-project-tasks.ts` adds the changes that are still being saved, and `open-task.tsx` shows the open task. A project's first page is the Overview, whose parts are in `overview/` |
+| `src/app/` | Pages and HTTP routes, kept thin. Screens inside the app frame are in `(app)/`. What is a person's own, such as their agents, is in `settings/`. The views of a project's tasks share what is beside them in `[projectId]/`: `project-view.ts` reads the data, `use-project-tasks.ts` adds the changes that are still being saved, and `open-task.tsx` shows the open task, which My brief uses too. A project's first page is the Overview, whose parts are in `overview/` |
 | `src/ui/` | The shared look: `theme.css` holds the colours and sizes, and the components use them |
 | `src/model.ts` | The shape of projects, tasks and goals, for the server and the screens. A milestone is a task of duration 0 |
 | `src/rights.ts` | What each role may do, for the commands that refuse it and the screens that don't offer it |
@@ -25,6 +25,7 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 | `src/project-tasks.ts` | Works out the dates and flags of a project's tasks from all of them together, for the screens and the tools, and lists those that need attention |
 | `src/flags.ts` | Works out what about a task needs attention: Blocked, Needs reviewer, Quiet, Late and Unplaced, and a subtask that is due outside its task's dates |
 | `src/project-status.ts` | Works out how a project is doing from its plan: its status and why, its progress and that of each milestone, its next milestone, its finish and the sentence that compares it with a baseline |
+| `src/brief.ts` | Sorts what a person has to do in all their projects into the groups of My brief, each task once and with the reason why. `needsYou` in `src/server/brief.ts` is the list behind the count in the navigation |
 | `src/subtasks.ts` | Which subtasks are open and which count, for the commands and the screens |
 | `src/server/` | Code that runs only on the server. `people.ts` says who is asking, `agents.ts` holds the agents that people own and their tokens, `apps.ts` the names of the apps that act for people, `commands.ts` makes every change to a project, `projects.ts` reads them, `activity.ts` reads what happened to tasks, with `activity-words.ts` to say it in words, and `tags.ts` reads the tags that all projects share |
 | `src/mcp/` | The tools that agents, and apps that act for people, can call, in `tools.ts`, and what the ones that read answer, in `reads.ts` |

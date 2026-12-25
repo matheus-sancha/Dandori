@@ -1,18 +1,35 @@
 import type { Metadata } from "next";
+import { loadBriefProjects } from "@/server/brief";
+import { today } from "@/server/config";
 import { requirePerson } from "@/server/people";
-import { EmptyState } from "@/ui/empty-state";
-import { BriefIcon } from "@/ui/icons";
-import { Page } from "@/ui/page";
+import { groupBuckets, listGoals } from "@/server/projects";
+import { listTags } from "@/server/tags";
+import { readOpenTask, writeViewAddress } from "../projects/[projectId]/task-address";
+import { Brief } from "./brief";
 
 export const metadata: Metadata = { title: "My brief" };
 
-export default async function MyBrief() {
-  await requirePerson("/brief");
-  return (
-    <Page title="My brief">
-      <EmptyState icon={<BriefIcon />} title="Nothing needs you">
-        Tasks that wait for you, that you’re working on and that come next will show up here.
-      </EmptyState>
-    </Page>
-  );
+/** What someone has to do in all their projects, and the task they chose from it. */
+export default async function MyBrief({ searchParams }: PageProps<"/brief">) {
+  const query = await searchParams;
+  const project = typeof query.project === "string" ? query.project : undefined;
+  const person = await requirePerson(writeViewAddress("/brief", { project, ...readOpenTask(query) }));
+  const [projects, goals, bucketsOf, allTags] = await Promise.all([
+    loadBriefProjects(person),
+    listGoals(person, null),
+    groupBuckets(person),
+    listTags(),
+  ]);
+  const day = today();
+  const views = projects.map((project) => {
+    const milestones = new Set(project.tasks.map(({ id }) => id));
+    return {
+      ...project,
+      goals: goals.filter(({ milestone }) => milestones.has(milestone)),
+      buckets: bucketsOf.get(project.project.id) ?? [],
+      allTags,
+      today: day,
+    };
+  });
+  return <Brief views={views} today={day} />;
 }

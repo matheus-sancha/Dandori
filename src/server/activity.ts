@@ -6,7 +6,7 @@ import { database } from "./database";
 import { participant } from "./projects";
 
 /** What each task's activity comes down to, by the task's id. There is nothing for someone who isn't a member of the project. */
-export async function summarizeActivity(person: Participant, projectId: string): Promise<Record<string, ActivitySummary>> {
+export async function summarizeActivity(person: Participant, projectId: string | null): Promise<Record<string, ActivitySummary>> {
   const { rows } = await database().query<ActivitySummary & { taskId: string }>(
     `select tasks.id as "taskId", count(note)::integer as notes, coalesce(max(entries.id), 0)::text as "lastEntry",
        to_char(coalesce(max(at), tasks.created_at) at time zone $3, 'YYYY-MM-DD') as "lastDay",
@@ -22,7 +22,7 @@ export async function summarizeActivity(person: Participant, projectId: string):
      join dandori.memberships on memberships.project_id = tasks.project_id
      left join dandori.activity_entries entries on entries.task_id = tasks.id
      left join dandori.people on people.id = author_id
-     where tasks.project_id = $1 and memberships.person_id = $2 group by tasks.id`,
+     where ($1::uuid is null or tasks.project_id = $1) and memberships.person_id = $2 group by tasks.id`,
     [projectId, person.id, timeZone()],
   );
   return Object.fromEntries(rows.map(({ taskId, ...activity }) => [taskId, activity]));
