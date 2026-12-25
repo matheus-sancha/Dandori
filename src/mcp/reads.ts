@@ -6,6 +6,7 @@ import { noSuchProject, noSuchTask } from "@/server/commands";
 import { today } from "@/server/config";
 import { findProjectId, listBuckets, listGoals, listMembers, listPlans, listSprints } from "@/server/projects";
 import { nameAuthor } from "@/ui/author-words";
+import { describeRecurrence } from "@/ui/recurrence-words";
 
 /*
  * What the tools answer, written for a reader who has only this answer: it names people, buckets, sprints and other tasks
@@ -131,6 +132,8 @@ async function openPlan(caller: Participant, { project, tasks, dependencies }: P
     bucket: task.bucket?.name ?? null,
     sprint: task.sprint?.name ?? null,
     tags: task.tags.map(({ name }) => name),
+    // Only for a task that comes back on fixed dates, which has no part in the plan.
+    repeats: task.repeat ? describeRecurrence(task.repeat.recurrence) : null,
     flags: flagsOf(task).map(({ label }) => label),
   });
   return { describeTask, nameMembers };

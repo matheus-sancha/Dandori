@@ -39,6 +39,7 @@ const listTasks = (plan: Plan) =>
       actualStart: null,
       actualFinish: null,
       pauses: [],
+      repeat: null,
       ...task,
     }),
   );
@@ -205,4 +206,13 @@ test("the completed tasks are counted out of all but the Cancelled ones and the 
   const plan = { hall: completed, food: {}, posters: running, clown: cancelled, doors: { ...milestone, ...completed } };
   expect(countCompleted(listTasks(plan))).toEqual({ completed: 1, all: 3 });
   expect(countCompleted([])).toEqual({ completed: 0, all: 0 });
+});
+
+test("a project with only recurring tasks has nothing planned", () => {
+  const recurrence = { every: 1, unit: "day" as const, weekdays: [], start: "2026-06-01", end: null };
+  const plan = { chore: { ...completed, repeat: { series: "chore", date: "2026-06-01", recurrence, createdBy: "ada", next: null } } };
+  expect(summarize(plan)).toEqual({ status: { name: "Not started", reason: "No tasks yet" }, progress: null, nextMilestone: null, finish: null });
+  expect(describeFinish({ project, tasks: listTasks(plan), dependencies: [], baseline: null }, "2026-06-01")).toBe(
+    "Nothing is planned yet, apart from recurring tasks",
+  );
 });

@@ -1,4 +1,4 @@
-import type { Task } from "@/model";
+import { isInPlan, type Task } from "@/model";
 import { addDays, fitDuration, hasStarted, type ScheduledTask, type TaskDates } from "@/schedule";
 
 /** Where someone holds a bar: anywhere on it to move it, or at its right end to change how long the task takes. */
@@ -17,6 +17,9 @@ export function dragBar(task: ScheduledTask, { start, finish }: TaskDates, grip:
   return { fields: { duration: fitted.duration }, dates: { start, finish: fitted.finish } };
 }
 
-/** Whether a bar can be held there. The day a task really started or finished is a fact, which no drag changes. */
-export const canHold = (task: Pick<Task, "status" | "actualStart">, grip: Grip) =>
-  task.status !== "Completed" && (grip === "end" || !hasStarted(task));
+/**
+ * Whether a bar can be held there. The day a task really started or finished is a fact, which no drag changes, and a repeat
+ * starts on its own date.
+ */
+export const canHold = (task: Pick<Task, "status" | "actualStart" | "repeat">, grip: Grip) =>
+  task.status !== "Completed" && (grip === "end" || (!hasStarted(task) && isInPlan(task)));

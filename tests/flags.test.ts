@@ -16,7 +16,7 @@ const flags = ({ status = "On Going", blockedBy = null, lastDay = "2026-03-10", 
   /** The last day of its sprint, when it is in one. */
   sprintEnd?: string | null;
   dates?: TaskDates;
-}) => listFlags({ status, blockedBy, lastDay, needsReviewer, isLinked, duration, deadline, sprint: sprintEnd ? { id: "1", name: "Sprint 1", start: "2026-03-01", end: sprintEnd } : null, dates }, quietDays, today).map(({ label }) => label);
+}) => listFlags({ status, blockedBy, lastDay, needsReviewer, isLinked, duration, deadline, sprint: sprintEnd ? { id: "1", name: "Sprint 1", start: "2026-03-01", end: sprintEnd } : null, repeat: null, dates }, quietDays, today).map(({ label }) => label);
 
 test("a running task is quiet once its last entry is as old as the limit", () => {
   expect(flags({ lastDay: "2026-03-08" })).toEqual([]);

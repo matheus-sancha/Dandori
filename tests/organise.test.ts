@@ -433,7 +433,7 @@ test("whoever may not change a task reads its bucket, tags and files, and can't 
   await details(grace).getByText("Catering").waitFor();
   await details(grace).getByText("Medium").waitFor();
   await details(grace).getByRole("link", { name: "Menu" }).waitFor();
-  expect(await details(grace).getByRole("button").allTextContents()).toEqual(["", "Take this task", "Add subtask"]);
+  expect(await details(grace).getByRole("button").allTextContents()).toEqual(["", "Take this task", "Make it repeat", "Add subtask"]);
   expect(await details(grace).getByRole("textbox").count()).toBe(1);
 });
 

@@ -161,6 +161,7 @@ test("a task needs only a title", async () => {
     actualStart: null,
     actualFinish: null,
     pauses: [],
+    repeat: null,
   });
 });
 

@@ -1,4 +1,4 @@
-import type { Member, Subtask, Task } from "@/model";
+import type { Member, Repeat, Subtask, Task } from "@/model";
 
 /** What a member's role can allow. The spec's table under "Members and rights" says who may do what. */
 export type Action =
@@ -38,6 +38,10 @@ export const mayReview = (member: Pick<Member, "id">, task: Pick<Task, "status" 
 /** Whether nobody checks a task yet that an agent works on, which someone has to before it can be Completed. */
 export const needsReviewer = (task: Pick<Task, "assignees" | "reviewer">, members: Pick<Member, "id" | "kind">[]) =>
   !task.reviewer && members.some(({ id, kind }) => kind === "agent" && task.assignees.includes(id));
+
+/** Whether a member can change how often a task repeats, or stop it. Whoever made it recurring can too, whoever holds it. */
+export const mayChangeRecurrence = (member: Pick<Member, "id" | "role">, { createdBy }: Repeat) =>
+  member.role === "Lead" || (member.id === createdBy && may(member, "add tasks"));
 
 /** Whether a member can change a subtask, which its own assignees can too. */
 export const mayChangeSubtask = (member: Pick<Member, "id" | "role">, task: Pick<Task, "assignees">, subtask: Pick<Subtask, "assignees">) =>

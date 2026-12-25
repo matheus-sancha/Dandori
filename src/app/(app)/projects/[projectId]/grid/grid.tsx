@@ -8,6 +8,7 @@ import { EmptyState } from "@/ui/empty-state";
 import { FlagLabel } from "@/ui/flag-label";
 import { ChevronDownIcon, SubtasksIcon } from "@/ui/icons";
 import { TaskIcon } from "@/ui/status-icon";
+import { RepeatMark } from "@/ui/repeat-mark";
 import { Switch } from "@/ui/switch";
 import { findAssignees } from "../assignees";
 import { NewTask } from "../board/new-task";
@@ -118,6 +119,7 @@ export function Grid(view: ProjectView) {
                         <Link href={address} data-milestone={isMilestone(task)} prefetch={false} onNavigate={open}>
                           {task.title}
                         </Link>
+                        {task.repeat && <RepeatMark repeat={task.repeat} />}
                         {flag && <FlagLabel flag={flag} />}
                       </span>
                     </span>

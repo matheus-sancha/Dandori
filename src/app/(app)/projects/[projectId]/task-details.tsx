@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import type { Flag } from "@/flags";
 import {
+  isInPlan,
   isMilestone,
   priorities,
   taskStatuses,
@@ -33,10 +34,13 @@ import { Tabs } from "@/ui/tabs";
 import {
   addDependency,
   addSubtask,
+  changeRecurrence,
   claimTask,
   correctActualDates,
+  makeRecurring,
   postNote,
   removeDependency,
+  stopRecurrence,
   updateDependency,
   updateSubtask,
   updateTag,
@@ -49,6 +53,7 @@ import { EditableField, parseNumber } from "./editable-field";
 import { Fact } from "./fact";
 import { LinkedTasks } from "./linked-tasks";
 import { MilestoneFields, MilestoneGoals } from "./milestone-details";
+import { Repeats } from "./repeats";
 import { Review } from "./review";
 import { StatusCircle } from "./status-circle";
 import { Subtasks } from "./subtasks";
@@ -282,7 +287,7 @@ export function TaskDetails({
                       </select>
                     </Field>
                   )}
-                  {sprints.length > 0 && (
+                  {sprints.length > 0 && isInPlan(task) && (
                     <Field label="Sprint">
                       <select
                         value={task.sprint?.id ?? ""}
@@ -335,18 +340,22 @@ export function TaskDetails({
                     value={String(task.duration)}
                     save={(duration) => save({ duration: parseNumber(duration) })}
                   />
-                  <EditableField
-                    label="Earliest start"
-                    kind="date"
-                    value={task.earliestStart ?? ""}
-                    save={(earliestStart) => save({ earliestStart: earliestStart || null })}
-                  />
-                  <EditableField
-                    label="Deadline"
-                    kind="date"
-                    value={task.deadline ?? ""}
-                    save={(deadline) => save({ deadline: deadline || null })}
-                  />
+                  {isInPlan(task) && (
+                    <>
+                      <EditableField
+                        label="Earliest start"
+                        kind="date"
+                        value={task.earliestStart ?? ""}
+                        save={(earliestStart) => save({ earliestStart: earliestStart || null })}
+                      />
+                      <EditableField
+                        label="Deadline"
+                        kind="date"
+                        value={task.deadline ?? ""}
+                        save={(deadline) => save({ deadline: deadline || null })}
+                      />
+                    </>
+                  )}
                   {canSetProgress && (
                     <EditableField
                       label="Progress in %"
@@ -396,6 +405,18 @@ export function TaskDetails({
                 {!canCorrect && task.actualFinish && <Fact name="Finished">{formatDay(task.actualFinish)}</Fact>}
               </dl>
             </div>
+          )}
+          {!isMilestone(task) && (
+            <Repeats
+              task={task}
+              dates={dates}
+              isLinked={dependencies.some(({ predecessor, successor }) => predecessor === task.id || successor === task.id)}
+              viewer={viewer}
+              today={today}
+              make={(recurrence) => settle(makeRecurring(task, recurrence))}
+              change={(recurrence) => settle(changeRecurrence(task, recurrence))}
+              stop={() => settle(stopRecurrence(task))}
+            />
           )}
           {canChange ? (
             <div className={styles.notes}>
@@ -468,7 +489,10 @@ function Surround({ isBeside, title, tab, onClose, children }: SurroundProps) {
       className={styles.panel}
       data-tab={tab}
       aria-label={title}
-      onClose={onClose}
+      onClose={(event) => {
+        // A question that is asked in the window closes on its own.
+        if (event.target === event.currentTarget) onClose();
+      }}
       onPointerDown={(event) => {
         // The shade around the panel belongs to the dialog itself.
         if (event.target === event.currentTarget) event.currentTarget.close();

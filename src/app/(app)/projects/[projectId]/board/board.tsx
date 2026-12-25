@@ -20,6 +20,7 @@ import {
 } from "@/ui/icons";
 import { Picker } from "@/ui/picker";
 import { PriorityIcon } from "@/ui/priority-icon";
+import { RepeatMark } from "@/ui/repeat-mark";
 import { StatusIcon } from "@/ui/status-icon";
 import { tagColor } from "@/ui/tag-color";
 import { findAssignees } from "../assignees";
@@ -275,6 +276,7 @@ function Card({ task, address, dueDate, assignees, notes, wait, flags, canMove, 
           <span className={styles.facts}>
             <span>{task.duration === 1 ? "1 day" : `${task.duration} days`}</span>
             {task.status !== "Completed" && task.progress > 0 && <span>{task.progress}%</span>}
+            {task.repeat && <RepeatMark repeat={task.repeat} />}
             <SubtaskCount task={task} />
             <FileCount count={task.attachments.length} />
             <NoteCount count={notes} />

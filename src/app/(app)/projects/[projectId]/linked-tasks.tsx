@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { dependencyTypes, isMilestone, type Dependency, type DependencyType, type Task } from "@/model";
+import { dependencyTypes, isInPlan, isMilestone, type Dependency, type DependencyType, type Task } from "@/model";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { CloseIcon, EditIcon } from "@/ui/icons";
@@ -37,7 +37,7 @@ export function LinkedTasks({ task, tasks, dependencies, canChange, add, ...othe
   const linksIn = dependencies.filter(({ successor }) => successor === task.id);
   const linksOut = dependencies.filter(({ predecessor }) => predecessor === task.id);
   const linked = new Set([...linksIn, ...linksOut].flatMap(({ predecessor, successor }) => [predecessor, successor]));
-  const free = tasks.filter(({ id }) => id !== task.id && !linked.has(id));
+  const free = isInPlan(task) ? tasks.filter((other) => other.id !== task.id && !linked.has(other.id) && isInPlan(other)) : [];
   if (linked.size === 0 && (!canChange || free.length === 0)) return null;
   const shared = { task, tasks, free, canChange, ...others };
   return (

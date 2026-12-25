@@ -1,4 +1,4 @@
-import { isMilestone, type Baseline, type Dependency, type Project, type Task } from "@/model";
+import { isInPlan, isMilestone, type Baseline, type Dependency, type Project, type Task } from "@/model";
 import { copyPlan, countDrift, findFinish, findMissedDay, scheduleTasks, type TaskDates } from "@/schedule";
 import { describeDelay, describeShift, formatDay } from "@/ui/day";
 
@@ -8,7 +8,7 @@ export const projectStatuses = ["Off track", "At risk", "On track", "Not started
 /** How a project is doing, and why in a few words. It is worked out from the plan, and nobody sets it. */
 export type ProjectStatus = { name: (typeof projectStatuses)[number]; reason: string };
 
-/** What it takes to see how a project is doing. */
+/** What it takes to see how a project is doing, which its recurring tasks don't change. */
 export type ProjectPlan = {
   project: Project;
   tasks: Task[];
@@ -29,7 +29,8 @@ export type ProjectSummary = {
 
 type PlannedTask = { task: Task; dates: TaskDates };
 
-export function summarizeProject({ project, tasks, dependencies, baseline }: ProjectPlan, today: string): ProjectSummary {
+export function summarizeProject({ project, tasks: allTasks, dependencies, baseline }: ProjectPlan, today: string): ProjectSummary {
+  const tasks = allTasks.filter(isInPlan);
   const dates = scheduleTasks(project, tasks, dependencies, today);
   const plan = copyPlan(tasks, dates);
   const finish = findFinish(plan);
@@ -46,7 +47,7 @@ export function summarizeProject({ project, tasks, dependencies, baseline }: Pro
 export function describeFinish(plan: ProjectPlan, today: string): string {
   const { project, tasks, dependencies, baseline } = plan;
   const { status, finish } = summarizeProject(plan, today);
-  if (!finish) return "Every task is cancelled";
+  if (!finish) return tasks.some(isInPlan) ? "Every task is cancelled" : "Nothing is planned yet, apart from recurring tasks";
   const isCompleted = status.name === "Completed";
   const dates = scheduleTasks(project, tasks, dependencies, today);
   const last = tasks.find((task) => isMilestone(task) && dates.get(task.id)?.finish === finish);
@@ -101,8 +102,8 @@ const listOpenMilestones = (tasks: Task[], dates: Map<string, TaskDates>): Plann
 
 const missesDeadline = ({ task, dates }: PlannedTask) => findMissedDay(dates, [task.deadline]) !== null;
 
-/** The tasks that a project's progress counts, which leaves out milestones and Cancelled tasks. */
-const listCounted = (tasks: Task[]) => tasks.filter((task) => !isMilestone(task) && task.status !== "Cancelled");
+/** The tasks that a project's progress counts, which leaves out milestones, repeats and Cancelled tasks. */
+const listCounted = (tasks: Task[]) => tasks.filter((task) => !isMilestone(task) && isInPlan(task) && task.status !== "Cancelled");
 
 /** How many of some tasks are Completed, out of all that count. */
 export function countCompleted(tasks: Task[]): { completed: number; all: number } {

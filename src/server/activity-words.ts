@@ -1,6 +1,7 @@
-import type { Attachment, Bucket, Dependency, Sprint, Tag } from "@/model";
+import type { Attachment, Bucket, Dependency, Repeat, Sprint, Tag } from "@/model";
 import { formatDay } from "@/ui/day";
 import { describeLink } from "@/ui/link-words";
+import { describeRecurrence, nameDates } from "@/ui/recurrence-words";
 
 /** A change as `commands.ts` wrote it down. */
 export type SavedChange = {
@@ -80,6 +81,20 @@ const wordings: Record<string, Wording> = {
   dueDate: (_, to) => [to ? `set the due date to ${formatDay(to as string)}` : "removed the due date"],
   bucket: (from, to) => [to ? `moved it to the bucket "${(to as Bucket).name}"` : `took it out of the bucket "${(from as Bucket).name}"`],
   sprint: (from, to) => [to ? `moved it to the sprint "${(to as Sprint).name}"` : `took it out of the sprint "${(from as Sprint).name}"`],
+  repeat: (from, to) => {
+    const [before, after] = [from, to] as [Repeat | null, Repeat];
+    const how = describeRecurrence(after.recurrence);
+    if (!before) return [`made it repeat ${how}`];
+    if (!after.next && before.next && JSON.stringify(before.recurrence) === JSON.stringify(after.recurrence)) return ["stopped it from repeating"];
+    if (after.next && !before.next) return [`made it repeat again, ${how}`];
+    const was = describeRecurrence(before.recurrence);
+    return [was === how ? "changed how it repeats" : `changed how it repeats from ${was} to ${how}`];
+  },
+  comesBackOn: (_, to) => [`made it come back on ${formatDay(to as string)}`],
+  skippedDates: (_, to) => {
+    const dates = listOf<string>(to);
+    return [`skipped the ${dates.length > 1 ? "repeats" : "repeat"} of ${nameDates(dates)}`];
+  },
   assignees: (from, to, names) => {
     const { added, removed } = compare(listOf<string>(from), listOf<string>(to), (id) => id);
     const nameAll = (ids: string[]) => listInWords(ids.map((id) => names.get(id) ?? "someone"));

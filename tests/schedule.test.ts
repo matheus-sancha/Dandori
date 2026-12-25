@@ -34,6 +34,7 @@ const unstarted = {
   actualStart: null,
   actualFinish: null,
   pauses: [],
+  repeat: null,
 } satisfies Omit<ScheduledTask, "id">;
 
 const dependencies = (links: Link[]): Dependency[] =>
@@ -349,4 +350,31 @@ test.each<[string, Partial<ScheduledTask>, string, { duration: number; finish: s
     const dates = scheduleTasks({ startDate: "2026-06-01" }, [{ ...task!, duration: fitted.duration }], [], today);
     expect(dates.get("A")).toEqual({ start, finish: fitted.finish });
   }
+});
+
+/** A repeat of a task that comes every Monday. */
+const repeatOf = (date: string): ScheduledTask["repeat"] => ({
+  series: "chore",
+  date,
+  recurrence: { every: 1, unit: "week", weekdays: ["Monday"], start: "2026-06-01", end: null },
+  createdBy: "ada",
+  next: null,
+});
+
+test("a repeat keeps its own dates, whatever day it is, and what really happened replaces them once it is done", () => {
+  const chore = { duration: 3, repeat: repeatOf("2026-05-25") };
+  const plan = (task: Partial<ScheduledTask>) => schedule({ A: { ...chore, ...task } }, [], { today: "2026-06-10" }).A;
+  expect(plan({})).toBe("05-25 to 05-27");
+  expect(plan({ status: "On Going", actualStart: "2026-06-08" })).toBe("05-25 to 05-27");
+  expect(plan({ status: "Completed", actualStart: "2026-06-08", actualFinish: "2026-06-09" })).toBe("06-08 to 06-09");
+  const [task] = complete({ A: { ...chore, status: "On Going", actualStart: "2026-06-08" } });
+  expect(fitDuration(task!, "2026-05-25", "2026-05-28", "2026-06-10")).toEqual({ duration: 4, finish: "2026-05-28" });
+  expect(fitDuration(task!, "2026-05-25", "2026-05-20", "2026-06-10")).toEqual({ duration: 1, finish: "2026-05-25" });
+});
+
+test("a repeat is left out of the critical path, baselines and the finish", () => {
+  const tasks = { A: { duration: 3 }, B: {}, C: { duration: 9, repeat: repeatOf("2026-08-03") } };
+  expect(findPath(tasks, [["A", "B"]])).toEqual({ slack: { A: 0, B: 0 }, critical: ["A-B"] });
+  const all = complete(tasks);
+  expect(Object.keys(copyPlan(all, scheduleTasks({ startDate: "2026-06-01" }, all, [], "2026-06-01")))).toEqual(["A", "B"]);
 });
