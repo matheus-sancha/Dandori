@@ -55,10 +55,16 @@
   background: var(--on-accent);
 }
 
+.end {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+}
+
 .zooms {
   display: flex;
   gap: 2px;
-  margin-left: auto;
 }
 
 .zooms button {
@@ -109,7 +115,7 @@
 .header {
   position: sticky;
   top: 0;
-  z-index: 4;
+  z-index: 5;
   height: 40px;
   background: var(--surface);
 }
@@ -117,7 +123,7 @@
 .name {
   position: sticky;
   left: 0;
-  z-index: 3;
+  z-index: 4;
   display: flex;
   flex: none;
   align-items: center;
@@ -132,6 +138,7 @@
   position: relative;
   flex: none;
   overflow: clip;
+  user-select: none;
 }
 
 .column {
@@ -211,6 +218,35 @@
 .bar[data-completed="true"],
 .bar[data-completed="true"] span {
   background: var(--line-strong);
+}
+
+.bar[data-movable="true"] {
+  cursor: grab;
+}
+
+.bar[data-movable="true"]:active {
+  cursor: grabbing;
+}
+
+/* It reaches past the end, so that there is room to hold a bar of a few pixels in the middle too. */
+.barEnd {
+  position: absolute;
+  z-index: 1;
+  width: 12px;
+  cursor: ew-resize;
+}
+
+.newDates {
+  position: absolute;
+  top: 10px;
+  z-index: 3;
+  padding: 2px 6px;
+  border-radius: var(--corner);
+  background: var(--surface);
+  box-shadow: var(--shadow-low);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
 }
 
 .baseline {
@@ -361,8 +397,16 @@
     min-height: 40px;
   }
 
-  .zooms {
+  .end {
     margin-left: 0;
+  }
+
+  .bar[data-movable="true"] {
+    cursor: inherit;
+  }
+
+  .barEnd {
+    display: none;
   }
 
   .chart {

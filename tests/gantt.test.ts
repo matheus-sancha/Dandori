@@ -34,7 +34,7 @@ afterAll(async () => {
 beforeEach(async () => {
   page = await chrome.newPage({ baseURL: app.url, storageState: session, viewport: { width: 1280, height: 800 } });
   [{ id: project }] = (await run("insert into dandori.projects (name, start_date) values ('Spring fair', '2098-06-01') returning id")) as [{ id: string }];
-  await run("insert into dandori.memberships (project_id, person_id, role) select $1, id, 'Lead' from dandori.people", [project]);
+  await run("insert into dandori.memberships (project_id, person_id, role) select $1, id, 'Lead' from dandori.people where github_login = 'ada-l'", [project]);
   await run(
     `insert into dandori.tasks (project_id, title, duration, progress, status, created_at)
      select $1, title, duration, progress, status, now() + place * interval '1 second'
@@ -259,6 +259,167 @@ test("on a phone only the Gantt scrolls sideways, and the names stay in sight", 
   expect(scrolling[0]).toContain("chart");
   await bar("Book the hall").evaluate((bar) => bar.closest("[class*=chart]")!.scrollBy(500, 0));
   expect((await measure(page.getByText("Book the hall"))).x).toBeLessThan(phone.width / 2);
+});
+
+const end = (title: string) => row(title).getByTitle("Drag to change the duration");
+const undoButton = () => page.getByRole("button", { name: "Undo" });
+const datesOf = (title: string) => bar(title).getAttribute("title").then((text) => text!.split(",")[0]);
+/** What is saved of a task's plan. */
+const readPlan = async (title: string) =>
+  (await run('select duration, earliest_start::text as "earliestStart" from dandori.tasks where project_id = $1 and title = $2', [project, title]))[0];
+
+/** Holds something in its middle and takes it over some days, without letting go. In days a day is 40 pixels wide. */
+async function hold(grip: ReturnType<Page["locator"]>, days: number) {
+  const { x, y, width, height } = (await grip.boundingBox())!;
+  const [fromX, atY] = [x + width / 2, y + height / 2];
+  await page.mouse.move(fromX, atY);
+  await page.mouse.down();
+  await page.mouse.move(fromX + days * 40, atY, { steps: 5 });
+}
+
+async function drag(grip: ReturnType<Page["locator"]>, days: number) {
+  await hold(grip, days);
+  await page.mouse.up();
+}
+
+test("dropping a bar later sets its earliest start and moves what depends on it, and undo puts both back once", async () => {
+  await page.goto(`${gantt}?zoom=day`);
+  await bar("Print the posters").waitFor();
+  expect(await undoButton().count()).toBe(0);
+  const before = await measure(bar("Print the posters"));
+  await hold(bar("Print the posters"), 3);
+  // The new dates show while the bar is held, and nothing else moves yet.
+  await page.getByText("07/06/98 to 08/06/98", { exact: true }).waitFor();
+  expect((await measure(bar("Print the posters"))).x).toBeCloseTo(before.x + 120, 0);
+  expect(await datesOf("Open the fair")).toBe("06/06/98");
+  await page.mouse.up();
+  await expect.poll(() => datesOf("Open the fair")).toBe("09/06/98");
+  expect(await datesOf("Print the posters")).toBe("07/06/98 to 08/06/98");
+  await undoButton().waitFor();
+  expect(await readPlan("Print the posters")).toEqual({ duration: 2, earliestStart: "2098-06-07" });
+  // Letting go of it isn't a click.
+  expect(await page.getByRole("dialog").count()).toBe(0);
+
+  await undoButton().click();
+  await expect.poll(() => datesOf("Open the fair")).toBe("06/06/98");
+  await expect.poll(() => readPlan("Print the posters")).toEqual({ duration: 2, earliestStart: null });
+  expect(await datesOf("Print the posters")).toBe("04/06/98 to 05/06/98");
+  expect(await undoButton().count()).toBe(0);
+});
+
+test("a bar that is dropped earlier than it can start goes back and says why, and nothing is saved", async () => {
+  await run("update dandori.tasks set earliest_start = '2098-06-08' where project_id = $1 and title = 'Print the posters'", [project]);
+  await page.goto(`${gantt}?zoom=day`);
+  await drag(bar("Print the posters"), -5);
+  await page.getByText("Print the posters: It can’t start before 04/06/98, because it waits on “Book the hall”.").waitFor();
+  expect(await datesOf("Print the posters")).toBe("08/06/98 to 09/06/98");
+  expect(await readPlan("Print the posters")).toEqual({ duration: 2, earliestStart: "2098-06-08" });
+  expect(await undoButton().count()).toBe(0);
+
+  // As early as its link allows is fine.
+  await drag(bar("Print the posters"), -4);
+  await expect.poll(() => datesOf("Print the posters")).toBe("04/06/98 to 05/06/98");
+  await expect.poll(() => page.getByRole("alert").filter({ hasText: "Print the posters" }).count()).toBe(0);
+
+  await drag(bar("Order the food"), -1);
+  await page.getByText("Order the food: It can’t start before 01/06/98, when the project starts.").waitFor();
+});
+
+test("dragging the end changes the duration in whole days, never below 1, and Ctrl+Z undoes it", async () => {
+  await page.goto(`${gantt}?zoom=day`);
+  await drag(end("Print the posters"), 2.3);
+  await expect.poll(() => datesOf("Open the fair")).toBe("08/06/98");
+  await expect.poll(() => readPlan("Print the posters")).toEqual({ duration: 4, earliestStart: null });
+  await drag(end("Print the posters"), -9);
+  await expect.poll(() => datesOf("Print the posters")).toBe("04/06/98");
+  await expect.poll(() => readPlan("Print the posters")).toEqual({ duration: 1, earliestStart: null });
+  await undoButton().waitFor();
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => datesOf("Print the posters")).toBe("04/06/98 to 07/06/98");
+  await expect.poll(() => readPlan("Print the posters")).toEqual({ duration: 4, earliestStart: null });
+  // Only the last drag can be undone.
+  await page.keyboard.press("Control+z");
+  expect(await undoButton().count()).toBe(0);
+  expect(await readPlan("Print the posters")).toEqual({ duration: 4, earliestStart: null });
+});
+
+test("undo is refused when someone else has changed the task since", async () => {
+  await page.goto(`${gantt}?zoom=day`);
+  await drag(bar("Order the food"), 2);
+  await undoButton().waitFor();
+  await run("insert into dandori.people (id, github_login, name) values ('7c1d2f43-2b9e-4c58-8d17-9e2a4b6c8d02', 'grace-h', 'Grace Hopper') on conflict do nothing");
+  await run(
+    `insert into dandori.activity_entries (project_id, task_id, author_id, action, changes)
+     select project_id, id, '7c1d2f43-2b9e-4c58-8d17-9e2a4b6c8d02', 'changed the task', '{"notes": {"from": "", "to": "Ask twice"}}'
+     from dandori.tasks where project_id = $1 and title = 'Order the food'`,
+    [project],
+  );
+  await undoButton().click();
+  await page.getByText("Order the food: Grace Hopper has changed this task since, so that can't be undone any more.").waitFor();
+  await expect.poll(() => datesOf("Order the food")).toBe("03/06/98");
+  expect(await undoButton().count()).toBe(0);
+});
+
+test("a task that has started can only be resized, and a Completed one and a milestone can't be dragged at all", async () => {
+  await run(
+    `update dandori.tasks set status = 'On Going', actual_start = current_date - 2, duration = 5 where project_id = $1 and title = 'Book the hall'`,
+    [project],
+  );
+  await run(
+    `update dandori.tasks set status = 'Completed', actual_start = current_date - 2, actual_finish = current_date where project_id = $1 and title = 'Order the food'`,
+    [project],
+  );
+  await run("insert into dandori.tasks (project_id, title, duration) values ($1, 'Hall is ready', 0)", [project]);
+  await run("update dandori.projects set start_date = current_date - 2 where id = $1", [project]);
+  await page.goto(`${gantt}?zoom=day`);
+  await bar("Book the hall").waitFor();
+  const before = await datesOf("Book the hall");
+  for (const title of ["Book the hall", "Order the food", "Hall is ready"]) {
+    await drag(bar(title), 2);
+    // Where there is nothing to drag, it is a click on the row.
+    await page.getByRole("dialog", { name: title }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+  }
+  expect(await datesOf("Book the hall")).toBe(before);
+  expect([await end("Order the food").count(), await end("Hall is ready").count()]).toEqual([0, 0]);
+  await drag(end("Book the hall"), 1);
+  await expect.poll(() => readPlan("Book the hall")).toEqual({ duration: 6, earliestStart: null });
+});
+
+test("a member drags only the bars of their own tasks", async () => {
+  await run("update dandori.memberships set role = 'Member' where project_id = $1", [project]);
+  await run(
+    `insert into dandori.task_assignees (task_id, project_id, person_id)
+     select tasks.id, project_id, people.id from dandori.tasks, dandori.people where project_id = $1 and title = 'Print the posters' and github_login = 'ada-l'`,
+    [project],
+  );
+  await page.goto(`${gantt}?zoom=day`);
+  await bar("Order the food").waitFor();
+  expect(await page.getByTitle("Drag to change the duration").count()).toBe(1);
+  const before = await measure(bar("Order the food"));
+  await hold(bar("Order the food"), 3);
+  expect(await measure(bar("Order the food"))).toEqual(before);
+  await page.mouse.up();
+  // For a bar that can't be dragged this is a click on its row.
+  await page.getByRole("dialog", { name: "Order the food" }).waitFor();
+  await page.keyboard.press("Escape");
+  await drag(bar("Print the posters"), 1);
+  await expect.poll(() => readPlan("Print the posters")).toEqual({ duration: 2, earliestStart: "2098-06-05" });
+  expect(await readPlan("Order the food")).toEqual({ duration: 1, earliestStart: null });
+});
+
+test("at phone width nothing on the Gantt can be dragged", async () => {
+  await page.setViewportSize(phone);
+  await page.goto(`${gantt}?zoom=day`);
+  await bar("Book the hall").waitFor();
+  expect(await end("Book the hall").isVisible()).toBe(false);
+  const before = await measure(bar("Book the hall"));
+  await hold(bar("Book the hall"), 1);
+  expect(await measure(bar("Book the hall"))).toEqual(before);
+  await page.mouse.up();
+  expect(await undoButton().count()).toBe(0);
+  expect(await readPlan("Book the hall")).toEqual({ duration: 3, earliestStart: null });
 });
 
 test("a project with nothing to draw says what to do instead", async () => {

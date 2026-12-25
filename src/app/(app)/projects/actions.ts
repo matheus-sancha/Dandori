@@ -65,6 +65,11 @@ export async function updateTask(
   return show(await commands.updateTask(await requireBoardUser(projectId), { taskId: id, ...fields }));
 }
 
+/** Undoes a change of a task's duration or earliest start, given the id of its activity entry. */
+export async function undoChange(projectId: string, entryId: string) {
+  return show(await commands.undoChange(await requireBoardUser(projectId), { entryId }));
+}
+
 export async function setTaskStatus({ projectId, id }: TaskAddress, status: TaskStatus) {
   return show(await commands.setTaskStatus(await requireBoardUser(projectId), { taskId: id, status }));
 }

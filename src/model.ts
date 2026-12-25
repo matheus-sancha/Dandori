@@ -230,4 +230,11 @@ export type ActivityEntry = {
 export type ActivityPage = { entries: ActivityEntry[]; hasOlder: boolean };
 
 /** What came of asking for a change: the changed thing, or why it was refused. */
-export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };
+export type Outcome<T> =
+  | {
+      ok: true;
+      value: T;
+      /** The id of the activity entry that says what changed, when a command wrote one. It is what undoing the change needs. */
+      entry?: string;
+    }
+  | { ok: false; reason: string };

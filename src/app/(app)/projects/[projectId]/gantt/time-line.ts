@@ -6,7 +6,7 @@ export const zooms = ["day", "week", "month"] as const;
 export type Zoom = (typeof zooms)[number];
 
 /** How wide a day is, in pixels. */
-const dayWidths: Record<Zoom, number> = { day: 40, week: 18, month: 6 };
+export const dayWidths: Record<Zoom, number> = { day: 40, week: 18, month: 6 };
 /** Wide enough to fill most screens, also when the project is short. */
 const leastWidth = 1600;
 /** Room before the first day, for a link that leads around the start of a bar there. */

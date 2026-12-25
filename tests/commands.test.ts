@@ -27,6 +27,7 @@ import {
   setTaskStatus,
   submitForReview,
   takeBaseline,
+  undoChange,
   updateBucket,
   updateDependency,
   updateGoal,
@@ -1837,4 +1838,62 @@ test("an update can also move a task, which happens together with its other chan
     reason: "Ada Lovelace has to approve this task first. Move it to In Review to hand it over.",
   });
   expect((await listEntries()).length).toBe(entries.length + 1);
+});
+
+/** Changes the task as whoever drags its bar, and answers the id of the entry about it. */
+async function replan(author: Participant, fields: { duration?: number; earliestStart?: string | null }) {
+  const outcome = await updateTask(author, { taskId: task.id, ...fields });
+  done(outcome);
+  return (outcome as { entry?: string }).entry!;
+}
+
+test("undoing a change of a task's duration or earliest start puts back exactly what it was, once", async () => {
+  await replan(ada, { duration: 4 });
+  const later = await replan(ada, { earliestStart: "2026-03-09" });
+  expect(done(await undoChange(ada, { entryId: later }))).toMatchObject({ duration: 4, earliestStart: null });
+  const reason = "The task's duration or earliest start has changed again since, so that can't be undone any more.";
+  expect(await undoChange(ada, { entryId: later })).toEqual({ ok: false, reason });
+
+  await replan(ada, { earliestStart: "2026-03-12" });
+  const longer = await replan(ada, { duration: 6 });
+  expect(done(await undoChange(ada, { entryId: longer }))).toMatchObject({ duration: 4, earliestStart: "2026-03-12" });
+  const { entries } = await listActivity(ada, { taskId: task.id, limit: 1 });
+  expect(entries).toMatchObject([{ kind: "change", text: "changed the duration from 6 days to 4 days" }]);
+});
+
+test("a change can't be undone once someone else has changed the task, and their note doesn't count", async () => {
+  await add(grace);
+  const entryId = await replan(ada, { duration: 4 });
+  // What the author changed themselves, or anyone changed on another task, is no reason either.
+  done(await updateTask(ada, { taskId: task.id, assign: [grace.id] }));
+  done(await postNote(grace, { taskId: task.id, text: "Four days it is" }));
+  done(await createTask(grace, { projectId: project.id, title: "Hang the lights" }));
+  expect(done(await undoChange(ada, { entryId }))).toMatchObject({ duration: 1, assignees: [grace.id] });
+
+  const second = await replan(ada, { duration: 4 });
+  done(await updateTask(grace, { taskId: task.id, title: "Book a bigger hall" }));
+  const reason = "Grace Hopper has changed this task since, so that can't be undone any more.";
+  expect(await undoChange(ada, { entryId: second })).toEqual({ ok: false, reason });
+  expect(await readTask()).toMatchObject({ duration: 4, title: "Book a bigger hall" });
+});
+
+test("only whoever made a change undoes it, while they may change the task, and only a duration or an earliest start", async () => {
+  await add(grace);
+  done(await updateTask(ada, { taskId: task.id, assign: [grace.id] }));
+  const byGrace = await replan(grace, { duration: 4 });
+  const noSuchChange = { ok: false, reason: "There is no such change of yours that can be undone." };
+  expect(await undoChange(ada, { entryId: byGrace })).toEqual(noSuchChange);
+  done(await updateTask(ada, { taskId: task.id, unassign: [grace.id] }));
+  expect(await undoChange(grace, { entryId: byGrace })).toEqual({
+    ok: false,
+    reason: "Only the Lead and whoever a task is assigned to can change it.",
+  });
+
+  const renamed = await updateTask(ada, { taskId: task.id, title: "Book a bigger hall", duration: 5 });
+  const noted = await postNote(ada, { taskId: task.id, text: "Bigger" });
+  for (const outcome of [renamed, noted]) {
+    expect(await undoChange(ada, { entryId: (outcome as { entry?: string }).entry! })).toEqual(noSuchChange);
+  }
+  expect(await undoChange(ada, { entryId: "the last one" })).toEqual(noSuchChange);
+  expect(await readTask()).toMatchObject({ title: "Book a bigger hall", duration: 5 });
 });
