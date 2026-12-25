@@ -34,16 +34,36 @@ export function scheduleTasks(
 
   function planDates(planned: ScheduledTask): TaskDates {
     const { id, duration, earliestStart } = planned;
-    const required = (linksInto.get(id) ?? []).flatMap((link) => {
-      const task = scheduled.get(link.predecessor);
-      return task ? [requireStart(link, findDates(task), planned)] : [];
-    });
-    const start = latest(startDate, today, ...(earliestStart ? [earliestStart] : []), ...required);
+    const findDatesOf = (id: string) => {
+      const task = scheduled.get(id);
+      return task && findDates(task);
+    };
+    const { day } = findFirstStart({ startDate }, planned, linksInto.get(id) ?? [], findDatesOf, today);
+    const start = latest(day, earliestStart ?? day);
     return { start, finish: isMilestone(planned) ? start : addDays(start, duration - 1) };
   }
 
   scheduled.forEach(findDates);
   return dates;
+}
+
+/** The first day a task can start, and the link that keeps it from starting earlier, or null when no link does. */
+export type FirstStart = { day: string; link: Dependency | null };
+
+/** Works out how early a task that hasn't started could start if it had no earliest start of its own. */
+export function findFirstStart(
+  { startDate }: Pick<Project, "startDate">,
+  task: ScheduledTask,
+  linksInto: Dependency[],
+  /** The dates of a task that it waits on. A Cancelled one has none. */
+  findDatesOf: (id: string) => TaskDates | undefined,
+  today: string,
+): FirstStart {
+  const required = linksInto.flatMap((link): FirstStart[] => {
+    const dates = findDatesOf(link.predecessor);
+    return dates ? [{ day: requireStart(link, dates, task), link }] : [];
+  });
+  return required.reduce((first, next) => (next.day > first.day ? next : first), { day: latest(startDate, today), link: null });
 }
 
 /**
@@ -67,15 +87,29 @@ export const hasStarted = <T extends Pick<Task, "status" | "actualStart">>(task:
 
 /** The dates of a task that has started, or null when it hasn't. */
 function findActualDates(task: ScheduledTask, today: string): TaskDates | null {
-  const { duration, actualStart, actualFinish, pauses } = task;
+  const { duration, actualStart, actualFinish } = task;
   // One that was completed without being On Going first started on the day it finished, as far as anyone knows.
   if (actualFinish) return { start: actualStart ?? actualFinish, finish: actualFinish };
   if (!hasStarted(task)) return null;
   const start = task.actualStart;
-  // Only the days after it started count.
-  const pausedDays = pauses.map(({ from, to }) => Math.max(0, countDays(latest(from, start), to ?? today)));
-  const daysPaused = pausedDays.reduce((sum, days) => sum + days, 0);
-  return { start, finish: latest(addDays(start, duration - 1 + daysPaused), today) };
+  return { start, finish: latest(addDays(start, duration - 1 + countDaysPaused(task, today)), today) };
+}
+
+/** For how many days a task was Paused since it started. */
+function countDaysPaused(task: ScheduledTask, today: string): number {
+  if (!hasStarted(task)) return 0;
+  const pausedDays = task.pauses.map(({ from, to }) => Math.max(0, countDays(latest(from, task.actualStart), to ?? today)));
+  return pausedDays.reduce((sum, days) => sum + days, 0);
+}
+
+/**
+ * The duration that makes an open task finish on a day, given when it starts, and the day it then finishes. That is another
+ * day when it can't be done: a task takes at least 1 day, and one that has started never finishes before today.
+ */
+export function fitDuration(task: ScheduledTask, start: string, finish: string, today: string): { duration: number; finish: string } {
+  const daysPaused = countDaysPaused(task, today);
+  const fitted = latest(finish, addDays(start, daysPaused), ...(hasStarted(task) ? [today] : []));
+  return { duration: countDays(start, fitted) + 1 - daysPaused, finish: fitted };
 }
 
 /** What decides when a project finishes. */

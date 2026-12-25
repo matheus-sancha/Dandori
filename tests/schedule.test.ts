@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Dependency } from "../src/model.ts";
-import { copyPlan, countDrift, findCriticalPath, findMissedDay, scheduleTasks, waitsOn, type ScheduledTask } from "../src/schedule.ts";
+import { copyPlan, countDrift, findCriticalPath, findFirstStart, findMissedDay, fitDuration, scheduleTasks, waitsOn, type ScheduledTask } from "../src/schedule.ts";
 
 type Link = [predecessor: string, successor: string, type?: Dependency["type"], delay?: number];
 
@@ -276,4 +276,54 @@ test("a plan without tasks has no finish to count from", () => {
   expect(countDrift(plan({ M: "2026-06-04" }, 0), plan({ A: "2026-06-04" }))).toBeNull();
   expect(countDrift({}, plan({ A: "2026-06-04" }))).toBeNull();
   expect(countDrift(plan({ A: "2026-06-04" }), {})).toBeNull();
+});
+
+/** The first day B could start without an earliest start of its own, and the task that keeps it from starting earlier. */
+function findFirst(tasks: Record<string, Partial<ScheduledTask>>, links: Link[], { startDate = "2026-06-01", today = "2026-06-01" } = {}) {
+  const all = complete(tasks);
+  const between = dependencies(links);
+  const dates = scheduleTasks({ startDate }, all, between, today);
+  const linksInto = between.filter(({ successor }) => successor === "B");
+  const { day, link } = findFirstStart({ startDate }, all.find(({ id }) => id === "B")!, linksInto, (id) => dates.get(id), today);
+  return [day.slice(5), link?.predecessor ?? null];
+}
+
+test("a task's first possible start is what its links, the project's start and today allow, whatever its own earliest start is", () => {
+  const tasks = { A: { duration: 3 }, B: { earliestStart: "2026-06-20" }, C: { duration: 5 } };
+  expect(findFirst(tasks, [["A", "B"], ["C", "B"]])).toEqual(["06-06", "C"]);
+  expect(findFirst(tasks, [["A", "B", "Start to Start", 1]])).toEqual(["06-02", "A"]);
+  expect(findFirst(tasks, [])).toEqual(["06-01", null]);
+  expect(findFirst(tasks, [], { today: "2026-06-09" })).toEqual(["06-09", null]);
+  // A link that allows an earlier day than the project's start isn't what holds it back, and neither is a Cancelled task.
+  expect(findFirst(tasks, [["A", "B", "Finish to Start", -5]])).toEqual(["06-01", null]);
+  expect(findFirst({ ...tasks, C: { duration: 5, status: "Cancelled" } }, [["C", "B"]])).toEqual(["06-01", null]);
+});
+
+test.each<[string, Partial<ScheduledTask>, string, { duration: number; finish: string }]>([
+  ["one that hasn't started", {}, "2026-06-04", { duration: 4, finish: "2026-06-04" }],
+  ["one that would take no time", {}, "2026-05-20", { duration: 1, finish: "2026-06-01" }],
+  ["a running one", { status: "On Going", actualStart: "2026-06-01" }, "2026-06-12", { duration: 12, finish: "2026-06-12" }],
+  ["a running one, back to before today", { status: "On Going", actualStart: "2026-06-01" }, "2026-06-03", { duration: 10, finish: "2026-06-10" }],
+  [
+    "one that was paused for two days",
+    { status: "On Going", actualStart: "2026-06-01", pauses: [{ from: "2026-06-03", to: "2026-06-05" }] },
+    "2026-06-12",
+    { duration: 10, finish: "2026-06-12" },
+  ],
+  [
+    "one that started today and was only paused before",
+    { status: "On Going", actualStart: "2026-06-10", pauses: [{ from: "2026-06-03", to: "2026-06-05" }] },
+    "2026-06-12",
+    { duration: 3, finish: "2026-06-12" },
+  ],
+])("a duration is fitted to the day a task has to finish: %s", (_, fields, finish, fitted) => {
+  const [task] = complete({ A: fields });
+  const start = task!.actualStart ?? "2026-06-01";
+  const today = "2026-06-10";
+  expect(fitDuration(task!, start, finish, today)).toEqual(fitted);
+  // The Scheduler agrees, for a task that starts on that day.
+  if (task!.actualStart) {
+    const dates = scheduleTasks({ startDate: "2026-06-01" }, [{ ...task!, duration: fitted.duration }], [], today);
+    expect(dates.get("A")).toEqual({ start, finish: fitted.finish });
+  }
 });

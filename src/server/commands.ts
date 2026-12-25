@@ -95,6 +95,7 @@ const memberId = z.uuid(noSuchMember);
 const role = z.enum(roles, "There is no such role.");
 const status = z.enum(taskStatuses, "There is no such status.");
 const assignees = z.array(z.uuid("A task can only be assigned to members of its project.")).describe("The ids of members");
+const noSuchChange = "There is no such change of yours that can be undone.";
 const noSuchMilestone = "There is no such milestone in this project.";
 const milestoneId = z.uuid(noSuchMilestone);
 const milestoneTitle = z.string().trim().min(1, "Give the milestone a title.").max(200, "Keep the title under 200 characters.");
@@ -154,6 +155,7 @@ export const updateTaskInput = z.object({
   attach: z.array(attachment).optional(),
   detach: z.array(z.uuid("There is no such file on this task.")).optional().describe("The ids of files"),
 });
+export const undoChangeInput = z.object({ entryId: z.string(noSuchChange).regex(/^\d{1,18}$/, noSuchChange) });
 export const createMilestoneInput = z.object({ projectId, title: milestoneTitle, ...z.object({ notes, deadline }).partial().shape });
 export const createGoalInput = z.object({ projectId, statement, milestone: milestoneId.describe("The milestone that reaches it") });
 export const updateGoalInput = z.object({ goalId, statement: statement.optional(), milestone: milestoneId.optional() });
@@ -440,6 +442,41 @@ export function updateTask(author: Participant, input: z.input<typeof updateTask
     await addAttachments(db, taskId, attach);
     const task = await readTask(db, taskId);
     return { value: task, entries: [...(moved?.entries ?? []), describeTaskChange("changed the task", before, task)] };
+  });
+}
+
+/** What a drag on the Gantt changes, and so what can be undone. */
+const undoableFields = ["duration", "earliestStart"] as const;
+
+/**
+ * Puts back what a task's duration and earliest start were before a change, which its activity entry names. Only whoever
+ * made that change can undo it, and only while nobody else has changed the task since.
+ */
+export function undoChange(author: Participant, input: z.input<typeof undoChangeInput>): Promise<Outcome<Task>> {
+  return change(author, undoChangeInput, input, async (db, { entryId }) => {
+    const { rows: entries } = await db.query<{ taskId: string; changes: Changes }>(
+      `select task_id as "taskId", changes from dandori.activity_entries
+       where id = $1 and author_id = $2 and task_id is not null and subtask_id is null and note is null`,
+      [entryId, author.id],
+    );
+    const undone = entries[0];
+    const isUndoable = (field: string) => undoableFields.some((undoable) => undoable === field);
+    if (!undone || !Object.keys(undone.changes).every(isUndoable)) throw new Refusal(noSuchChange);
+    const { taskId, changes } = undone;
+    const before = await enterTask(db, author, taskId, "change a task");
+    const { rows: others } = await db.query<Pick<Participant, "name">>(
+      `select name from dandori.activity_entries entries join dandori.people on people.id = author_id
+       where task_id = $1 and entries.id > $2 and author_id <> $3 and note is null order by entries.id desc limit 1`,
+      [taskId, entryId, author.id],
+    );
+    if (others[0]) throw new Refusal(`${others[0].name} has changed this task since, so that can't be undone any more.`);
+    if (undoableFields.some((field) => changes[field] && changes[field].to !== before[field])) {
+      throw new Refusal("The task's duration or earliest start has changed again since, so that can't be undone any more.");
+    }
+    const { duration, earliestStart } = { ...before, ...Object.fromEntries(Object.entries(changes).map(([field, { from }]) => [field, from])) };
+    await db.query("update dandori.tasks set duration = $2, earliest_start = $3 where id = $1", [taskId, duration, earliestStart]);
+    const task = await readTask(db, taskId);
+    return { value: task, entries: [describeTaskChange("changed the task", before, task)] };
   });
 }
 
@@ -806,12 +843,14 @@ async function change<Schema extends z.ZodType, T>(
   try {
     await db.query("begin");
     const { value, entries } = await write(db, checked.data);
+    const written: string[] = [];
     for (const entry of entries) {
       // Saving something as it already was isn't a change.
-      if (entry.note || Object.keys(entry.changes).length > 0) await addEntry(db, author, entry);
+      if (entry.note || Object.keys(entry.changes).length > 0) written.push(await addEntry(db, author, entry));
     }
     await db.query("commit");
-    return { ok: true, value };
+    // What else follows from the change, such as a milestone that is reached, comes after its own entry.
+    return { ok: true, value, entry: written[0] };
   } catch (error) {
     await db.query("rollback").catch((failure) => (broken = failure));
     if (error instanceof Refusal) return { ok: false, reason: error.message };
@@ -822,14 +861,16 @@ async function change<Schema extends z.ZodType, T>(
   }
 }
 
-async function addEntry(db: PoolClient, author: Participant, entry: NewEntry) {
+/** Writes an entry, and answers its id. */
+async function addEntry(db: PoolClient, author: Participant, entry: NewEntry): Promise<string> {
   const { projectId, taskId, subtaskId, memberId, action, changes, note } = entry;
   const app = author.kind === "person" ? author.app : null;
-  await db.query(
+  const { rows } = await db.query<{ id: string }>(
     `insert into dandori.activity_entries (project_id, task_id, subtask_id, member_id, author_id, app, action, changes, note, is_blocked)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id::text`,
     [projectId, taskId, subtaskId, memberId, author.id, app, action, changes, note?.text, note?.isBlocked ?? false],
   );
+  return rows[0]!.id;
 }
 
 function differences(before: Record<string, unknown>, after: Record<string, unknown>): Changes {
