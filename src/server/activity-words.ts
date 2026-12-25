@@ -1,4 +1,4 @@
-import type { Attachment, Bucket, Dependency, Tag } from "@/model";
+import type { Attachment, Bucket, Dependency, Sprint, Tag } from "@/model";
 import { formatDay } from "@/ui/day";
 import { describeLink } from "@/ui/link-words";
 
@@ -79,6 +79,7 @@ const wordings: Record<string, Wording> = {
   priority: fromTo("priority"),
   dueDate: (_, to) => [to ? `set the due date to ${formatDay(to as string)}` : "removed the due date"],
   bucket: (from, to) => [to ? `moved it to the bucket "${(to as Bucket).name}"` : `took it out of the bucket "${(from as Bucket).name}"`],
+  sprint: (from, to) => [to ? `moved it to the sprint "${(to as Sprint).name}"` : `took it out of the sprint "${(from as Sprint).name}"`],
   assignees: (from, to, names) => {
     const { added, removed } = compare(listOf<string>(from), listOf<string>(to), (id) => id);
     const nameAll = (ids: string[]) => listInWords(ids.map((id) => names.get(id) ?? "someone"));

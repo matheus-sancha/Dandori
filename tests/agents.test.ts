@@ -13,6 +13,7 @@ import {
   createGoal,
   createMilestone,
   createProject,
+  createSprint,
   createTask,
   createTaskInput,
   postNote,
@@ -202,6 +203,7 @@ test("an agent reads a project and a task in full, with the dates and flags that
   project = done(await createProject(ada, { name: "Spring fair", startDate: "2090-03-01" }));
   done(await addMember(ada, { projectId: project.id, memberId: engineer.id, role: "Member" }));
   const [bucket] = done(await addBucket(ada, { projectId: project.id, name: "Venue" }));
+  const sprint = done(await createSprint(ada, { projectId: project.id, name: "Sprint 1", start: "2090-03-01", end: "2090-03-14" }));
   const visit = await addTask("Visit the halls", { duration: 3 });
   const book = await addTask("Book the hall", {
     duration: 2,
@@ -209,6 +211,7 @@ test("an agent reads a project and a task in full, with the dates and flags that
     deadline: "2090-03-04",
     assignees: [engineer.id],
     bucket: bucket!.id,
+    sprint: sprint.id,
     tags: ["urgent-call"],
     attachments: [{ name: "Offer", url: "https://example.com/offer" }],
   });
@@ -236,6 +239,7 @@ test("an agent reads a project and a task in full, with the dates and flags that
       { ...you, kind: "agent", role: "Member", owner: { id: ada.id, name: "Ada Lovelace" } },
     ],
     buckets: [{ id: bucket!.id, name: "Venue" }],
+    sprints: [sprint],
     goals: [{ statement: "A fair for the whole street", milestone: { id: milestone.id, title: "Hall booked", status: "Not Started" } }],
   });
 
@@ -255,6 +259,7 @@ test("an agent reads a project and a task in full, with the dates and flags that
     assignees: [you],
     reviewer: null,
     bucket: "Venue",
+    sprint: "Sprint 1",
     tags: ["urgent-call"],
     flags: ["Blocked", "Needs reviewer", "Late, deadline 04/03/90"],
   };

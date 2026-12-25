@@ -44,6 +44,18 @@ export type Member = Participant & { role: Role };
 /** One of the groups a project's Lead sorts its tasks into. */
 export type Bucket = { id: string; name: string };
 
+/**
+ * A time box in a project's plan. Its tasks aren't planned to start before it does, and are Late when they are planned to
+ * finish after it ends. The sprints of one project don't overlap.
+ */
+export type Sprint = {
+  id: string;
+  name: string;
+  start: string;
+  /** Its last day, which can be the one it starts on. */
+  end: string;
+};
+
 /** A word to find related tasks by. All projects share one list. */
 export type Tag = { id: string; name: string; color: TagColor };
 
@@ -114,6 +126,8 @@ export type Task = {
   /** The id of the member who has to approve it before it is Completed. They aren't one of the assignees. */
   reviewer: string | null;
   bucket: Bucket | null;
+  /** A milestone has none. */
+  sprint: Sprint | null;
   /** In the order they were added, and so are the attachments. */
   tags: Tag[];
   attachments: Attachment[];
@@ -127,8 +141,8 @@ export type Task = {
 };
 
 /**
- * A task of duration 0: a moment to work toward, and not work itself. It has no assignees or subtasks. It is Not Started
- * until everything before it is done, and then completes by itself.
+ * A task of duration 0: a moment to work toward, and not work itself. It has no assignees, subtasks or sprint. It is Not
+ * Started until everything before it is done, and then completes by itself.
  */
 export type Milestone = Task & { duration: 0 };
 

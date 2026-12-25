@@ -90,7 +90,7 @@ const allColumns = () => page.getByRole("switch", { name: "All columns" });
 const details = (title: string) => page.getByRole("dialog", { name: title });
 
 const mainColumns = ["Title", "Status", "Assigned to", "Planned start", "Planned finish", "Progress", "Bucket"];
-const extraColumns = ["Priority", "Duration", "Earliest start", "Deadline", "Reviewer", "Tags", "Actual start", "Actual finish"];
+const extraColumns = ["Sprint", "Priority", "Duration", "Earliest start", "Deadline", "Reviewer", "Tags", "Actual start", "Actual finish"];
 
 test("the Grid has a row for every task, with its main facts and its most pressing flag", async () => {
   await planFair();
@@ -114,15 +114,20 @@ test("the Grid has a row for every task, with its main facts and its most pressi
 
 test("the other columns are one click away and stay after a reload", async () => {
   await planFair();
+  await run(
+    `with sprint as (insert into dandori.sprints (project_id, name, starts_on, ends_on) values ($1, 'Sprint 1', '2098-06-01', '2098-06-14') returning id)
+     update dandori.tasks set sprint_id = (select id from sprint) where project_id = $1 and title = 'Print the posters'`,
+    [project],
+  );
   await page.goto(grid);
   await allColumns().click();
   await expect.poll(headers).toEqual([...mainColumns, ...extraColumns]);
   await page.reload();
   expect(await headers()).toEqual([...mainColumns, ...extraColumns]);
   const extras = async (title: string) => (await cells(title)).slice(6).map((text) => text.replace(/\s+/g, " "));
-  expect(await extras("Book the hall")).toEqual(["Medium", "3 days", "", "", "G Grace Hopper", "", "20/05/98", "22/05/98"]);
-  expect(await extras("Print the posters")).toEqual(["Urgent", "2 days", "", "01/06/98", "", "Paper", "", ""]);
-  expect(await extras("Hire a clown")).toEqual(["Medium", "1 day", "", "", "", "", "", ""]);
+  expect(await extras("Book the hall")).toEqual(["", "Medium", "3 days", "", "", "G Grace Hopper", "", "20/05/98", "22/05/98"]);
+  expect(await extras("Print the posters")).toEqual(["Sprint 1", "Urgent", "2 days", "", "01/06/98", "", "Paper", "", ""]);
+  expect(await extras("Hire a clown")).toEqual(["", "Medium", "1 day", "", "", "", "", "", ""]);
 });
 
 test("a click on a header sorts by it, another one reverses that, and empty cells come last both ways", async () => {

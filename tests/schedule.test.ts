@@ -30,6 +30,7 @@ const unstarted = {
   status: "Not Started",
   duration: 1,
   earliestStart: null,
+  sprint: null,
   actualStart: null,
   actualFinish: null,
   pauses: [],
@@ -72,6 +73,24 @@ test("an earliest start pushes a task and what follows it, and never pulls one f
   expect(schedule({ A: { duration: 3, earliestStart: "2026-06-05" }, B: {} }, links)).toEqual({ A: "06-05 to 06-07", B: "06-08 to 06-08" });
   expect(schedule({ A: { duration: 3 }, B: { earliestStart: "2026-06-02" } }, links)).toMatchObject({ B: "06-04 to 06-04" });
   expect(schedule({ A: { duration: 3 }, B: { earliestStart: "2026-06-09" } }, links)).toMatchObject({ B: "06-09 to 06-09" });
+});
+
+const juneSprint = (start: string, end: string) => ({ id: start, name: "Sprint", start: `2026-06-${start}`, end: `2026-06-${end}` });
+
+test("a task isn't planned to start before its sprint, and what follows it moves along", () => {
+  const sprint = juneSprint("08", "14");
+  const links: Link[] = [["A", "B"]];
+  expect(schedule({ A: { duration: 3, earliestStart: "2026-06-02", sprint }, B: {} }, links)).toEqual({ A: "06-08 to 06-10", B: "06-11 to 06-11" });
+  // The sprint only holds it back, so a later earliest start, link or today still counts.
+  expect(schedule({ A: { earliestStart: "2026-06-10", sprint }, B: { sprint } }, links)).toEqual({ A: "06-10 to 06-10", B: "06-11 to 06-11" });
+  expect(schedule({ A: { sprint } }, [], { today: "2026-06-12" })).toEqual({ A: "06-12 to 06-12" });
+});
+
+test("a sprint doesn't move a task that has started or finished", () => {
+  const sprint = juneSprint("08", "14");
+  const running = { status: "On Going", actualStart: "2026-06-02", duration: 3, sprint } as const;
+  const completed = { status: "Completed", actualStart: "2026-06-01", actualFinish: "2026-06-02", sprint } as const;
+  expect(schedule({ A: running, B: completed }, [], { today: "2026-06-03" })).toEqual({ A: "06-02 to 06-04", B: "06-01 to 06-02" });
 });
 
 test("a project that starts in the future is planned from its start, also over the end of a year", () => {
@@ -288,7 +307,7 @@ function findFirst(tasks: Record<string, Partial<ScheduledTask>>, links: Link[],
   return [day.slice(5), link?.predecessor ?? null];
 }
 
-test("a task's first possible start is what its links, the project's start and today allow, whatever its own earliest start is", () => {
+test("a task's first possible start is what its links, its sprint, the project's start and today allow, whatever its own earliest start is", () => {
   const tasks = { A: { duration: 3 }, B: { earliestStart: "2026-06-20" }, C: { duration: 5 } };
   expect(findFirst(tasks, [["A", "B"], ["C", "B"]])).toEqual(["06-06", "C"]);
   expect(findFirst(tasks, [["A", "B", "Start to Start", 1]])).toEqual(["06-02", "A"]);
@@ -297,6 +316,10 @@ test("a task's first possible start is what its links, the project's start and t
   // A link that allows an earlier day than the project's start isn't what holds it back, and neither is a Cancelled task.
   expect(findFirst(tasks, [["A", "B", "Finish to Start", -5]])).toEqual(["06-01", null]);
   expect(findFirst({ ...tasks, C: { duration: 5, status: "Cancelled" } }, [["C", "B"]])).toEqual(["06-01", null]);
+  // Its sprint holds it back too, unless a link does so for longer.
+  const sprint = juneSprint("04", "14");
+  expect(findFirst({ ...tasks, B: { sprint } }, [])).toEqual(["06-04", null]);
+  expect(findFirst({ ...tasks, B: { sprint } }, [["C", "B"]])).toEqual(["06-06", "C"]);
 });
 
 test.each<[string, Partial<ScheduledTask>, string, { duration: number; finish: string }]>([

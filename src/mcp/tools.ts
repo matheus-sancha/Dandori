@@ -25,7 +25,7 @@ export function registerTools(server: McpServer, caller: Participant): void {
     "get_project",
     {
       title: "Get a project",
-      description: "Reads one project: how it is doing, your role in it, its members, its buckets and its goals. Use list_tasks for its tasks.",
+      description: "Reads one project: how it is doing, your role in it, its members, its buckets, its sprints and its goals. Use list_tasks for its tasks.",
       inputSchema: z.object({ projectId }),
       annotations,
     },

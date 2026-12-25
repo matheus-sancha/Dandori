@@ -4,12 +4,12 @@ import { workOutTasks } from "@/project-tasks";
 import { listActivity, summarizeActivity } from "@/server/activity";
 import { noSuchProject, noSuchTask } from "@/server/commands";
 import { today } from "@/server/config";
-import { findProjectId, listBuckets, listGoals, listMembers, listPlans } from "@/server/projects";
+import { findProjectId, listBuckets, listGoals, listMembers, listPlans, listSprints } from "@/server/projects";
 import { nameAuthor } from "@/ui/author-words";
 
 /*
- * What the tools answer, written for a reader who has only this answer: it names people, buckets and other tasks beside
- * their ids, and has what the screens work out. A tool that finds nothing for the caller answers why, as a string.
+ * What the tools answer, written for a reader who has only this answer: it names people, buckets, sprints and other tasks
+ * beside their ids, and has what the screens work out. A tool that finds nothing for the caller answers why, as a string.
  */
 
 /** How many of a task's latest entries are enough to see where it stands. */
@@ -20,9 +20,10 @@ export const listProjects = async (caller: Participant) => (await listPlans(call
 export async function getProject(caller: Participant, projectId: string) {
   const [plan] = await listPlans(caller, projectId);
   if (!plan) return noSuchProject;
-  const [members, buckets, goals] = await Promise.all([
+  const [members, buckets, sprints, goals] = await Promise.all([
     listMembers(caller, projectId),
     listBuckets(caller, projectId),
+    listSprints(caller, projectId),
     listGoals(caller, projectId),
   ]);
   const { quietDays } = plan.project;
@@ -38,6 +39,7 @@ export async function getProject(caller: Participant, projectId: string) {
       ...(member.kind === "agent" && { owner: member.owner }),
     })),
     buckets,
+    sprints,
     goals: goals.map(({ statement, milestone }) => ({ statement, milestone: findTask(plan.tasks, milestone) })),
   };
 }
@@ -127,6 +129,7 @@ async function openPlan(caller: Participant, { project, tasks, dependencies }: P
     assignees: nameMembers(task.assignees),
     reviewer: nameMembers(task.reviewer ? [task.reviewer] : [])[0] ?? null,
     bucket: task.bucket?.name ?? null,
+    sprint: task.sprint?.name ?? null,
     tags: task.tags.map(({ name }) => name),
     flags: flagsOf(task).map(({ label }) => label),
   });

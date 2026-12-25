@@ -19,6 +19,7 @@ import {
   type Participant,
   type Person,
   type Project,
+  type Sprint,
   type Subtask,
   type Tag,
   type Task,
@@ -27,6 +28,7 @@ import {
 import { may, mayChangeSubtask, mayReview, needsReviewer, type Action } from "@/rights";
 import { copyPlan, scheduleTasks, waitsOn } from "@/schedule";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
+import { formatDay } from "@/ui/day";
 import { isAllowed, today } from "./config";
 import { database } from "./database";
 import {
@@ -38,6 +40,7 @@ import {
   listDependencies,
   listMembers,
   listPeopleToAdd,
+  listSprints,
   listTasks,
   projectColumns,
   taskColumns,
@@ -109,6 +112,13 @@ const noSuchBucket = "There is no such bucket in this project.";
 const bucketId = z.uuid(noSuchBucket).describe("A bucket's id");
 const noSuchPlace = "A bucket's place is a whole number, where 1 is the first.";
 const bucketName = z.string().trim().min(1, "Give the bucket a name.").max(100, "Keep the bucket's name under 100 characters.");
+const noSuchSprint = "There is no such sprint in this project.";
+const sprint = z.uuid(noSuchSprint).describe("A sprint's id. The task isn't planned to start before the sprint does, and is Late when it is planned to finish after it ends");
+const sprintName = z.string().trim().min(1, "Give the sprint a name.").max(100, "Keep the sprint's name under 100 characters.");
+const sprintStart = z.iso.date("Give the day the sprint starts, such as 2026-01-31.").describe("YYYY-MM-DD");
+const sprintEnd = z.iso.date("Give the day the sprint ends, such as 2026-01-31.").describe("Its last day, YYYY-MM-DD");
+const unknownSprint = "There is no such sprint, or you aren't a member of its project.";
+const sprintId = z.uuid(unknownSprint);
 const tagName = z.string().trim().min(1, "Give the tag a name.").max(50, "Keep the tag under 50 characters.");
 const tags = z.array(tagName).describe("Their names. An agent can only use tags that exist");
 const noSuchTag = "There is no such tag.";
@@ -141,7 +151,7 @@ export const updateTagInput = z.object({
 export const createTaskInput = z.object({
   projectId,
   title,
-  ...z.object({ notes, duration, earliestStart, deadline, priority, assignees, bucket: bucketId, tags, attachments: z.array(attachment) }).partial()
+  ...z.object({ notes, duration, earliestStart, deadline, priority, assignees, bucket: bucketId, sprint, tags, attachments: z.array(attachment) }).partial()
     .shape,
 });
 export const updateTaskInput = z.object({
@@ -150,6 +160,7 @@ export const updateTaskInput = z.object({
   earliestStart: earliestStart.nullable().optional(),
   deadline: deadline.nullable().optional(),
   bucket: bucketId.nullable().optional(),
+  sprint: sprint.nullable().optional(),
   // What to add and what to take off, not the whole list, so that two people who change it don't undo each other.
   ...z.object({ assign: assignees, unassign: assignees, tag: tags, untag: tags }).partial().shape,
   attach: z.array(attachment).optional(),
@@ -160,6 +171,9 @@ export const createMilestoneInput = z.object({ projectId, title: milestoneTitle,
 export const createGoalInput = z.object({ projectId, statement, milestone: milestoneId.describe("The milestone that reaches it") });
 export const updateGoalInput = z.object({ goalId, statement: statement.optional(), milestone: milestoneId.optional() });
 export const removeGoalInput = z.object({ goalId });
+export const createSprintInput = z.object({ projectId, name: sprintName, start: sprintStart, end: sprintEnd });
+export const updateSprintInput = z.object({ sprintId, ...createSprintInput.omit({ projectId: true }).partial().shape });
+export const removeSprintInput = z.object({ sprintId });
 export const takeBaselineInput = z.object({ projectId, name: baselineName });
 export const renameBaselineInput = z.object({ baselineId, name: baselineName });
 export const deleteBaselineInput = z.object({ baselineId });
@@ -383,7 +397,7 @@ export function updateTag(author: Participant, input: z.input<typeof updateTagIn
 /** Adds a task. Whoever adds it may fill it in at once, also when it isn't theirs to change afterwards. */
 export function createTask(author: Participant, input: z.input<typeof createTaskInput>): Promise<Outcome<Task>> {
   return change(author, createTaskInput, input, async (db, { projectId, ...fields }) => {
-    const { title, notes, duration, earliestStart, deadline, priority, assignees = [], bucket, tags = [], attachments = [] } = fields;
+    const { title, notes, duration, earliestStart, deadline, priority, assignees = [], bucket, sprint, tags = [], attachments = [] } = fields;
     await enterProject(db, author, projectId, "add tasks");
     const { rows } = await db.query<{ id: string }>(
       `insert into dandori.tasks (project_id, title, notes, duration, priority, earliest_start, deadline)
@@ -393,6 +407,7 @@ export function createTask(author: Participant, input: z.input<typeof createTask
     const { id } = rows[0]!;
     await setAssignees(db, author, "task", { id, projectId, assignees: [] }, assignees);
     if (bucket) await setBucket(db, author, { id, projectId }, bucket);
+    if (sprint) await setSprint(db, author, { id, projectId }, sprint);
     await addTags(db, author, id, tags);
     await addAttachments(db, id, attachments);
     const task = await readTask(db, id);
@@ -407,7 +422,7 @@ export function createTask(author: Participant, input: z.input<typeof createTask
  */
 export function updateTask(author: Participant, input: z.input<typeof updateTaskInput>): Promise<Outcome<Task>> {
   return change(author, updateTaskInput, input, async (db, { taskId, status, ...fields }) => {
-    const { title, notes, duration, progress, priority, bucket } = fields;
+    const { title, notes, duration, progress, priority, bucket, sprint } = fields;
     const { assign = [], unassign = [], tag = [], untag = [], attach = [], detach = [] } = fields;
     const move = status && (await enterMove(db, author, taskId));
     const moved = move && (await moveByHand(db, author, move.role, move.task, status));
@@ -416,7 +431,7 @@ export function updateTask(author: Participant, input: z.input<typeof updateTask
       throw new Refusal(`A milestone is part of the plan, which can't be changed through ${author.app}. Open Dandori to change it.`);
     }
     const { earliestStart = before.earliestStart, deadline = before.deadline } = fields;
-    if ([duration, progress, fields.earliestStart, fields.assign].some((given) => given !== undefined)) refuseMilestone(before);
+    if ([duration, progress, fields.earliestStart, sprint, fields.assign].some((given) => given !== undefined)) refuseMilestone(before);
     if (progress !== undefined && before.status === "Completed") {
       throw new Refusal("A Completed task is always at 100%. Move it to another status to change its progress.");
     }
@@ -432,6 +447,7 @@ export function updateTask(author: Participant, input: z.input<typeof updateTask
     );
     await setAssignees(db, author, "task", before, [...before.assignees.filter((id) => !unassign.includes(id)), ...assign]);
     if (bucket !== undefined) await setBucket(db, author, before, bucket);
+    if (sprint !== undefined) await setSprint(db, author, before, sprint);
     await db.query(
       `delete from dandori.task_tags using dandori.tags
        where tags.id = tag_id and task_id = $1 and lower(name) in (select lower(untag) from unnest($2::text[]) as untag)`,
@@ -560,6 +576,47 @@ export function removeGoal(author: Participant, input: z.input<typeof removeGoal
     const { projectId, goal } = await enterGoal(db, author, goalId);
     await db.query("delete from dandori.goals where id = $1", [goalId]);
     return { value: goal, entries: describeGoalChange(projectId, goal, null) };
+  });
+}
+
+/** Adds a time box to the plan. Tasks are put in it one by one. */
+export function createSprint(author: Participant, input: z.input<typeof createSprintInput>): Promise<Outcome<Sprint>> {
+  return change(author, createSprintInput, input, async (db, { projectId, ...planned }) => {
+    await enterProject(db, author, projectId, "change the plan");
+    refuseMisplaced(planned, await listSprints(author, projectId, db));
+    const { rows } = await db.query<Pick<Sprint, "id">>(
+      "insert into dandori.sprints (project_id, name, starts_on, ends_on) values ($1, $2, $3, $4) returning id",
+      [projectId, planned.name, planned.start, planned.end],
+    );
+    const sprint = { ...rows[0]!, ...planned };
+    return { value: sprint, entries: [describeSprintChange(projectId, "added a sprint", null, sprint)] };
+  });
+}
+
+/** Gives a sprint another name or other days, which moves the planned dates of its tasks that haven't started. */
+export function updateSprint(author: Participant, input: z.input<typeof updateSprintInput>): Promise<Outcome<Sprint>> {
+  return change(author, updateSprintInput, input, async (db, { sprintId, ...fields }) => {
+    const { projectId, sprint: before, sprints } = await enterSprint(db, author, sprintId);
+    const { name = before.name, start = before.start, end = before.end } = fields;
+    const sprint = { id: sprintId, name, start, end };
+    refuseMisplaced(sprint, sprints.filter((other) => other !== before));
+    await db.query("update dandori.sprints set name = $2, starts_on = $3, ends_on = $4 where id = $1", [sprintId, name, start, end]);
+    return { value: sprint, entries: [describeSprintChange(projectId, "changed a sprint", before, sprint)] };
+  });
+}
+
+/** Removes a sprint, and answers what it was. Its tasks stay, without one. */
+export function removeSprint(author: Participant, input: z.input<typeof removeSprintInput>): Promise<Outcome<Sprint>> {
+  return change(author, removeSprintInput, input, async (db, { sprintId }) => {
+    const { projectId, sprint } = await enterSprint(db, author, sprintId);
+    const { rows: tasks } = await db.query<Task>(
+      `select ${taskColumns} from dandori.tasks where sprint_id = $1 order by created_at, id`,
+      [sprintId],
+    );
+    await db.query("update dandori.tasks set sprint_id = null where sprint_id = $1", [sprintId]);
+    await db.query("delete from dandori.sprints where id = $1", [sprintId]);
+    const entries = tasks.map((task) => describeTaskChange("changed the task", task, { ...task, sprint: null }));
+    return { value: sprint, entries: [describeSprintChange(projectId, "removed a sprint", sprint, null), ...entries] };
   });
 }
 
@@ -994,9 +1051,15 @@ const describeBaselineChange = (projectId: string, action: string, before: Basel
   changes: differences({ baseline: before?.name ?? null }, { baseline: after?.name ?? null }),
 });
 
+const describeSprintChange = (projectId: string, action: string, before: Sprint | null, after: Sprint | null): NewEntry => ({
+  projectId,
+  action,
+  changes: differences({ sprint: before }, { sprint: after }),
+});
+
 const refusals: Record<Action, string> = {
   "manage the project": "Only the project's Lead can change its settings, members and buckets.",
-  "change the plan": "Only the project's Lead can change its links, milestones, goals and baselines, and correct the days that tasks started and finished.",
+  "change the plan": "Only the project's Lead can change its links, sprints, milestones, goals and baselines, and correct the days that tasks started and finished.",
   "pick a reviewer": "Only the project's Lead can pick a task's reviewer.",
   "change tags": "The Sponsor can see a project but not change tags.",
   "add tasks": "The Sponsor can see a project but not add tasks to it.",
@@ -1093,6 +1156,24 @@ async function enterGoal(db: PoolClient, person: Participant, id: string): Promi
   };
   await enterProject(db, person, (await read()).projectId, "change the plan");
   return read();
+}
+
+/** A sprint to change, and all those of its project, with the whole project locked, because its tasks move along. */
+async function enterSprint(db: PoolClient, person: Participant, id: string): Promise<{ projectId: string; sprint: Sprint; sprints: Sprint[] }> {
+  const { rows } = await db.query<{ projectId: string }>(
+    `select sprints.project_id as "projectId" from dandori.sprints
+     join dandori.memberships on memberships.project_id = sprints.project_id
+     where sprints.id = $1 and memberships.person_id = $2`,
+    [id, person.id],
+  );
+  if (!rows[0]) throw new Refusal(unknownSprint);
+  const { projectId } = rows[0];
+  await enterProject(db, person, projectId, "change the plan");
+  const sprints = await listSprints(person, projectId, db);
+  const sprint = sprints.find((sprint) => sprint.id === id);
+  // Someone else removed it a moment ago.
+  if (!sprint) throw new Refusal(unknownSprint);
+  return { projectId, sprint, sprints };
 }
 
 /** A baseline to change, and the project's picked one, with the whole project locked. */
@@ -1206,7 +1287,7 @@ function refuseOpenSubtasks(task: Task) {
 /** For whatever only fits work. A milestone is a moment. */
 function refuseMilestone(task: Task) {
   if (isMilestone(task)) {
-    throw new Refusal("A milestone isn't work, so it has no assignees, reviewer, subtasks, duration, progress or earliest start.");
+    throw new Refusal("A milestone isn't work, so it has no assignees, reviewer, subtasks, sprint, duration, progress or earliest start.");
   }
 }
 
@@ -1254,6 +1335,11 @@ async function setBucket(db: PoolClient, author: Participant, task: Pick<Task, "
   await db.query("update dandori.tasks set bucket_id = $2 where id = $1", [task.id, bucket]);
 }
 
+async function setSprint(db: PoolClient, author: Participant, task: Pick<Task, "id" | "projectId">, sprint: string | null) {
+  if (sprint && !(await listSprints(author, task.projectId, db)).some(({ id }) => id === sprint)) throw new Refusal(noSuchSprint);
+  await db.query("update dandori.tasks set sprint_id = $2 where id = $1", [task.id, sprint]);
+}
+
 /** Puts tags on a task. A person who names one that doesn't exist creates it. */
 async function addTags(db: PoolClient, author: Participant, taskId: string, names: string[]) {
   // In one order for everyone, so that two commands with the same new tags never wait for each other.
@@ -1297,6 +1383,15 @@ function findBucket(buckets: Bucket[], id: string): Bucket {
   const bucket = buckets.find((bucket) => bucket.id === id);
   if (!bucket) throw new Refusal(noSuchBucket);
   return bucket;
+}
+
+/** For the days of a sprint, given the other sprints of its project. */
+function refuseMisplaced({ start, end }: Pick<Sprint, "start" | "end">, others: Sprint[]) {
+  if (end < start) throw new Refusal("A sprint can't end before it starts.");
+  const other = others.find((other) => start <= other.end && other.start <= end);
+  if (other) {
+    throw new Refusal(`Sprints can't overlap, and "${other.name}" is from ${formatDay(other.start)} to ${formatDay(other.end)}.`);
+  }
 }
 
 async function findMilestone(db: PoolClient, projectId: string, id: string): Promise<void> {

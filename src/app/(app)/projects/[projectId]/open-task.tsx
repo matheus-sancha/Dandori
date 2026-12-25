@@ -49,6 +49,7 @@ export function OpenTask({ view, tasks: { tasks, dates, activityOf, flagsOf, mov
       onOpenTab={(address) => window.history.replaceState(null, "", address)}
       members={view.members}
       buckets={view.buckets}
+      sprints={view.sprints}
       allTags={view.allTags}
       viewer={view.viewer}
       moveRefusal={refusal?.task.id === task.id ? refusal.reason : null}
@@ -59,6 +60,7 @@ export function OpenTask({ view, tasks: { tasks, dates, activityOf, flagsOf, mov
       onSendBack={() => move(task, { status: "On Going" }, sendBack)}
       onChangeReviewer={(reviewer) => move(task, { reviewer }, (task) => setReviewer(task, reviewer))}
       onChangeBucket={(bucket) => move(task, { bucket }, (task) => updateTask(task, { bucket: bucket?.id ?? null }))}
+      onChangeSprint={(sprint) => move(task, { sprint }, (task) => updateTask(task, { sprint: sprint?.id ?? null }))}
       onChangePriority={(priority) => move(task, { priority }, (task) => updateTask(task, { priority }))}
       isBeside={beside !== undefined}
       isOpen={() => findOpen(new URLSearchParams(window.location.search)) === task.id}

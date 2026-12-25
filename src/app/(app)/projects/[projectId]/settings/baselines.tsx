@@ -11,7 +11,7 @@ import { Refusal } from "@/ui/refusal";
 import { deleteBaseline, pickBaseline, renameBaseline, takeBaseline } from "../../actions";
 import { attempt } from "../../attempt";
 import { useSave } from "../../use-save";
-import styles from "./baselines.module.css";
+import styles from "./settings.module.css";
 
 type BaselinesProps = {
   projectId: string;

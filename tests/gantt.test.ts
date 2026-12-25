@@ -323,6 +323,16 @@ test("a bar that is dropped earlier than it can start goes back and says why, an
 
   await drag(bar("Order the food"), -1);
   await page.getByText("Order the food: It can’t start before 01/06/98, when the project starts.").waitFor();
+
+  await run(
+    `with sprint as (insert into dandori.sprints (project_id, name, starts_on, ends_on) values ($1, 'Sprint 1', '2098-06-03', '2098-06-14') returning id)
+     update dandori.tasks set sprint_id = (select id from sprint) where project_id = $1 and title = 'Order the food'`,
+    [project],
+  );
+  await page.reload();
+  expect(await datesOf("Order the food")).toBe("03/06/98");
+  await drag(bar("Order the food"), -1);
+  await page.getByText("Order the food: It can’t start before 03/06/98, when its sprint “Sprint 1” starts.").waitFor();
 });
 
 test("dragging the end changes the duration in whole days, never below 1, and Ctrl+Z undoes it", async () => {

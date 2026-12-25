@@ -8,7 +8,7 @@ import { isMilestone, type Member, type Task } from "@/model";
 import { may, mayReview, mayTake } from "@/rights";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { Avatar } from "@/ui/avatar";
-import { formatDay } from "@/ui/day";
+import { formatDay, formatPeriod } from "@/ui/day";
 import { FlagLabel } from "@/ui/flag-label";
 import {
   AttachIcon,
@@ -35,14 +35,15 @@ import {
   listColumns,
   readGrouping,
   writeBoardAddress,
+  type BoardColumn,
   type Grouping,
 } from "./groupings";
 import { NewTask } from "./new-task";
 import styles from "./board.module.css";
 
-/** A project's tasks as cards, with a column per status, bucket or member. Dragging a card to another column changes that. */
+/** A project's tasks as cards, with a column per status, bucket, sprint or member. Dragging a card to another column changes that. */
 export function Board(view: ProjectView) {
-  const { project, buckets, members, viewer } = view;
+  const { project, buckets, sprints, members, viewer } = view;
   const projectTasks = useProjectTasks(view);
   const { dates, activityOf, flagsOf, move } = projectTasks;
   /** The card being dragged, and the key of the column it comes from. */
@@ -56,7 +57,7 @@ export function Board(view: ProjectView) {
   const held = readHeldBy(query.get("held"));
   // A milestone isn't work that someone moves along.
   const tasks = listHeldBy(held, projectTasks.tasks, members).filter((task) => !isMilestone(task));
-  const columns = listColumns(grouping, buckets, members, viewer);
+  const columns = listColumns(grouping, view);
   const canManage = may(viewer, "manage the project");
   const openBucket = buckets.find(({ id }) => id === openBucketId);
 
@@ -78,6 +79,9 @@ export function Board(view: ProjectView) {
             </option>
           ))}
         </Picker>
+        {grouping === "sprint" && may(viewer, "change the plan") && (
+          <Link href={`/projects/${project.id}/settings`}>{sprints.length > 0 ? "Change the sprints" : "Add a sprint"}</Link>
+        )}
       </div>
       {held && tasks.length === 0 ? (
         <NothingHeld heldBy={held} />
@@ -87,6 +91,7 @@ export function Board(view: ProjectView) {
             <Column
               key={column.key}
               name={column.name}
+              days={column.days}
               member={column.member}
               menu={
                 canManage &&
@@ -148,7 +153,7 @@ export function Board(view: ProjectView) {
   );
 }
 
-const groupingNames: Record<Grouping, string> = { status: "Status", bucket: "Bucket", priority: "Priority", member: "Member" };
+const groupingNames: Record<Grouping, string> = { status: "Status", bucket: "Bucket", sprint: "Sprint", priority: "Priority", member: "Member" };
 
 /**
  * With a column per member, whoever may take a free task can also drag it to themselves. With one per status, a reviewer
@@ -161,6 +166,7 @@ const canMove = (task: Task, grouping: Grouping, viewer: Member) =>
 
 type ColumnProps = {
   name: string;
+  days: BoardColumn["days"];
   /** Whose tasks it holds, when it is about someone. */
   member?: Member;
   /** What can be done with the column itself. */
@@ -172,7 +178,7 @@ type ColumnProps = {
   children: React.ReactNode;
 };
 
-function Column({ name, member, menu, tasks, canDrop, onDrop, cardOf, children }: ColumnProps) {
+function Column({ name, days, member, menu, tasks, canDrop, onDrop, cardOf, children }: ColumnProps) {
   const [isOver, setIsOver] = useState(false);
   const completed = tasks.filter(({ status }) => status === "Completed");
   return (
@@ -200,6 +206,7 @@ function Column({ name, member, menu, tasks, canDrop, onDrop, cardOf, children }
         {tasks.length > 0 && <span className={styles.count}>{tasks.length}</span>}
         {menu}
       </header>
+      {days && <p className={styles.days}>{formatPeriod(days.start, days.end)}</p>}
       {children}
       {tasks.filter((task) => !completed.includes(task)).map(cardOf)}
       {completed.length > 0 && (

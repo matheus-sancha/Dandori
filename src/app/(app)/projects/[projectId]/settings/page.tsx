@@ -5,11 +5,12 @@ import { may } from "@/rights";
 import { copyPlan, countDrift, scheduleTasks } from "@/schedule";
 import { today } from "@/server/config";
 import { requirePerson } from "@/server/people";
-import { listBaselines, listDependencies, listTasks, openProject } from "@/server/projects";
+import { listBaselines, listDependencies, listSprints, listTasks, openProject } from "@/server/projects";
 import { updateProject } from "../../actions";
 import { ProjectForm } from "../../project-form";
 import { ProjectPage } from "../project-page";
 import { Baselines } from "./baselines";
+import { Sprints } from "./sprints";
 
 export const metadata: Metadata = { title: "Project settings" };
 
@@ -24,6 +25,7 @@ export default async function ProjectSettings({ params }: PageProps<"/projects/[
       {may(viewer, "manage the project") ? (
         <>
           <ProjectForm project={project} save={updateProject.bind(null, projectId)} saveLabel="Save" />
+          <Sprints projectId={projectId} sprints={await listSprints(person, projectId)} />
           <Baselines projectId={projectId} baselines={await measureBaselines(person, project)} />
         </>
       ) : (

@@ -1,5 +1,5 @@
 import { startTransition, useOptimistic, useState } from "react";
-import type { ActivitySummary, Bucket, Dependency, Goal, Member, Outcome, Project, Tag, Task } from "@/model";
+import type { ActivitySummary, Bucket, Dependency, Goal, Member, Outcome, Project, Sprint, Tag, Task } from "@/model";
 import { workOutTasks } from "@/project-tasks";
 import { attempt } from "../attempt";
 
@@ -12,6 +12,8 @@ export type ProjectView = {
   /** By the task's id. */
   activity: Record<string, ActivitySummary>;
   buckets: Bucket[];
+  /** First one first. */
+  sprints: Sprint[];
   allTags: Tag[];
   members: Member[];
   /** Who is looking at it, which decides what they can change. */

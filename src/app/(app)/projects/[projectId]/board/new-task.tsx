@@ -31,8 +31,8 @@ export function NewTask({ projectId, members, start }: NewTaskProps) {
     // Emptied at once, so that the next title can be typed while this one is saved.
     setTitle("");
     startTransition(async () => {
-      const { bucket, priority } = start;
-      const reason = await attempt(createTask(projectId, { title, assignees: assignee ? [assignee] : [], bucket, priority }));
+      const { bucket, sprint, priority } = start;
+      const reason = await attempt(createTask(projectId, { title, assignees: assignee ? [assignee] : [], bucket, sprint, priority }));
       startTransition(() => {
         setRefusal(reason);
         if (!reason) return;

@@ -13,6 +13,7 @@ import {
   type Member,
   type Outcome,
   type Priority,
+  type Sprint,
   type Tag,
   type Task,
   type TaskStatus,
@@ -77,6 +78,7 @@ type TaskDetailsProps = {
   addressOfTask: (task: string) => string;
   members: Member[];
   buckets: Bucket[];
+  sprints: Sprint[];
   allTags: Tag[];
   /** Who is looking at it, which decides what they can change. */
   viewer: Member;
@@ -90,6 +92,7 @@ type TaskDetailsProps = {
   onSendBack: () => void;
   onChangeReviewer: (reviewer: string | null) => void;
   onChangeBucket: (bucket: Bucket | null) => void;
+  onChangeSprint: (sprint: Sprint | null) => void;
   onChangePriority: (priority: Priority) => void;
   /** Whether it has its own place beside the view, instead of a window over it. */
   isBeside: boolean;
@@ -121,6 +124,7 @@ export function TaskDetails({
   addressOfTask,
   members,
   buckets,
+  sprints,
   allTags,
   viewer,
   moveRefusal,
@@ -131,6 +135,7 @@ export function TaskDetails({
   onSendBack,
   onChangeReviewer,
   onChangeBucket,
+  onChangeSprint,
   onChangePriority,
   isBeside,
   isOpen,
@@ -277,6 +282,21 @@ export function TaskDetails({
                       </select>
                     </Field>
                   )}
+                  {sprints.length > 0 && (
+                    <Field label="Sprint">
+                      <select
+                        value={task.sprint?.id ?? ""}
+                        onChange={(event) => onChangeSprint(sprints.find(({ id }) => id === event.target.value) ?? null)}
+                      >
+                        <option value="">No sprint</option>
+                        {sprints.map(({ id, name }) => (
+                          <option key={id} value={id}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
                   <Field label="Status">
                     <select value={task.status} onChange={(event) => onMove(event.target.value as TaskStatus)}>
                       {taskStatuses.map((status) => (
@@ -352,6 +372,7 @@ export function TaskDetails({
                 {!canChange && (
                   <>
                     {task.bucket && <Fact name="Bucket">{task.bucket.name}</Fact>}
+                    {task.sprint && <Fact name="Sprint">{task.sprint.name}</Fact>}
                     <Fact name="Status">{task.status}</Fact>
                     <Fact name="Priority">
                       <PriorityIcon priority={task.priority} />

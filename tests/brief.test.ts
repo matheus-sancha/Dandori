@@ -41,6 +41,7 @@ function makeProject(viewer: Member, plan: Plan, links: Links = [], name = "Spri
       assignees: [],
       reviewer: null,
       bucket: null,
+      sprint: null,
       tags: [],
       attachments: [],
       subtasks: [],

@@ -5,7 +5,7 @@ import { formatDay } from "@/ui/day";
 /** Something about a task that needs attention. */
 export type Flag = { name: "Blocked" | "Needs reviewer" | "Quiet" | "Late" | "Unplaced"; label: string };
 
-type FlaggedTask = Pick<Task, "status" | "duration" | "deadline"> &
+type FlaggedTask = Pick<Task, "status" | "duration" | "deadline" | "sprint"> &
   Pick<ActivitySummary, "blockedBy" | "lastDay"> & {
     needsReviewer: boolean;
     /** Whether a link leads into it or out of it. */
@@ -16,7 +16,7 @@ type FlaggedTask = Pick<Task, "status" | "duration" | "deadline"> &
 
 /** A task's flags, most pressing first. Where only one fits, it is the first. */
 export function listFlags(task: FlaggedTask, quietDays: number, today: string): Flag[] {
-  const { status, deadline, blockedBy, lastDay, needsReviewer, isLinked, dates } = task;
+  const { status, deadline, sprint, blockedBy, lastDay, needsReviewer, isLinked, dates } = task;
   const flags: Flag[] = [];
   if (blockedBy !== null) flags.push({ name: "Blocked", label: "Blocked" });
   const isOver = status === "Completed" || status === "Cancelled";
@@ -24,8 +24,8 @@ export function listFlags(task: FlaggedTask, quietDays: number, today: string): 
   const isRunning = status === "On Going" || status === "In Review" || status === "Paused";
   const silence = countDays(lastDay, today);
   if (isRunning && silence >= quietDays) flags.push({ name: "Quiet", label: silence === 1 ? "Quiet for 1 day" : `Quiet for ${silence} days` });
-  const missedDay = dates && status !== "Completed" ? findMissedDay(dates, [deadline]) : null;
-  if (missedDay) flags.push({ name: "Late", label: `Late, deadline ${formatDay(missedDay)}` });
+  const missedDay = dates && status !== "Completed" ? findMissedDay(dates, [deadline, sprint?.end ?? null]) : null;
+  if (missedDay) flags.push({ name: "Late", label: `Late, ${missedDay === deadline ? "deadline" : "sprint ends"} ${formatDay(missedDay)}` });
   // A milestone waits for tasks to lead to it, but it isn't work that someone forgot to plan.
   if (!isLinked && status !== "Cancelled" && !isMilestone(task)) flags.push({ name: "Unplaced", label: "Unplaced" });
   return flags;

@@ -32,6 +32,7 @@ const listTasks = (plan: Plan) =>
       assignees: [],
       reviewer: null,
       bucket: null,
+      sprint: null,
       tags: [],
       attachments: [],
       subtasks: [],

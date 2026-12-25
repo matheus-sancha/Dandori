@@ -10,6 +10,7 @@ export const columnKeys = [
   "finish",
   "progress",
   "bucket",
+  "sprint",
   "priority",
   "duration",
   "earliest-start",
