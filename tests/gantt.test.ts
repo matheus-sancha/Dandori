@@ -422,6 +422,121 @@ test("at phone width nothing on the Gantt can be dragged", async () => {
   expect(await readPlan("Book the hall")).toEqual({ duration: 3, earliestStart: null });
 });
 
+/** What a link is drawn from: the dot beside the start or the end of a bar. */
+const startDot = (title: string) => row(title).getByTitle("Drag to a task that can start once this one starts");
+const endDot = (title: string) => row(title).getByTitle("Drag to a task that waits until this one finishes");
+const linkGrips = () => page.locator("svg path", { has: page.locator("title") });
+/** What is saved of the project's links, by the titles of their tasks. */
+const readLinks = () =>
+  run(
+    `select first.title as first, second.title as second, type, delay from dandori.dependencies
+     join dandori.tasks as first on first.id = predecessor_id join dandori.tasks as second on second.id = successor_id
+     where dependencies.project_id = $1 order by first.title, second.title`,
+    [project],
+  );
+
+/** Holds the dot and takes it to a bar, without letting go. */
+async function draw(dot: ReturnType<Page["locator"]>, to: string) {
+  await dot.hover();
+  await page.mouse.down();
+  await bar(to).hover({ force: true });
+}
+
+test("dragging from the end of a bar to another links them Finish to Start, and undo takes the link away", async () => {
+  await run("delete from dandori.dependencies where project_id = $1", [project]);
+  await page.goto(`${gantt}?zoom=day`);
+  await draw(endDot("Book the hall"), "Order the food");
+  await page.locator('[data-target="true"]').waitFor();
+  await page.mouse.up();
+  await expect.poll(() => datesOf("Order the food")).toBe("04/06/98");
+  expect(await readLinks()).toEqual([{ first: "Book the hall", second: "Order the food", type: "Finish to Start", delay: 0 }]);
+  expect(await page.getByRole("dialog").count()).toBe(0);
+  await undoButton().click();
+  await expect.poll(() => datesOf("Order the food")).toBe("01/06/98");
+  await expect.poll(readLinks).toEqual([]);
+
+  // Nothing comes of letting go beside the bars.
+  await endDot("Book the hall").hover();
+  await page.mouse.down();
+  await page.mouse.move(1200, 700, { steps: 3 });
+  await page.mouse.up();
+  expect(await readLinks()).toEqual([]);
+});
+
+test("dragging from the start of a bar links Start to Start, and shows the link when it isn't on the critical path", async () => {
+  await run("delete from dandori.dependencies where project_id = $1", [project]);
+  await page.goto(`${gantt}?zoom=day`);
+  await draw(startDot("Book the hall"), "Order the food");
+  await page.mouse.up();
+  await expect.poll(readLinks).toEqual([{ first: "Book the hall", second: "Order the food", type: "Start to Start", delay: 0 }]);
+  await expect.poll(() => linkGrips().count()).toBe(1);
+  expect(await allLinks().isChecked()).toBe(true);
+  expect(await datesOf("Order the food")).toBe("01/06/98");
+});
+
+test("a link that would close a loop or repeat one is refused with the reason, and the last drag can still be undone", async () => {
+  await page.goto(`${gantt}?zoom=day`);
+  const before = await readLinks();
+  await drag(bar("Order the food"), 2);
+  await undoButton().waitFor();
+  await draw(endDot("Open the fair"), "Book the hall");
+  await page.mouse.up();
+  await page.getByText('Book the hall: That would close a loop, because "Open the fair" already waits on "Book the hall" through other tasks.').waitFor();
+  await draw(startDot("Book the hall"), "Print the posters");
+  await page.mouse.up();
+  await page.getByText("Print the posters: These two tasks are already linked. Change that link instead.").waitFor();
+  expect(await readLinks()).toEqual(before);
+  await undoButton().click();
+  await expect.poll(() => readPlan("Order the food")).toEqual({ duration: 1, earliestStart: null });
+});
+
+test("clicking a link changes its delay or removes it, and both can be undone", async () => {
+  await run("delete from dandori.dependencies where project_id = $1", [project]);
+  await link("Book the hall", "Print the posters");
+  await page.goto(`${gantt}?zoom=day&links=all`);
+  const dialog = page.getByRole("dialog", { name: "Link" });
+  /** On the line itself, halfway down from one bar to the next. */
+  const openLink = async () => {
+    const { start, end } = await readLine(page.locator("svg path[marker-end]"));
+    await page.mouse.click(end.x, (start.y + end.y) / 2);
+    await dialog.getByRole("heading", { name: "“Print the posters” waits on “Book the hall”" }).waitFor();
+  };
+  await linkGrips().waitFor({ state: "attached" });
+  await openLink();
+  await dialog.getByLabel("Delay in days").fill("2.5");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByText("The delay has to be a whole number of days, such as 2, 0 or -1.").waitFor();
+  await dialog.getByLabel("Delay in days").fill("2");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => datesOf("Print the posters")).toBe("06/06/98 to 07/06/98");
+  await dialog.waitFor({ state: "detached" });
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => datesOf("Print the posters")).toBe("04/06/98 to 05/06/98");
+
+  await openLink();
+  await dialog.getByRole("button", { name: "Remove the link" }).click();
+  await expect.poll(() => datesOf("Print the posters")).toBe("01/06/98 to 02/06/98");
+  await dialog.waitFor({ state: "detached" });
+  await undoButton().click();
+  await expect.poll(() => datesOf("Print the posters")).toBe("04/06/98 to 05/06/98");
+  await expect.poll(readLinks).toEqual([{ first: "Book the hall", second: "Print the posters", type: "Finish to Start", delay: 0 }]);
+});
+
+test("only the Lead is offered to draw or open links, and not at phone width", async () => {
+  await page.goto(`${gantt}?zoom=day`);
+  await expect.poll(() => linkGrips().count()).toBe(2);
+  expect([await startDot("Order the food").count(), await endDot("Order the food").count()]).toEqual([1, 1]);
+  await page.setViewportSize(phone);
+  expect(await endDot("Order the food").isVisible()).toBe(false);
+  expect(await linkGrips().first().evaluate((grip) => getComputedStyle(grip).pointerEvents)).toBe("none");
+
+  await run("update dandori.memberships set role = 'Member' where project_id = $1", [project]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  await bar("Order the food").waitFor();
+  expect([await startDot("Order the food").count(), await endDot("Order the food").count(), await linkGrips().count()]).toEqual([0, 0, 0]);
+});
+
 test("a project with nothing to draw says what to do instead", async () => {
   await run("update dandori.tasks set status = 'Cancelled' where project_id = $1", [project]);
   await page.goto(gantt);

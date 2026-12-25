@@ -25,4 +25,13 @@ export function drawLink({ type }: Pick<Dependency, "type">, from: Bar, to: Bar)
   return `M${from.right} ${fromY}h${gap}v${(side * rowHeight) / 2}H${x}V${edge}`;
 }
 
-const middleOf = (row: number) => (row + 0.5) * rowHeight;
+/** How far beside a bar something still counts as on it, because a bar can be a few pixels wide. */
+const reach = 12;
+
+/** The id of the task whose bar is at a place on the time line, or null when there is none. */
+export function findBarAt(bars: Map<string, Bar>, { x, y }: { x: number; y: number }): string | null {
+  const isThere = ({ left, right, row }: Bar) => row === Math.floor(y / rowHeight) && x >= left - reach && x <= right + reach;
+  return [...bars].find(([, bar]) => isThere(bar))?.[0] ?? null;
+}
+
+export const middleOf = (row: number) => (row + 0.5) * rowHeight;
