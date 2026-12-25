@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ProjectSummary } from "@/project-status";
 import { Avatar } from "@/ui/avatar";
 import { formatDay } from "@/ui/day";
+import { ProgressBar } from "@/ui/progress-bar";
 import { ProjectStatusLabel } from "@/ui/project-status-label";
 import styles from "./project-list.module.css";
 
@@ -22,7 +23,7 @@ export const ProjectList = ({ projects }: { projects: ListedProject[] }) => (
     {projects.map(({ id, name, lead, status, progress, nextMilestone, finish }) => (
       <div key={id} role="row" className={styles.row}>
         <span role="cell">
-          <Link href={`/projects/${id}/board`} className={styles.name}>
+          <Link href={`/projects/${id}`} className={styles.name}>
             {name}
           </Link>
         </span>
@@ -33,7 +34,7 @@ export const ProjectList = ({ projects }: { projects: ListedProject[] }) => (
           {progress !== null && (
             <>
               <span className={styles.track}>
-                <span style={{ width: `${progress}%` }} />
+                <ProgressBar progress={progress} />
               </span>
               {progress}%
             </>

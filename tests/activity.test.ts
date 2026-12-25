@@ -56,6 +56,7 @@ async function createProject(page: Page, name: string) {
   await page.goto("/projects/new");
   await page.getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Create the project" }).click();
+  await page.getByRole("link", { name: "Go to the Board" }).click();
   await page.waitForURL("**/board");
   return page.url().replace("/board", "");
 }

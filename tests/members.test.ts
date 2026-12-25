@@ -34,6 +34,7 @@ beforeEach(async () => {
   await ada.goto("/projects/new");
   await ada.getByLabel("Name").fill("Spring fair");
   await ada.getByRole("button", { name: "Create the project" }).click();
+  await ada.getByRole("link", { name: "Go to the Board" }).click();
   await ada.waitForURL("**/board");
   project = ada.url().replace("/board", "");
   return () => Promise.all([ada, grace].map((page) => page.context().close()));

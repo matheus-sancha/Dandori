@@ -31,6 +31,28 @@ export function listFlags(task: FlaggedTask, quietDays: number, today: string): 
   return flags;
 }
 
+/** The most pressing reason why a task needs someone to look at it. */
+export type Attention = { name: Exclude<Flag["name"], "Unplaced"> | "In Review"; label: string };
+
+/** Most pressing first. A review that waits says more than that nothing happened since. */
+const attentionOrder = ["Blocked", "Needs reviewer", "In Review", "Quiet", "Late"] as const satisfies Attention["name"][];
+
+export const compareAttention = (a: Attention, b: Attention) => attentionOrder.indexOf(a.name) - attentionOrder.indexOf(b.name);
+
+/** Why a task needs attention, given its flags, or null when it doesn't. Being Unplaced is no reason. */
+export function findAttention({ status }: Pick<Task, "status">, flags: Flag[], inReviewSince: string | null, today: string): Attention | null {
+  const reasons = flags.flatMap(({ name, label }): Attention[] => (name === "Unplaced" ? [] : [{ name, label }]));
+  if (status === "In Review") reasons.push({ name: "In Review", label: describeWait(inReviewSince, today) });
+  return reasons.sort(compareAttention)[0] ?? null;
+}
+
+/** Says how long a task has been waiting for its review. */
+export function describeWait(since: string | null, today: string): string {
+  const days = since ? countDays(since, today) : 0;
+  if (days === 0) return "In review since today";
+  return days === 1 ? "In review for 1 day" : `In review for ${days} days`;
+}
+
 /** Whether a subtask is due on a day when nobody is planned to work on its task. A Cancelled task has no dates. */
 export const isDueOutside = ({ dueDate }: Pick<Subtask, "dueDate">, dates: TaskDates | undefined): boolean =>
   dueDate !== null && dates !== undefined && (dueDate < dates.start || dueDate > dates.finish);

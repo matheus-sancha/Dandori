@@ -102,7 +102,7 @@ test("the list has every project the viewer belongs to, those in trouble first, 
 test("anywhere on a row leads to the project", async () => {
   await ada.goto("/projects");
   await row("Fun run").getByText("Starts on 01/06/98").click({ force: true });
-  await ada.waitForURL("**/board");
+  await ada.getByRole("heading", { name: "The project finishes on 04/06/98" }).waitFor();
   expect(await ada.getByRole("heading", { level: 1 }).textContent()).toBe("Fun run");
 });
 

@@ -14,10 +14,14 @@ export async function summarizeActivity(person: Participant, projectId: string):
        (array_agg(case when is_blocked then note end order by entries.id desc)
          filter (where note is not null or (subtask_id is null and changes ? 'status')))[1] as "blockedBy",
        case when tasks.status = 'In Review' then to_char(max(at)
-         filter (where subtask_id is null and changes -> 'status' ->> 'to' = 'In Review') at time zone $3, 'YYYY-MM-DD') end as "inReviewSince"
+         filter (where subtask_id is null and changes -> 'status' ->> 'to' = 'In Review') at time zone $3, 'YYYY-MM-DD') end as "inReviewSince",
+       to_char(tasks.created_at at time zone $3, 'YYYY-MM-DD') as "addedOn",
+       (array_agg(json_build_object('author', json_build_object('name', people.name), 'app', app))
+         filter (where action = 'added the task'))[1] as "addedBy"
      from dandori.tasks
      join dandori.memberships on memberships.project_id = tasks.project_id
      left join dandori.activity_entries entries on entries.task_id = tasks.id
+     left join dandori.people on people.id = author_id
      where tasks.project_id = $1 and memberships.person_id = $2 group by tasks.id`,
     [projectId, person.id, timeZone()],
   );

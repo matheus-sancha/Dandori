@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isDueOutside, listFlags } from "../src/flags.ts";
+import { findAttention, isDueOutside, listFlags, type Flag } from "../src/flags.ts";
 import { taskStatuses } from "../src/model.ts";
 import type { TaskDates } from "../src/schedule.ts";
 
@@ -67,4 +67,21 @@ test("a subtask is due outside its task's dates before the first day or after th
   const outside = ["2026-03-09", "2026-03-10", "2026-03-12", "2026-03-13", null].filter((dueDate) => isDueOutside({ dueDate }, dates));
   expect(outside).toEqual(["2026-03-09", "2026-03-13"]);
   expect(isDueOutside({ dueDate: "2026-03-09" }, undefined)).toBe(false);
+});
+
+test("a task needs attention for its most pressing reason, and being unplaced is none", () => {
+  const today = "2026-03-10";
+  const flag = (name: Flag["name"]): Flag => ({ name, label: name });
+  const reason = (status: (typeof taskStatuses)[number], ...names: Flag["name"][]) =>
+    findAttention({ status }, names.map(flag), "2026-03-07", today)?.label ?? null;
+  expect(reason("On Going")).toBeNull();
+  expect(reason("On Going", "Unplaced")).toBeNull();
+  expect(reason("On Going", "Quiet", "Late", "Unplaced")).toBe("Quiet");
+  expect(reason("Not Started", "Late")).toBe("Late");
+  expect(reason("In Review")).toBe("In review for 3 days");
+  // The review is what it waits for, and nobody has to say anything until then.
+  expect(reason("In Review", "Quiet", "Late")).toBe("In review for 3 days");
+  expect(reason("In Review", "Needs reviewer", "Quiet")).toBe("Needs reviewer");
+  expect(reason("In Review", "Blocked", "Needs reviewer")).toBe("Blocked");
+  expect(findAttention({ status: "In Review" }, [], today, today)).toEqual({ name: "In Review", label: "In review since today" });
 });

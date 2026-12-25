@@ -14,7 +14,7 @@ export async function createProject(_: ProjectFormState, form: FormData): Promis
   const fields = readProjectForm(form);
   const outcome = await commands.createProject(await requirePerson("/projects/new"), fields);
   if (!outcome.ok) return { ...fields, reason: outcome.reason };
-  redirect(`/projects/${outcome.value.id}/board`);
+  redirect(`/projects/${outcome.value.id}`);
 }
 
 export async function updateProject(projectId: string, _: ProjectFormState, form: FormData): Promise<ProjectFormState> {

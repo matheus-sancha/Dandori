@@ -34,6 +34,7 @@ beforeEach(async () => {
   await page.getByLabel("Name").fill("Spring fair");
   await page.getByLabel("Start date").fill("2026-03-01");
   await page.getByRole("button", { name: "Create the project" }).click();
+  await page.getByRole("link", { name: "Go to the Board" }).click();
   await page.waitForURL("**/board");
   return () => page.context().close();
 });
@@ -68,7 +69,7 @@ test("a project is listed under its name, and both its name and start date can c
 
   await page.getByRole("link", { name: "Projects" }).click();
   await page.getByRole("link", { name: "Summer fair" }).click();
-  await page.waitForURL("**/board");
+  await page.getByRole("heading", { name: "Nothing planned yet" }).waitFor();
 });
 
 test("the Board has a column per status, and dragging a card to another one changes its status", async () => {

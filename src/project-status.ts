@@ -1,6 +1,6 @@
 import { isMilestone, type Baseline, type Dependency, type Project, type Task } from "@/model";
 import { copyPlan, countDrift, findFinish, findMissedDay, scheduleTasks, type TaskDates } from "@/schedule";
-import { describeShift, formatDay } from "@/ui/day";
+import { describeDelay, describeShift, formatDay } from "@/ui/day";
 
 /** In the order of the list of projects, so that those in trouble come first. */
 export const projectStatuses = ["Off track", "At risk", "On track", "Not started", "Completed"] as const;
@@ -40,6 +40,20 @@ export function summarizeProject({ project, tasks, dependencies, baseline }: Pro
     nextMilestone: next ? { title: next.task.title, day: next.dates.finish, isLate: missesDeadline(next) } : null,
     finish,
   };
+}
+
+/** Says in one sentence when a project finishes, and how that compares with its baseline. */
+export function describeFinish(plan: ProjectPlan, today: string): string {
+  const { project, tasks, dependencies, baseline } = plan;
+  const { status, finish } = summarizeProject(plan, today);
+  if (!finish) return "Every task is cancelled";
+  const isCompleted = status.name === "Completed";
+  const dates = scheduleTasks(project, tasks, dependencies, today);
+  const last = tasks.find((task) => isMilestone(task) && dates.get(task.id)?.finish === finish);
+  const event = last ? `${last.title} ${isCompleted ? "was reached on" : "is planned for"}` : `The project ${isCompleted ? "finished" : "finishes"} on`;
+  const drift = baseline && countDrift(baseline.tasks, copyPlan(tasks, dates));
+  const comparison = baseline && drift !== null ? `, ${describeDelay(drift)} against ${baseline.name}` : "";
+  return `${event} ${formatDay(finish)}${comparison}`;
 }
 
 type Measured = Pick<ProjectPlan, "tasks" | "baseline"> & {
@@ -87,9 +101,18 @@ const listOpenMilestones = (tasks: Task[], dates: Map<string, TaskDates>): Plann
 
 const missesDeadline = ({ task, dates }: PlannedTask) => findMissedDay(dates, [task.deadline]) !== null;
 
-/** The mean progress of some tasks, where a longer one counts for more. Milestones and Cancelled tasks don't count. */
-function measureProgress(tasks: Task[]): number | null {
-  const counted = tasks.filter((task) => !isMilestone(task) && task.status !== "Cancelled");
+/** The tasks that a project's progress counts, which leaves out milestones and Cancelled tasks. */
+const listCounted = (tasks: Task[]) => tasks.filter((task) => !isMilestone(task) && task.status !== "Cancelled");
+
+/** How many of some tasks are Completed, out of all that count. */
+export function countCompleted(tasks: Task[]): { completed: number; all: number } {
+  const counted = listCounted(tasks);
+  return { completed: counted.filter(({ status }) => status === "Completed").length, all: counted.length };
+}
+
+/** The mean progress of some tasks, where a longer one counts for more, or null when none of them count. */
+export function measureProgress(tasks: Task[]): number | null {
+  const counted = listCounted(tasks);
   const days = counted.reduce((sum, { duration }) => sum + duration, 0);
   // Rounded down, so that it is at 100 only when everything is done.
   return days > 0 ? Math.floor(counted.reduce((sum, { duration, progress }) => sum + duration * progress, 0) / days) : null;

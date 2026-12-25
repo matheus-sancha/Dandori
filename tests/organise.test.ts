@@ -36,6 +36,7 @@ beforeEach(async () => {
   await ada.goto("/projects/new");
   await ada.getByLabel("Name").fill("Spring fair");
   await ada.getByRole("button", { name: "Create the project" }).click();
+  await ada.getByRole("link", { name: "Go to the Board" }).click();
   await ada.waitForURL("**/board");
   board = new URL(ada.url()).pathname;
   await ada.goto(board.replace("board", "members"));

@@ -1,7 +1,7 @@
-import { listFlags } from "@/flags";
+import { compareAttention, findAttention, listFlags, type Attention } from "@/flags";
 import type { ActivitySummary, Dependency, Member, Project, Task } from "@/model";
 import { needsReviewer } from "@/rights";
-import { scheduleTasks } from "@/schedule";
+import { scheduleTasks, type TaskDates } from "@/schedule";
 
 type TasksOfProject = {
   project: Project;
@@ -16,7 +16,7 @@ type TasksOfProject = {
 export function workOutTasks({ project, tasks, dependencies, members, activity }: TasksOfProject, today: string) {
   const dates = scheduleTasks(project, tasks, dependencies, today);
   // A task that was added a moment ago may not have any yet.
-  const activityOf = (task: Task) => activity[task.id] ?? { notes: 0, blockedBy: null, inReviewSince: null, lastDay: today, lastEntry: "0" };
+  const activityOf = (task: Task) => activity[task.id] ?? { notes: 0, blockedBy: null, inReviewSince: null, lastDay: today, lastEntry: "0", addedOn: today, addedBy: null };
   const linked = new Set(dependencies.flatMap(({ predecessor, successor }) => [predecessor, successor]));
   const flagsOf = (task: Task) =>
     listFlags(
@@ -31,4 +31,17 @@ export function workOutTasks({ project, tasks, dependencies, members, activity }
       today,
     );
   return { dates, activityOf, flagsOf };
+}
+
+type WorkedOut = Pick<ReturnType<typeof workOutTasks>, "activityOf" | "flagsOf"> & { tasks: Task[]; dates: Map<string, TaskDates> };
+
+/** The tasks that need someone to look at them, each once with its most pressing reason. The most pressing come first. */
+export function listAttention({ tasks, dates, activityOf, flagsOf }: WorkedOut, today: string): { task: Task; reason: Attention }[] {
+  const finishOf = ({ id }: Task) => dates.get(id)?.finish ?? "never";
+  return tasks
+    .flatMap((task) => {
+      const reason = findAttention(task, flagsOf(task), activityOf(task).inReviewSince, today);
+      return reason ? [{ task, reason }] : [];
+    })
+    .sort((a, b) => compareAttention(a.reason, b.reason) || (finishOf(a.task) < finishOf(b.task) ? -1 : Number(finishOf(a.task) > finishOf(b.task))));
 }
