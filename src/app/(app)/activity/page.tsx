@@ -1,19 +1,15 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import type { ActivityEntry } from "@/model";
 import { listActivity } from "@/server/activity";
 import { today } from "@/server/config";
 import { requirePerson } from "@/server/people";
 import { listProjects } from "@/server/projects";
-import { nameAuthor } from "@/ui/author-words";
-import { Avatar } from "@/ui/avatar";
 import { ButtonLink } from "@/ui/button";
 import { groupByDay, nameDay } from "@/ui/day";
 import { EmptyState } from "@/ui/empty-state";
-import { FlagLabel } from "@/ui/flag-label";
 import { ActivityIcon } from "@/ui/icons";
 import { Page } from "@/ui/page";
 import { writeBoardAddress } from "../projects/[projectId]/board/groupings";
+import { Entry } from "./entry";
 import { ProjectFilter } from "./project-filter";
 import styles from "./activity.module.css";
 
@@ -41,7 +37,13 @@ export default async function Activity({ searchParams }: PageProps<"/activity">)
             <h2>{nameDay(day, today())}</h2>
             <ul>
               {entries.map((entry) => (
-                <Entry key={entry.id} entry={entry} />
+                <li key={entry.id}>
+                  <Entry
+                    entry={entry}
+                    address={writeBoardAddress(`/projects/${entry.project.id}/board`, { task: entry.task.id, tab: "activity" })}
+                    place={`${entry.task.title} · ${entry.project.name} · ${entry.time}`}
+                  />
+                </li>
               ))}
             </ul>
           </section>
@@ -59,29 +61,4 @@ export default async function Activity({ searchParams }: PageProps<"/activity">)
 function writeAddress(filter: { project?: string; before?: string }) {
   const query = new URLSearchParams(Object.entries(filter).filter(([, value]) => value !== undefined) as [string, string][]);
   return query.size > 0 ? `/activity?${query}` : "/activity";
-}
-
-function Entry({ entry }: { entry: ActivityEntry }) {
-  const { author, project, task, time } = entry;
-  return (
-    <li>
-      <Link href={writeBoardAddress(`/projects/${project.id}/board`, { task: task.id, tab: "activity" })} prefetch={false}>
-        <Avatar who={author} />
-        <span className={styles.entry}>
-          <span>
-            <strong>{nameAuthor(entry)}</strong> {entry.kind === "note" ? "posted a note" : entry.text}
-          </span>
-          {entry.kind === "note" && (
-            <span className={styles.note}>
-              {entry.isBlocked && <FlagLabel flag={{ name: "Blocked", label: "Blocked" }} />}
-              <span className={styles.text}>{entry.text}</span>
-            </span>
-          )}
-          <span className={styles.place}>
-            {task.title} · {project.name} · {time}
-          </span>
-        </span>
-      </Link>
-    </li>
-  );
 }

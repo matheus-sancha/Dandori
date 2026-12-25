@@ -23,6 +23,13 @@
   font-weight: 600;
 }
 
+/* A phone is too narrow for all of a project's views in one line. */
+@media (max-width: 700px) {
+  .tabs {
+    flex-wrap: wrap;
+  }
+}
+
 .tabs a[aria-current]::before {
   position: absolute;
   inset: auto 12px 0;

@@ -207,7 +207,13 @@ export type ActivitySummary = {
   lastDay: string;
   /** The last entry's id, which tells whether anything was added since. */
   lastEntry: string;
+  /** The day the task was added, and who did it, or null when no entry says so. */
+  addedOn: string;
+  addedBy: Authorship | null;
 };
+
+/** Who did something, and the name of the app that did it for them, or null when they did it themselves. */
+export type Authorship = { author: Pick<Participant, "name">; app: string | null };
 
 /** One thing that happened to a task. */
 export type ActivityEntry = {

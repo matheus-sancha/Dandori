@@ -1,0 +1,153 @@
+.strip {
+  margin: 8px 8px 0;
+  container-type: inline-size;
+}
+
+/* The line itself is where the room above it meets that below it. */
+.marks {
+  position: relative;
+  height: 0;
+  margin: var(--narrow-above) 0 var(--narrow-below);
+  border-top: 2px solid var(--line);
+}
+
+.marks li {
+  position: absolute;
+}
+
+/* How much of the time is over. */
+.past {
+  top: -2px;
+  left: 0;
+  height: 2px;
+  background: var(--accent-fill);
+}
+
+.mark {
+  --top: var(--narrow-top);
+}
+
+/* The diamond, or the line for today. */
+.point {
+  position: absolute;
+  top: -7px;
+  left: -6px;
+  width: 12px;
+  height: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.point::before,
+.before span,
+.legend span {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+.point::before {
+  background: var(--accent-fill);
+  box-shadow: 0 0 0 2px var(--surface);
+  content: "";
+}
+
+/* It isn't covered by another one of that day. */
+.mark:has([data-late="true"]) {
+  z-index: 1;
+}
+
+.point[data-late="true"]::before {
+  background: var(--danger);
+}
+
+.today .point::before {
+  width: 2px;
+  height: 16px;
+  margin: -2px 5px;
+  border-radius: 1px;
+  background: var(--text);
+  transform: none;
+}
+
+.before span,
+.legend span {
+  border: 2px solid var(--text-soft);
+  background: var(--surface);
+}
+
+.before span {
+  position: absolute;
+  top: -7px;
+  left: -6px;
+}
+
+.label {
+  position: absolute;
+  top: calc(var(--top) + 6px);
+  left: 0;
+  width: max-content;
+  max-width: 140px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.label[data-before="true"] {
+  right: 0;
+  left: auto;
+  text-align: right;
+}
+
+/* The whole title is in what the link says when you point at it. */
+.label > * {
+  display: block;
+  overflow: clip;
+  font-size: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.point:hover .label > span {
+  text-decoration: underline;
+}
+
+a.point:focus-visible {
+  outline: none;
+}
+
+a.point:focus-visible .label {
+  border-radius: var(--corner);
+  outline: 2px solid var(--text);
+}
+
+.label small,
+.today .label,
+.legend {
+  color: var(--text-soft);
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.legend span {
+  width: 10px;
+  height: 10px;
+}
+
+@container (min-width: 600px) {
+  .marks {
+    margin: var(--wide-above) 0 var(--wide-below);
+  }
+
+  .mark {
+    --top: var(--wide-top);
+  }
+}

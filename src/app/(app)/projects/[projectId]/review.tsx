@@ -1,6 +1,6 @@
+import { describeWait } from "@/flags";
 import type { Member, Task } from "@/model";
 import { may, mayReview } from "@/rights";
-import { countDays } from "@/schedule";
 import { Button } from "@/ui/button";
 import { StatusIcon } from "@/ui/status-icon";
 import styles from "./review.module.css";
@@ -54,10 +54,4 @@ export function Review({ task, members, viewer, since, today, onHandOver, onAppr
       </div>
     </div>
   );
-}
-
-export function describeWait(since: string | null, today: string): string {
-  const days = since ? countDays(since, today) : 0;
-  if (days === 0) return "In review since today";
-  return days === 1 ? "In review for 1 day" : `In review for ${days} days`;
 }

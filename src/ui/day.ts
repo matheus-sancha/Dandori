@@ -5,9 +5,15 @@ export function formatDay(day: string): string {
 
 /** Says how far something moved: "2 days later", "1 day earlier" or "on the same day". */
 export function describeShift(days: number): string {
-  if (days === 0) return "on the same day";
-  return `${Math.abs(days) === 1 ? "1 day" : `${Math.abs(days)} days`} ${days > 0 ? "later" : "earlier"}`;
+  return days === 0 ? "on the same day" : `${countInWords(days)} ${days > 0 ? "later" : "earlier"}`;
 }
+
+/** Says how something compares with its plan: "2 days late", "1 day early" or "on plan". */
+export function describeDelay(days: number): string {
+  return days === 0 ? "on plan" : `${countInWords(days)} ${days > 0 ? "late" : "early"}`;
+}
+
+const countInWords = (days: number) => (Math.abs(days) === 1 ? "1 day" : `${Math.abs(days)} days`);
 
 /** Names a day as people do when it is close to today: "Today", "Yesterday", or "31/01/26". */
 export function nameDay(day: string, today: string): string {

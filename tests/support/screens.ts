@@ -22,7 +22,8 @@ export function findSidewaysScrolling(page: Page): Promise<string[]> {
   return page.evaluate(() =>
     [...document.querySelectorAll("html, body, body *")]
       .filter((element) => element.scrollWidth > element.clientWidth)
-      .filter((element) => element === document.documentElement || getComputedStyle(element).overflowX !== "visible")
+      // What is clipped can't be scrolled at all.
+      .filter((element) => element === document.documentElement || !["visible", "clip"].includes(getComputedStyle(element).overflowX))
       .map((element) => element.outerHTML.slice(0, 80)),
   );
 }

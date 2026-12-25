@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Baseline, Dependency, Task } from "../src/model.ts";
-import { compareProjects, measureMilestones, summarizeProject, type ProjectSummary } from "../src/project-status.ts";
+import { compareProjects, countCompleted, describeFinish, measureMilestones, summarizeProject, type ProjectSummary } from "../src/project-status.ts";
 import { copyPlan, scheduleTasks } from "../src/schedule.ts";
 
 /* How a project is doing, from plans that start on June 1, 2026 and dates worked out by hand. */
@@ -178,4 +178,30 @@ test("projects in trouble come first, and then those that finish first", () => {
     place("Completed", "2026-05-01"),
   ];
   expect([5, 3, 1, 6, 0, 2, 4].map((from) => sorted[from]!).sort(compareProjects)).toEqual(sorted);
+});
+
+test("one sentence says when a project finishes, and whether that is early, late or on plan", () => {
+  const say = (plan: Plan, baseline: Baseline | null = null, links: Links = []) =>
+    describeFinish({ project, tasks: listTasks(plan), dependencies: linkTasks(links), baseline }, "2026-06-01");
+  const links: Links = [["hall", "doors"]];
+  const plan = (days: number) => ({ hall: { duration: days }, doors: milestone });
+  expect(say(plan(3), null, links)).toBe("doors is planned for 03/06/26");
+  expect(say(plan(3), takeBaseline(plan(3), links), links)).toBe("doors is planned for 03/06/26, on plan against First plan");
+  expect(say(plan(3), takeBaseline(plan(2), links), links)).toBe("doors is planned for 03/06/26, 1 day late against First plan");
+  expect(say(plan(3), takeBaseline(plan(5), links), links)).toBe("doors is planned for 03/06/26, 2 days early against First plan");
+  expect(say({ doors: { ...milestone, ...completed } })).toBe("doors was reached on 01/06/26");
+
+  // Without milestones, the last task tells.
+  expect(say({ hall: { duration: 4 } })).toBe("The project finishes on 04/06/26");
+  expect(say({ hall: { duration: 4 } }, takeBaseline({ hall: { duration: 2 } }))).toBe("The project finishes on 04/06/26, 2 days late against First plan");
+  expect(say({ hall: completed, clown: cancelled })).toBe("The project finished on 01/06/26");
+  expect(say({ clown: cancelled })).toBe("Every task is cancelled");
+  // The baseline was taken before there was anything to plan.
+  expect(say({ hall: {} }, takeBaseline({}))).toBe("The project finishes on 01/06/26");
+});
+
+test("the completed tasks are counted out of all but the Cancelled ones and the milestones", () => {
+  const plan = { hall: completed, food: {}, posters: running, clown: cancelled, doors: { ...milestone, ...completed } };
+  expect(countCompleted(listTasks(plan))).toEqual({ completed: 1, all: 3 });
+  expect(countCompleted([])).toEqual({ completed: 0, all: 0 });
 });

@@ -35,6 +35,7 @@ beforeEach(async () => {
   await ada.goto("/projects/new");
   await ada.getByLabel("Name").fill("Spring fair");
   await ada.getByRole("button", { name: "Create the project" }).click();
+  await ada.getByRole("link", { name: "Go to the Board" }).click();
   await ada.waitForURL("**/board");
   board = ada.url();
   await run("insert into dandori.memberships (project_id, person_id, role) select $1, id, 'Member' from dandori.people where name = 'Grace Hopper'", [

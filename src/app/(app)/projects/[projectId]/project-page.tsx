@@ -15,6 +15,7 @@ type ProjectPageProps = {
 /** One of a project's views, under the project's name and the tabs to the others. */
 export function ProjectPage({ project, viewer, fill, children }: ProjectPageProps) {
   const tabs = [
+    { name: "Overview", path: `/projects/${project.id}` },
     { name: "Board", path: `/projects/${project.id}/board` },
     { name: "Gantt", path: `/projects/${project.id}/gantt` },
     { name: "Milestones", path: `/projects/${project.id}/milestones` },
