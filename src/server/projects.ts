@@ -130,27 +130,41 @@ export async function openProject(person: Participant, id: string) {
  * A command passes its own connection, to read what it has locked.
  */
 export async function listMembers(person: Participant, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Member[]> {
-  const { rows } = await db.query<{ member: Member }>(
-    `select ${participant} || jsonb_build_object('role', memberships.role) as member from dandori.memberships
+  return (await groupMembers(person, projectId, db)).get(projectId) ?? [];
+}
+
+/** The members of all this person's projects, or of one, by the project's id. */
+export async function groupMembers(person: Participant, projectId: string | null = null, db: Pick<PoolClient, "query"> = database()) {
+  const { rows } = await db.query<{ projectId: string; member: Member }>(
+    `select memberships.project_id as "projectId", ${participant} || jsonb_build_object('role', memberships.role) as member
+     from dandori.memberships
+     join dandori.memberships as own on own.project_id = memberships.project_id and own.person_id = $2
      join dandori.people on people.id = memberships.person_id
-     where memberships.project_id = $1
-       and exists (select from dandori.memberships where project_id = $1 and person_id = $2)
+     where ($1::uuid is null or memberships.project_id = $1)
      order by memberships.role <> 'Lead', people.name, people.id`,
     [projectId, person.id],
   );
-  return rows.map(({ member }) => member);
+  return groupByProject(rows, ({ member }) => member);
 }
 
 /** A project's buckets, in the Lead's order. There are none for someone who isn't a member of it. */
 export async function listBuckets(person: Participant, projectId: string, db: Pick<PoolClient, "query"> = database()): Promise<Bucket[]> {
-  const { rows } = await db.query<Bucket>(
-    `select buckets.id, buckets.name from dandori.buckets
+  return (await groupBuckets(person, projectId, db)).get(projectId) ?? [];
+}
+
+/** The buckets of all this person's projects, or of one, by the project's id. */
+export async function groupBuckets(person: Participant, projectId: string | null = null, db: Pick<PoolClient, "query"> = database()) {
+  const { rows } = await db.query<{ projectId: string } & Bucket>(
+    `select buckets.project_id as "projectId", buckets.id, buckets.name from dandori.buckets
      join dandori.memberships on memberships.project_id = buckets.project_id
-     where buckets.project_id = $1 and memberships.person_id = $2 order by buckets.position`,
+     where ($1::uuid is null or buckets.project_id = $1) and memberships.person_id = $2 order by buckets.position`,
     [projectId, person.id],
   );
-  return rows;
+  return groupByProject(rows, ({ id, name }): Bucket => ({ id, name }));
 }
+
+const groupByProject = <R extends { projectId: string }, T>(rows: R[], read: (row: R) => T): Map<string, T[]> =>
+  new Map([...Map.groupBy(rows, ({ projectId }) => projectId)].map(([projectId, rows]) => [projectId, rows.map(read)]));
 
 /** The links between a project's tasks, oldest first, or for null those in all this person's projects. There are none for someone who isn't a member of it. */
 export async function listDependencies(
@@ -167,12 +181,12 @@ export async function listDependencies(
   return rows;
 }
 
-/** What a project is for, oldest first. There is nothing for someone who isn't a member of it. */
-export async function listGoals(person: Participant, projectId: string): Promise<Goal[]> {
+/** What a project is for, oldest first, or for null what all this person's projects are for. There is nothing for someone who isn't a member of it. */
+export async function listGoals(person: Participant, projectId: string | null): Promise<Goal[]> {
   const { rows } = await database().query<Goal>(
     `select ${goalColumns} from dandori.goals
      join dandori.memberships on memberships.project_id = goals.project_id
-     where goals.project_id = $1 and memberships.person_id = $2 order by goals.created_at, goals.id`,
+     where ($1::uuid is null or goals.project_id = $1) and memberships.person_id = $2 order by goals.created_at, goals.id`,
     [projectId, person.id],
   );
   return rows;

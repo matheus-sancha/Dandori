@@ -343,6 +343,26 @@ test("dragging the end changes the duration in whole days, never below 1, and Ct
   expect(await readPlan("Print the posters")).toEqual({ duration: 4, earliestStart: null });
 });
 
+test("while a change is being saved, the one before it can't be undone in its place", async () => {
+  await page.goto(`${gantt}?zoom=day`);
+  await drag(end("Print the posters"), 2);
+  await undoButton().waitFor();
+  let answer = () => {};
+  const isAnswered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/gantt*", async (route) => {
+    const response = await route.fetch();
+    await isAnswered;
+    await route.fulfill({ response });
+  });
+  await drag(end("Print the posters"), -3);
+  await expect.poll(() => readPlan("Print the posters")).toEqual({ duration: 1, earliestStart: null });
+  expect(await undoButton().count()).toBe(0);
+  await page.keyboard.press("Control+z");
+  answer();
+  await undoButton().click();
+  await expect.poll(() => readPlan("Print the posters")).toEqual({ duration: 4, earliestStart: null });
+});
+
 test("undo is refused when someone else has changed the task since", async () => {
   await page.goto(`${gantt}?zoom=day`);
   await drag(bar("Order the food"), 2);

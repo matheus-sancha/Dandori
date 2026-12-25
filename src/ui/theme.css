@@ -30,6 +30,8 @@
   --danger-line: light-dark(#eeacb2, #c50f1f);
   --danger-surface: light-dark(#fdf3f4, #3b0509);
   --warning: light-dark(#bc4b09, #faa06b);
+  --badge: light-dark(#c50f1f, #c50f1f);
+  --on-badge: light-dark(#fff, #fff);
   --success: light-dark(#107c10, #54b054);
   --critical: light-dark(#dc626d, #d33f4c);
   --critical-soft: light-dark(#f6d1d5, #6e0811);

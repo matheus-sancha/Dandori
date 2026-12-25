@@ -9,8 +9,8 @@ import { EmptyState } from "@/ui/empty-state";
 import { ActivityIcon } from "@/ui/icons";
 import { Page } from "@/ui/page";
 import { writeBoardAddress } from "../projects/[projectId]/board/groupings";
+import { ProjectFilter } from "../project-filter";
 import { Entry } from "./entry";
-import { ProjectFilter } from "./project-filter";
 import styles from "./activity.module.css";
 
 export const metadata: Metadata = { title: "Activity" };
@@ -26,7 +26,7 @@ export default async function Activity({ searchParams }: PageProps<"/activity">)
     listActivity(person, { projectId: project, before }),
   ]);
   return (
-    <Page title="Activity" tools={projects.length > 1 && <ProjectFilter key={project} projects={projects} open={project} />}>
+    <Page title="Activity" tools={projects.length > 1 && <ProjectFilter key={project} path="/activity" projects={projects} open={project} />}>
       {entries.length === 0 ? (
         <EmptyState icon={<ActivityIcon />} title="No activity yet">
           What people and agents do in your projects will show up here.

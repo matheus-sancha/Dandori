@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import type { Flag } from "@/flags";
 import {
   isMilestone,
@@ -91,16 +91,19 @@ type TaskDetailsProps = {
   onChangeReviewer: (reviewer: string | null) => void;
   onChangeBucket: (bucket: Bucket | null) => void;
   onChangePriority: (priority: Priority) => void;
-  /** Whether the address still names this task. Back changes that before the details go. */
-  isInAddress: () => boolean;
+  /** Whether it has its own place beside the view, instead of a window over it. */
+  isBeside: boolean;
+  /** Whether the address still leads to this task. Back changes that before the details go. */
+  isOpen: () => boolean;
   onClose: () => void;
   /** An edit that was still being saved when the details closed was refused. */
   onLateRefusal: (reason: string) => void;
 };
 
 /**
- * Everything about one task, in a window over the view it was opened from and in the order that Planner has. Each field
- * saves when you leave it. Whoever may not change the task reads it instead. A milestone leaves out what only fits work.
+ * Everything about one task, in a window over the view it was opened from or in a place beside it, and in the order that
+ * Planner has. Each field saves when you leave it. Whoever may not change the task reads it instead. A milestone leaves
+ * out what only fits work.
  */
 export function TaskDetails({
   task,
@@ -129,13 +132,12 @@ export function TaskDetails({
   onChangeReviewer,
   onChangeBucket,
   onChangePriority,
-  isInAddress,
+  isBeside,
+  isOpen,
   onClose,
   onLateRefusal,
 }: TaskDetailsProps) {
   const [draft, setDraft] = useState(emptyDraft);
-  const panel = useRef<HTMLDialogElement>(null);
-  useEffect(() => panel.current!.showModal(), []);
   // What was read here doesn't come back on the view behind. Back closes the details without telling the dialog.
   const isClosed = useRef(false);
   const leave = useEffectEvent(() => {
@@ -160,7 +162,7 @@ export function TaskDetails({
   const canSetProgress = canChange && !isCompleted && listCountedSubtasks(task).length === 0;
   const settle = async (change: Promise<Outcome<unknown>>) => {
     const reason = await attempt(change);
-    isClosed.current ||= !isInAddress();
+    isClosed.current ||= !isOpen();
     if (!reason) onCloseMoveRefusal();
     else if (isClosed.current) onLateRefusal(reason);
     return reason;
@@ -168,27 +170,24 @@ export function TaskDetails({
   const save = (fields: Parameters<typeof updateTask>[1]) => settle(updateTask(task, fields));
   const correct = (dates: Parameters<typeof correctActualDates>[1]) => settle(correctActualDates(task, dates));
   return (
-    <dialog
-      ref={panel}
-      className={styles.panel}
-      data-tab={tab}
-      aria-label={task.title}
+    <Surround
+      isBeside={isBeside}
+      title={task.title}
+      tab={tab}
       onClose={() => {
         isClosed.current = true;
         onCloseMoveRefusal();
         onClose();
       }}
-      onPointerDown={(event) => {
-        // The shade around the panel belongs to the dialog itself.
-        if (event.target === event.currentTarget) event.currentTarget.close();
-      }}
     >
       <div className={styles.content}>
         <header className={styles.header}>
           <span>{projectName}</span>
-          <button type="button" aria-label="Close" onClick={() => panel.current!.close()}>
-            <CloseIcon />
-          </button>
+          {!isBeside && (
+            <button type="button" aria-label="Close" onClick={(event) => event.currentTarget.closest("dialog")!.close()}>
+              <CloseIcon />
+            </button>
+          )}
         </header>
         <div className={styles.title}>
           {isMilestone(task) ? (
@@ -425,6 +424,36 @@ export function TaskDetails({
           />
         )}
       </div>
+    </Surround>
+  );
+}
+
+type SurroundProps = Pick<TaskDetailsProps, "isBeside" | "tab" | "onClose"> & { title: string; children: ReactNode };
+
+/** The window that a task opens in, or its place beside the view, which has nothing to close. */
+function Surround({ isBeside, title, tab, onClose, children }: SurroundProps) {
+  const panel = useRef<HTMLDialogElement>(null);
+  useEffect(() => panel.current?.showModal(), [isBeside]);
+  if (isBeside) {
+    return (
+      <section className={styles.beside} data-tab={tab} aria-label={title}>
+        {children}
+      </section>
+    );
+  }
+  return (
+    <dialog
+      ref={panel}
+      className={styles.panel}
+      data-tab={tab}
+      aria-label={title}
+      onClose={onClose}
+      onPointerDown={(event) => {
+        // The shade around the panel belongs to the dialog itself.
+        if (event.target === event.currentTarget) event.currentTarget.close();
+      }}
+    >
+      {children}
     </dialog>
   );
 }

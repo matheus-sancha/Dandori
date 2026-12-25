@@ -13,25 +13,25 @@ type OpenTaskProps = {
   tasks: ProjectTasks;
   /** Where the view is with a task open, or with none. */
   writeAddress: (open: OpenTaskAddress) => string;
+  /** Shows it in its own place beside the view, starting with this task when the address names none. */
+  beside?: { firstTask: string | undefined };
 };
 
 /**
- * The task that the address names, over the view it was opened from. With none open, it says at the top of the view why
- * the last change was refused.
+ * The task that the address names, over the view it was opened from or beside it. Above that it says why the last change
+ * to a task that isn't open was refused.
  */
-export function OpenTask({ view, tasks: { tasks, dates, activityOf, flagsOf, move, refusal, setRefusal }, writeAddress }: OpenTaskProps) {
+export function OpenTask({ view, tasks: { tasks, dates, activityOf, flagsOf, move, refusal, setRefusal }, writeAddress, beside }: OpenTaskProps) {
   const query = useSearchParams();
-  const task = tasks.find(({ id }) => id === query.get("task"));
-  if (!task) {
-    return (
-      refusal && (
-        <div className={styles.refusal}>
-          <Refusal reason={`${refusal.task.title}: ${refusal.reason}`} onClose={() => setRefusal(null)} />
-        </div>
-      )
-    );
-  }
-  return (
+  const findOpen = (query: Pick<URLSearchParams, "get">) => query.get("task") ?? beside?.firstTask;
+  const task = tasks.find(({ id }) => id === findOpen(query));
+  const refusalOfAnother = refusal && refusal.task.id !== task?.id && (
+    <div className={styles.refusal}>
+      <Refusal reason={`${refusal.task.title}: ${refusal.reason}`} onClose={() => setRefusal(null)} />
+    </div>
+  );
+  if (!task) return refusalOfAnother;
+  const details = (
     <TaskDetails
       key={task.id}
       task={task}
@@ -60,9 +60,16 @@ export function OpenTask({ view, tasks: { tasks, dates, activityOf, flagsOf, mov
       onChangeReviewer={(reviewer) => move(task, { reviewer }, (task) => setReviewer(task, reviewer))}
       onChangeBucket={(bucket) => move(task, { bucket }, (task) => updateTask(task, { bucket: bucket?.id ?? null }))}
       onChangePriority={(priority) => move(task, { priority }, (task) => updateTask(task, { priority }))}
-      isInAddress={() => new URLSearchParams(window.location.search).get("task") === task.id}
+      isBeside={beside !== undefined}
+      isOpen={() => findOpen(new URLSearchParams(window.location.search)) === task.id}
       onClose={() => window.history.replaceState(null, "", writeAddress({}))}
       onLateRefusal={(reason) => setRefusal({ task, reason })}
     />
+  );
+  return (
+    <>
+      {refusalOfAnother}
+      {details}
+    </>
   );
 }
