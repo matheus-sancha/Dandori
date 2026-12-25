@@ -23,6 +23,8 @@ import { PriorityIcon } from "@/ui/priority-icon";
 import { StatusIcon } from "@/ui/status-icon";
 import { tagColor } from "@/ui/tag-color";
 import { findAssignees } from "../assignees";
+import { listHeldBy, readHeldBy } from "../held-by";
+import { NothingHeld } from "../nothing-held";
 import { OpenTask } from "../open-task";
 import { People } from "../people";
 import { openInPage } from "../task-address";
@@ -43,8 +45,6 @@ export function Board(view: ProjectView) {
   const { project, buckets, members, viewer } = view;
   const projectTasks = useProjectTasks(view);
   const { dates, activityOf, flagsOf, move } = projectTasks;
-  // A milestone isn't work that someone moves along.
-  const tasks = projectTasks.tasks.filter((task) => !isMilestone(task));
   /** The card being dragged, and the key of the column it comes from. */
   const [dragged, setDragged] = useState<{ task: Task; from: string } | null>(null);
   const [openBucketId, setOpenBucketId] = useState<string | null>(null);
@@ -53,20 +53,23 @@ export function Board(view: ProjectView) {
   const pathname = usePathname();
   const query = useSearchParams();
   const grouping = readGrouping(query.get("group"));
+  const held = readHeldBy(query.get("held"));
+  // A milestone isn't work that someone moves along.
+  const tasks = listHeldBy(held, projectTasks.tasks, members).filter((task) => !isMilestone(task));
   const columns = listColumns(grouping, buckets, members, viewer);
   const canManage = may(viewer, "manage the project");
   const openBucket = buckets.find(({ id }) => id === openBucketId);
 
   return (
     <>
-      <OpenTask view={view} tasks={projectTasks} writeAddress={(open) => writeBoardAddress(pathname, { group: grouping, ...open })} />
+      <OpenTask view={view} tasks={projectTasks} writeAddress={(open) => writeBoardAddress(pathname, { group: grouping, held, ...open })} />
       <div className={styles.grouping}>
         <Picker
           label="Group by"
           value={grouping}
           onChange={(event) => {
             const group = event.target.value as Grouping;
-            window.history.replaceState(null, "", writeBoardAddress(pathname, { group }));
+            window.history.replaceState(null, "", writeBoardAddress(pathname, { group, held }));
           }}
         >
           {groupings.map((grouping) => (
@@ -76,55 +79,60 @@ export function Board(view: ProjectView) {
           ))}
         </Picker>
       </div>
-      <div className={styles.board}>
-        {columns.map((column) => (
-          <Column
-            key={column.key}
-            name={column.name}
-            member={column.member}
-            menu={
-              canManage &&
-              column.bucket && (
-                <button
-                  type="button"
-                  className={styles.menu}
-                  aria-label={`Change the bucket ${column.name}`}
-                  onClick={() => setOpenBucketId(column.key)}
-                >
-                  <MoreIcon />
-                </button>
-              )
-            }
-            tasks={tasks.filter(column.holds)}
-            // Another column can hold the task too, and dropping it there has to say why it can't move.
-            canDrop={dragged !== null && dragged.from !== column.key}
-            onDrop={() => {
-              if (dragged) move(dragged.task, column.shows, column.take);
-              // The card leaves its column at once, and then Chrome doesn't say that the drag ended.
-              setDragged(null);
-            }}
-            cardOf={(task) => (
-              <Card
-                key={task.id}
-                task={task}
-                address={writeBoardAddress(pathname, { group: grouping, task: task.id })}
-                dueDate={dates.get(task.id)?.finish}
-                assignees={findAssignees(task, members)}
-                notes={activityOf(task).notes}
-                wait={task.status === "In Review" ? describeWait(activityOf(task).inReviewSince, view.today) : null}
-                flags={flagsOf(task)}
-                canMove={canMove(task, grouping, viewer)}
-                onDrag={(isDragged) => setDragged(isDragged ? { task, from: column.key } : null)}
-              />
-            )}
-          >
-            {column.start && may(viewer, "add tasks") && (
-              <NewTask projectId={project.id} members={members} start={column.start} />
-            )}
-          </Column>
-        ))}
-        {grouping === "bucket" && canManage && <NewBucket projectId={project.id} />}
-      </div>
+      {held && tasks.length === 0 ? (
+        <NothingHeld heldBy={held} />
+      ) : (
+        <div className={styles.board}>
+          {columns.map((column) => (
+            <Column
+              key={column.key}
+              name={column.name}
+              member={column.member}
+              menu={
+                canManage &&
+                column.bucket && (
+                  <button
+                    type="button"
+                    className={styles.menu}
+                    aria-label={`Change the bucket ${column.name}`}
+                    onClick={() => setOpenBucketId(column.key)}
+                  >
+                    <MoreIcon />
+                  </button>
+                )
+              }
+              tasks={tasks.filter(column.holds)}
+              // Another column can hold the task too, and dropping it there has to say why it can't move.
+              canDrop={dragged !== null && dragged.from !== column.key}
+              onDrop={() => {
+                if (dragged) move(dragged.task, column.shows, column.take);
+                // The card leaves its column at once, and then Chrome doesn't say that the drag ended.
+                setDragged(null);
+              }}
+              cardOf={(task) => (
+                <Card
+                  key={task.id}
+                  task={task}
+                  address={writeBoardAddress(pathname, { group: grouping, held, task: task.id })}
+                  dueDate={dates.get(task.id)?.finish}
+                  assignees={findAssignees(task, members)}
+                  notes={activityOf(task).notes}
+                  wait={task.status === "In Review" ? describeWait(activityOf(task).inReviewSince, view.today) : null}
+                  flags={flagsOf(task)}
+                  canMove={canMove(task, grouping, viewer)}
+                  onDrag={(isDragged) => setDragged(isDragged ? { task, from: column.key } : null)}
+                />
+              )}
+            >
+              {/* A task that is added starts without anyone in most columns, and would be gone at once. */}
+              {!held && column.start && may(viewer, "add tasks") && (
+                <NewTask projectId={project.id} members={members} start={column.start} />
+              )}
+            </Column>
+          ))}
+          {grouping === "bucket" && canManage && <NewBucket projectId={project.id} />}
+        </div>
+      )}
       {openBucket && (
         // Outside the columns, because Chrome lets go of an open dialog that moves along with its column.
         <BucketDialog

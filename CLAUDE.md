@@ -17,7 +17,7 @@ The tests build the app and call it over HTTP or in Chrome, with a stand-in for 
 
 | Folder | Holds |
 |---|---|
-| `src/app/` | Pages and HTTP routes, kept thin. Screens inside the app frame are in `(app)/`. What is a person's own, such as their agents, is in `settings/`. The views of a project's tasks share what is beside them in `[projectId]/`: `project-view.ts` reads the data, `use-project-tasks.ts` adds the changes that are still being saved, and `open-task.tsx` shows the open task, which My brief uses too. A project's first page is the Overview, whose parts are in `overview/` |
+| `src/app/` | Pages and HTTP routes, kept thin. Screens inside the app frame are in `(app)/`. What is a person's own, such as their agents, is in `settings/`. The views of a project's tasks share what is beside them in `[projectId]/`: `project-view.ts` reads the data, `use-project-tasks.ts` adds the changes that are still being saved, `held-by.ts` limits them to the tasks of people or agents, and `open-task.tsx` shows the open task, which My brief uses too. A project's first page is the Overview, whose parts are in `overview/` |
 | `src/ui/` | The shared look: `theme.css` holds the colours and sizes, and the components use them |
 | `src/model.ts` | The shape of projects, tasks and goals, for the server and the screens. A milestone is a task of duration 0 |
 | `src/rights.ts` | What each role may do, for the commands that refuse it and the screens that don't offer it |

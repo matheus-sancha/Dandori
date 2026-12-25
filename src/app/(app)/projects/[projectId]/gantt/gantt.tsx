@@ -8,6 +8,7 @@ import { isMilestone, type Baseline, type BaselineTask, type Dependency, type De
 import { may } from "@/rights";
 import { copyPlan, countDays, countDrift, findCriticalPath, findFirstStart, type FirstStart, type TaskDates } from "@/schedule";
 import { Button, ButtonLink } from "@/ui/button";
+import { Choices } from "@/ui/choices";
 import { describeShift, formatDay } from "@/ui/day";
 import { EmptyState } from "@/ui/empty-state";
 import { CalendarIcon } from "@/ui/icons";
@@ -17,6 +18,8 @@ import { TaskIcon } from "@/ui/status-icon";
 import { addDependency, removeDependency, undoChange, updateDependency, updateTask } from "../../actions";
 import { attempt } from "../../attempt";
 import { findAssignees } from "../assignees";
+import { listHeldBy } from "../held-by";
+import { NothingHeld } from "../nothing-held";
 import { OpenTask } from "../open-task";
 import { People } from "../people";
 import { openInPage } from "../task-address";
@@ -43,8 +46,8 @@ export function Gantt({ baselines, ...view }: ProjectView & { baselines: Baselin
   const show = (change: Partial<Shown>) => window.history.replaceState(null, "", writeGanttAddress(pathname, { ...shown, ...change }));
 
   const path = findCriticalPath(tasks, dependencies, dates);
-  // A Cancelled task has no dates, and isn't drawn.
-  const rows = tasks
+  // The dates and the path come from the whole plan. A Cancelled task has no dates, and isn't drawn.
+  const rows = listHeldBy(shown.held, tasks, members)
     .flatMap((task) => {
       const planned = dates.get(task.id);
       return planned ? [{ task, dates: planned }] : [];
@@ -96,6 +99,14 @@ export function Gantt({ baselines, ...view }: ProjectView & { baselines: Baselin
   const openTask = (
     <OpenTask view={view} tasks={projectTasks} writeAddress={(open) => writeGanttAddress(pathname, { ...shown, ...open })} />
   );
+  if (rows.length === 0 && dates.size > 0 && shown.held) {
+    return (
+      <>
+        {openTask}
+        <NothingHeld heldBy={shown.held} />
+      </>
+    );
+  }
   if (rows.length === 0) {
     return (
       <>
@@ -225,13 +236,12 @@ function Tools({ shown, onChange, onUndo, children }: ToolsProps) {
             Undo
           </Button>
         )}
-        <div className={styles.zooms} role="group" aria-label="Show the time line in">
-          {zooms.map((zoom) => (
-            <button key={zoom} type="button" aria-pressed={shown.zoom === zoom} onClick={() => onChange({ zoom })}>
-              {zoomNames[zoom]}
-            </button>
-          ))}
-        </div>
+        <Choices
+          label="Show the time line in"
+          options={zooms.map((zoom) => ({ name: zoomNames[zoom], value: zoom }))}
+          value={shown.zoom}
+          onChange={(zoom) => onChange({ zoom })}
+        />
       </div>
     </div>
   );

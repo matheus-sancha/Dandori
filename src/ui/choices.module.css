@@ -1,0 +1,30 @@
+.choices {
+  display: flex;
+  gap: 2px;
+}
+
+.choices button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.choices button:hover {
+  background: var(--surface-hover);
+}
+
+.choices button[aria-pressed="true"] {
+  background: var(--frame);
+  color: var(--text);
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .choices button {
+    min-height: 40px;
+  }
+}
