@@ -50,7 +50,7 @@ export function listBrief(projects: BriefProject[], today: string): BriefItem[] 
         // Nobody works on a milestone, and only a Cancelled task has no dates.
         if (isMilestone(task) || !planned) return [];
         const place =
-          findNeed(task, plan, flagsOf(task), activityOf(task).blockedBy) ??
+          placeNeed(needsInBrief, task, plan, flagsOf(task), activityOf(task).blockedBy) ??
           (task.assignees.includes(plan.viewer.id)
             ? placeOwn(task, planned, plan.members, linksInto.get(task.id) ?? [], byId, today)
             : placeFree(task, plan.viewer, activityOf(task).addedBy?.author.name));
@@ -68,27 +68,57 @@ export function listBrief(projects: BriefProject[], today: string): BriefItem[] 
 
 export const isNeed = ({ group }: BriefItem) => group === "Needs you";
 
-/** Why a task waits for this member, or null when it doesn't. What is Completed waits for nobody. */
-function findNeed(task: Task, { members, viewer }: BriefProject, flags: Flag[], blockedBy: string | null): Place | null {
-  if (task.status === "Completed") return null;
-  const need = (rank: number, why: string): Place => ({ group: "Needs you", rank, why });
+/** What the daily email tells someone about: what waits for them, or for the Lead to step in. Each task is there once. */
+export function listWaiting(projects: BriefProject[], today: string): Pick<BriefItem, "task" | "project" | "why">[] {
+  return projects
+    .flatMap((plan) => {
+      const { dates, activityOf, flagsOf } = workOutTasks(plan, today);
+      return plan.tasks.flatMap((task) => {
+        const planned = dates.get(task.id);
+        if (isMilestone(task) || !planned) return [];
+        const need = placeNeed(needsInEmail, task, plan, flagsOf(task), activityOf(task).blockedBy);
+        return need ? [{ ...need, task, project: plan.project, finish: planned.finish }] : [];
+      });
+    })
+    .sort((a, b) => a.rank - b.rank || compareDays(a.finish, b.finish))
+    .map(({ task, project, why }) => ({ task, project, why }));
+}
+
+/** What can make a task wait for someone, the most pressing first. */
+const needs = ["In Review", "Blocked", "Blocked for others", "Quiet", "Needs reviewer", "Unplaced"] as const;
+type Need = (typeof needs)[number];
+const needsInBrief: Need[] = ["In Review", "Blocked", "Quiet", "Needs reviewer", "Unplaced"];
+const needsInEmail: Need[] = ["In Review", "Blocked", "Blocked for others", "Needs reviewer"];
+
+/** Why a task waits for this member, as the first of these needs that it has, or null when it has none of them. */
+function placeNeed(among: Need[], task: Task, plan: BriefProject, flags: Flag[], blockedBy: string | null) {
+  const reasons = explainNeeds(task, plan, flags, blockedBy);
+  const need = among.find((need) => reasons[need] !== undefined);
+  return need ? { group: "Needs you" as const, rank: needs.indexOf(need), why: reasons[need]! } : null;
+}
+
+/** Everything about a task that waits for this member, in words. What is Completed waits for nobody. */
+function explainNeeds(task: Task, { members, viewer }: BriefProject, flags: Flag[], blockedBy: string | null): Partial<Record<Need, string>> {
+  if (task.status === "Completed") return {};
+  const reasons: Partial<Record<Need, string>> = {};
   const find = (name: Flag["name"]) => flags.find((flag) => flag.name === name);
   const holders = members.filter(({ id }) => task.assignees.includes(id));
+  const are = holders.length === 1 ? "is" : "are";
 
   if (mayReview(viewer, task)) {
-    if (holders.length === 0) return need(0, "Waiting for your review");
-    return need(0, `${listNames(holders)} ${holders.length === 1 ? "is" : "are"} waiting for your review`);
+    reasons["In Review"] = holders.length === 0 ? "Waiting for your review" : `${listNames(holders)} ${are} waiting for your review`;
   }
   if (task.assignees.includes(viewer.id)) {
-    if (find("Blocked")) return need(1, `Blocked: ${blockedBy}`);
+    if (find("Blocked")) reasons.Blocked = `Blocked: ${blockedBy}`;
     const quiet = find("Quiet");
-    if (quiet) return need(2, `${quiet.label}, post a note`);
+    if (quiet) reasons.Quiet = `${quiet.label}, post a note`;
   }
   if (viewer.role === "Lead") {
-    if (find("Needs reviewer")) return need(3, `Pick a reviewer for the work of ${listNames(holders.filter(({ kind }) => kind === "agent"))}`);
-    if (find("Unplaced")) return need(4, "Not linked to the plan yet");
+    if (find("Blocked")) reasons["Blocked for others"] = holders.length === 0 ? `Blocked: ${blockedBy}` : `${listNames(holders)} ${are} blocked: ${blockedBy}`;
+    if (find("Needs reviewer")) reasons["Needs reviewer"] = `Pick a reviewer for the work of ${listNames(holders.filter(({ kind }) => kind === "agent"))}`;
+    if (find("Unplaced")) reasons.Unplaced = "Not linked to the plan yet";
   }
-  return null;
+  return reasons;
 }
 
 /** A task that is assigned to them, apart from what needs them. */

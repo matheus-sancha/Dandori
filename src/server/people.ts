@@ -25,7 +25,7 @@ export const getVisitor = cache(async (): Promise<Visitor> => {
   if (!account) return { status: "signed-out" };
   if (!isAllowed(account.login)) return { status: "not-allowed", githubLogin: account.login };
   const person: Person = { id: userId, kind: "person", githubLogin: account.login, name: account.name };
-  await savePerson(person);
+  await savePerson(person, account.email);
   return { status: "allowed", person };
 });
 
@@ -49,12 +49,21 @@ export async function getCaller(token: string): Promise<Participant | null> {
   return person ? { ...person, app } : null;
 }
 
-/** Keeps someone's username and name as they are on GitHub now. Does nothing for someone who was never let in. */
+/** Everyone who may use Dandori and whose email address is known. An agent has none. */
+export async function listPeopleToEmail(): Promise<{ person: Person; email: string }[]> {
+  const { rows } = await database().query<Person & { email: string }>(
+    `select id, kind, github_login as "githubLogin", name, email from dandori.people where kind = 'person' and email is not null order by name, id`,
+  );
+  return rows.filter(({ githubLogin }) => isAllowed(githubLogin)).map(({ email, ...person }) => ({ person, email }));
+}
+
+/** Keeps someone's username, name and email address as they are on GitHub now. Does nothing for someone who was never let in. */
 export async function updatePerson(id: string, account: GithubAccount) {
-  await database().query("update dandori.people set github_login = $2, name = $3 where id = $1", [
+  await database().query("update dandori.people set github_login = $2, name = $3, email = $4 where id = $1", [
     id,
     account.login,
     account.name,
+    account.email,
   ]);
 }
 
@@ -67,10 +76,10 @@ async function findAllowedPerson(id: string): Promise<Person | null> {
   return person && isAllowed(person.githubLogin) ? person : null;
 }
 
-async function savePerson({ id, githubLogin, name }: Person) {
+async function savePerson({ id, githubLogin, name }: Person, email: string | null) {
   await database().query(
-    `insert into dandori.people (id, github_login, name) values ($1, $2, $3)
-     on conflict (id) do update set github_login = excluded.github_login, name = excluded.name`,
-    [id, githubLogin, name],
+    `insert into dandori.people (id, github_login, name, email) values ($1, $2, $3, $4)
+     on conflict (id) do update set github_login = excluded.github_login, name = excluded.name, email = excluded.email`,
+    [id, githubLogin, name, email],
   );
 }

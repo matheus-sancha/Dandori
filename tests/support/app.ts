@@ -13,6 +13,10 @@ export type AppSettings = {
   GITHUB_APP_PRIVATE_KEY?: string;
   /** What GitHub signs its messages with. */
   GITHUB_WEBHOOK_SECRET?: string;
+  /** Where the app sends the daily email, with what, and the secret that starts it. */
+  RESEND_API_URL?: string;
+  RESEND_API_KEY?: string;
+  CRON_SECRET?: string;
 };
 
 /** Runs the app that `npm run build` made, with these settings. */

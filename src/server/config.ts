@@ -39,6 +39,21 @@ export function githubApiUrl(): string {
   return process.env.GITHUB_API_URL || "https://api.github.com";
 }
 
+/** What the daily email is sent with. Until Dandori has a domain of its own, the service lends an address. */
+export function emailSettings(): { apiKey: string; from: string } {
+  return { apiKey: required("RESEND_API_KEY"), from: process.env.EMAIL_FROM || "Dandori <onboarding@resend.dev>" };
+}
+
+/** Only the tests have another one. */
+export function emailApiUrl(): string {
+  return process.env.RESEND_API_URL || "https://api.resend.com";
+}
+
+/** What Vercel proves with that it starts a job. Without it nothing can start one. */
+export function cronSecret(): string | null {
+  return process.env.CRON_SECRET || null;
+}
+
 /** The day it is for Dandori, as YYYY-MM-DD. Everyone shares one time zone, so that a day means the same to all. */
 export function today(): string {
   // Swedish writes dates this way.

@@ -34,6 +34,9 @@ npm run dev
 | `GITHUB_APP_CLIENT_ID` | The client ID of the Dandori GitHub App, which reads issues and pull requests that tasks link to. Leave both out to read only public repos, a few times an hour. | Vercel and `.env.local` |
 | `GITHUB_APP_PRIVATE_KEY` | That app's private key: everything in the `.pem` file, with its first and last line. In `.env.local`, put it between double quotes. **Secret.** | Vercel, for Production only, and `.env.local` |
 | `GITHUB_WEBHOOK_SECRET` | What GitHub signs its messages with, so that nobody else can send them. Leave it out to see changes on GitHub only when a task is opened. **Secret.** | Vercel, for Production only |
+| `RESEND_API_KEY` | The key that the daily email is sent with. See [Turn on the daily email](#turn-on-the-daily-email). **Secret.** | Vercel, for Production only |
+| `CRON_SECRET` | What Vercel starts the daily email with, so that nobody else can. Leave it out to send none. Only letters and numbers. **Secret.** | Vercel, for Production only |
+| `EMAIL_FROM` | Who the daily email is from, such as `Dandori <hello@example.com>`, on a domain that Resend has verified. Leave it out to use the address that Resend lends, which only reaches the owner of the Resend account. | Vercel, for Production only |
 | `APP_URL` | The app's address. Set it only when the app has its own domain or runs outside Vercel at an address other than `http://localhost:3000`. | Vercel or `.env.local` |
 | `TIME_ZONE` | The [time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) that decides what day it is, for example when a task starts. One for everybody. Leave it out for `America/Sao_Paulo`. | Vercel or `.env.local` |
 
@@ -64,6 +67,17 @@ A task can link to issues and pull requests, and shows whether each is open, dra
 What GitHub sent and what Dandori answered is on the app's page under **Advanced**, where a message can also be sent again.
 
 Everyone in a project sees the titles of the issues and pull requests that its tasks link to, and anyone who may use Dandori can link to any repo where the app is installed. So install it only for repos whose titles all of them may see.
+
+## Turn on the daily email
+
+Once a day, Dandori emails everyone for whom something waits: a review, a blocked task that they hold or lead, or an agent's task that needs a reviewer in a project they lead. Someone for whom nothing waits gets no email. It goes to the main address of their GitHub account, as it was when they last signed in.
+
+1. **Resend:** create a free account at [resend.com](https://resend.com/signup), with the main address of your GitHub account. Create an [API key](https://resend.com/api-keys) that has only **Sending access**.
+2. **Vercel:** add the key as `RESEND_API_KEY`, and a long random text as `CRON_SECRET`, such as what `openssl rand -hex 32` prints. Redeploy.
+3. **Try it:** in the Vercel project, open **Observability → Schedules**, choose **daily-email** and then **Run Schedule**. A second run on the same day sends nothing.
+4. **To reach others too:** verify a domain of your own in Resend, and set `EMAIL_FROM` to an address on it. Until then, Resend only delivers to the address of its own account.
+
+The email goes out within 15 minutes after the time in `vercel.json`, in the time zone that is there too. It is meant to be the same one as in `TIME_ZONE`. When an email fails, the reason is in the logs of that run.
 
 ## Connect the Claude app
 

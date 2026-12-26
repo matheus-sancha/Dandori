@@ -2,5 +2,13 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "regions": ["gru1"],
-  "buildCommand": "if [ \"$VERCEL_ENV\" = production ]; then npm run db:migrate; fi && npm run build"
+  "buildCommand": "if [ \"$VERCEL_ENV\" = production ]; then npm run db:migrate; fi && npm run build",
+  "schedules": {
+    "daily-email": {
+      "schedule": "0 7 * * *",
+      "timezone": "America/Sao_Paulo",
+      "path": "/api/daily-email",
+      "requestMethod": "GET"
+    }
+  }
 }
