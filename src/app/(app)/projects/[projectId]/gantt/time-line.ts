@@ -2,11 +2,10 @@ import { addDays, countDays, type TaskDates } from "@/schedule";
 import { formatDay } from "@/ui/day";
 
 /** How much time one column of the time line stands for. */
-export const zooms = ["day", "week", "month"] as const;
-export type Zoom = (typeof zooms)[number];
+export type Zoom = "day" | "week" | "month" | "quarter";
 
 /** How wide a day is, in pixels. */
-export const dayWidths: Record<Zoom, number> = { day: 40, week: 18, month: 6 };
+export const dayWidths: Record<Zoom, number> = { day: 40, week: 18, month: 6, quarter: 2 };
 /** Wide enough to fill most screens, also when the project is short. */
 const leastWidth = 1600;
 /** Room before the first day, for a link that leads around the start of a bar there. */
@@ -27,7 +26,7 @@ export type TimeLine = {
   hasToday: boolean;
 };
 
-/** Lays out whole days, weeks or months that hold the dates, of which there has to be at least one. */
+/** Lays out whole days, weeks, months or quarters that hold the dates, of which there has to be at least one. */
 export function layOutTimeLine(dates: TaskDates[], zoom: Zoom, today: string): TimeLine {
   const days = dates.flatMap(({ start, finish }) => [start, finish]).sort();
   const isNear = countDays(today, days[0]!) <= nearby && countDays(days.at(-1)!, today) <= nearby;
@@ -48,19 +47,33 @@ export function layOutTimeLine(dates: TaskDates[], zoom: Zoom, today: string): T
 
 /** The first day of the column that a day is in. A week starts on Monday. */
 function startColumn(day: string, zoom: Zoom): string {
+  if (zoom === "quarter") {
+    const month = startColumn(day, "month");
+    return new Date(month).getUTCMonth() % 3 === 0 ? month : startColumn(addDays(month, -1), zoom);
+  }
   if (zoom === "month") return `${day.slice(0, 8)}01`;
   return zoom === "week" ? addDays(day, -((new Date(day).getUTCDay() + 6) % 7)) : day;
 }
 
 function startNextColumn(day: string, zoom: Zoom): string {
   if (zoom === "month") return startColumn(addDays(day, 31), zoom);
+  if (zoom === "quarter") return startColumn(addDays(day, 92), zoom);
   return addDays(day, zoom === "week" ? 7 : 1);
 }
 
 const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
+const shortMonth = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
+
+/** Says "Jan to Mar 2026". */
+function nameQuarter(day: string): string {
+  const last = new Date(addDays(startNextColumn(day, "quarter"), -1));
+  return `${shortMonth.format(new Date(day))} to ${shortMonth.format(last)} ${last.getUTCFullYear()}`;
+}
+
 const labels: Record<Zoom, (day: string) => string> = {
   day: (day) => formatDay(day).slice(0, 5),
   week: formatDay,
   month: (day) => monthName.format(new Date(day)),
+  quarter: nameQuarter,
 };

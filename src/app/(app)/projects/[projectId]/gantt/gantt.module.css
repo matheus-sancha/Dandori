@@ -366,6 +366,13 @@
   transform: rotate(45deg);
 }
 
+.legend li[data-means="late"]::before {
+  width: 9px;
+  height: 9px;
+  background: var(--danger);
+  transform: rotate(45deg);
+}
+
 .legend li[data-means="baseline"]::before {
   height: 4px;
   background: var(--text-soft);
@@ -410,7 +417,7 @@
   }
 
   /* Only the title fits beside the bars. The rest is in the task's details. */
-  .name > :not(.title) {
+  .name > :not(.title, :only-child) {
     display: none;
   }
 

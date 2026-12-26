@@ -100,6 +100,29 @@ const listOpenMilestones = (tasks: Task[], dates: Map<string, TaskDates>): Plann
     })
     .sort((a, b) => compareDays(a.dates.finish, b.dates.finish));
 
+export type PlannedMilestone = Pick<Task, "id" | "title" | "deadline"> & {
+  /** The day it is planned for, or was reached. */
+  day: string;
+  isReached: boolean;
+  /** Whether it isn't reached yet and will miss its deadline. */
+  isLate: boolean;
+};
+
+/** A project's milestones, first one first, which leaves out the Cancelled ones. */
+export function listMilestones({ project, tasks, dependencies }: Omit<ProjectPlan, "baseline">, today: string): PlannedMilestone[] {
+  const dates = scheduleTasks(project, tasks, dependencies, today);
+  return tasks
+    .filter(isMilestone)
+    .flatMap((task) => {
+      const planned = dates.get(task.id);
+      if (!planned) return [];
+      const { id, title, deadline, status } = task;
+      const isReached = status === "Completed";
+      return [{ id, title, deadline, day: planned.finish, isReached, isLate: !isReached && missesDeadline({ task, dates: planned }) }];
+    })
+    .sort((a, b) => compareDays(a.day, b.day));
+}
+
 const missesDeadline = ({ task, dates }: PlannedTask) => findMissedDay(dates, [task.deadline]) !== null;
 
 /** The tasks that a project's progress counts, which leaves out milestones, repeats and Cancelled tasks. */
