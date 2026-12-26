@@ -68,20 +68,29 @@ export function listBrief(projects: BriefProject[], today: string): BriefItem[] 
 
 export const isNeed = ({ group }: BriefItem) => group === "Needs you";
 
+/** Something that the daily email tells someone about. */
+export type WaitingItem = Omit<BriefItem, "group"> & {
+  need: Need;
+  /** Says that it is late and for what, or null when it isn't. */
+  late: string | null;
+};
+
 /** What the daily email tells someone about: what waits for them, or for the Lead to step in. Each task is there once. */
-export function listWaiting(projects: BriefProject[], today: string): Pick<BriefItem, "task" | "project" | "why">[] {
+export function listWaiting(projects: BriefProject[], today: string): WaitingItem[] {
   return projects
     .flatMap((plan) => {
       const { dates, activityOf, flagsOf } = workOutTasks(plan, today);
       return plan.tasks.flatMap((task) => {
         const planned = dates.get(task.id);
         if (isMilestone(task) || !planned) return [];
-        const need = placeNeed(needsInEmail, task, plan, flagsOf(task), activityOf(task).blockedBy);
-        return need ? [{ ...need, task, project: plan.project, finish: planned.finish }] : [];
+        const flags = flagsOf(task);
+        const place = placeNeed(needsInEmail, task, plan, flags, activityOf(task).blockedBy);
+        if (!place) return [];
+        const late = flags.find(({ name }) => name === "Late")?.label ?? null;
+        return [{ need: needs[place.rank]!, task, project: plan.project, why: place.why, finish: planned.finish, late }];
       });
     })
-    .sort((a, b) => a.rank - b.rank || compareDays(a.finish, b.finish))
-    .map(({ task, project, why }) => ({ task, project, why }));
+    .sort((a, b) => needs.indexOf(a.need) - needs.indexOf(b.need) || compareDays(a.finish, b.finish));
 }
 
 /** What can make a task wait for someone, the most pressing first. */
