@@ -33,6 +33,7 @@ npm run dev
 | `DATABASE_URL` | The Postgres database. **Secret.** | Vercel, for Production only, and `.env.local` for a database on your computer |
 | `GITHUB_APP_CLIENT_ID` | The client ID of the Dandori GitHub App, which reads issues and pull requests that tasks link to. Leave both out to read only public repos, a few times an hour. | Vercel and `.env.local` |
 | `GITHUB_APP_PRIVATE_KEY` | That app's private key: everything in the `.pem` file, with its first and last line. In `.env.local`, put it between double quotes. **Secret.** | Vercel, for Production only, and `.env.local` |
+| `GITHUB_WEBHOOK_SECRET` | What GitHub signs its messages with, so that nobody else can send them. Leave it out to see changes on GitHub only when a task is opened. **Secret.** | Vercel, for Production only |
 | `APP_URL` | The app's address. Set it only when the app has its own domain or runs outside Vercel at an address other than `http://localhost:3000`. | Vercel or `.env.local` |
 | `TIME_ZONE` | The [time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) that decides what day it is, for example when a task starts. One for everybody. Leave it out for `America/Sao_Paulo`. | Vercel or `.env.local` |
 
@@ -53,12 +54,14 @@ Every push to `main` is then deployed. The deployment first applies new database
 
 ## Let Dandori read GitHub
 
-A task can link to issues and pull requests, and shows whether each is open, draft, merged or closed. Dandori reads that as a GitHub App, which can't change anything on GitHub. It isn't the OAuth app that people sign in with. Below, APP is the app's address.
+A task can link to issues and pull requests, and shows whether each is open, draft, merged or closed. Dandori reads that as a GitHub App, which can't change anything on GitHub. GitHub also tells Dandori when one of them changes, and a task that is open shows that within 10 seconds. It isn't the OAuth app that people sign in with. Below, APP is the app's address.
 
-1. **Create the app:** fill in APP in this address and open it: `https://github.com/settings/apps/new?url=APP&public=false&webhook_active=false&issues=read&pull_requests=read`. Give the app a name that nobody else on GitHub has, check that its repository permissions are **Issues: Read-only** and **Pull requests: Read-only**, and create it.
+1. **Create the app:** fill in APP in both places of this address and open it: `https://github.com/settings/apps/new?url=APP&public=false&webhook_active=true&webhook_url=APP/api/github&events[]=issues&events[]=pull_request&issues=read&pull_requests=read`. Give the app a name that nobody else on GitHub has. As **Webhook secret**, fill in a long random text, such as what `openssl rand -hex 32` prints, and keep it for step 3. Check that the repository permissions are **Issues: Read-only** and **Pull requests: Read-only** and that it is subscribed to **Issues** and **Pull request**, and create it.
 2. **Get its settings:** copy the client ID from the app's page, and generate a private key there, which downloads a `.pem` file.
-3. **Vercel:** add both as `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_PRIVATE_KEY`, redeploy, and delete the file.
+3. **Vercel:** add both as `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_PRIVATE_KEY`, and the webhook secret as `GITHUB_WEBHOOK_SECRET`. Redeploy, and delete the file.
 4. **Install it:** on the app's page, choose **Install App** and pick the repos that Dandori may read.
+
+What GitHub sent and what Dandori answered is on the app's page under **Advanced**, where a message can also be sent again.
 
 Everyone in a project sees the titles of the issues and pull requests that its tasks link to, and anyone who may use Dandori can link to any repo where the app is installed. So install it only for repos whose titles all of them may see.
 

@@ -10,7 +10,7 @@ export const projectColumns = `projects.id, projects.name, projects.start_date::
 
 /** A row of `github_links` as the model has it. */
 export const githubLinkObject = `json_build_object('id', github_links.id, 'repo', github_links.repo, 'number', github_links.number,
-  'title', github_links.title, 'state', github_links.state, 'checkedAt', to_char(github_links.checked_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))`;
+  'title', github_links.title, 'state', github_links.state, 'checkedAt', to_char(github_links.checked_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))`;
 
 const subtaskProgress = "case when subtasks.status = 'Completed' then 100 else subtasks.progress end";
 

@@ -11,6 +11,8 @@ export type AppSettings = {
   GITHUB_API_URL?: string;
   GITHUB_APP_CLIENT_ID?: string;
   GITHUB_APP_PRIVATE_KEY?: string;
+  /** What GitHub signs its messages with. */
+  GITHUB_WEBHOOK_SECRET?: string;
 };
 
 /** Runs the app that `npm run build` made, with these settings. */
