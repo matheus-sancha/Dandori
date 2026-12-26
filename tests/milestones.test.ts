@@ -151,6 +151,8 @@ test("the Lead adds tasks on a milestone's card and links one that exists, and i
 
   await form.getByLabel("Link a task that exists").selectOption("Book the hall");
   await task(ada, "Doors open", "Book the hall").waitFor();
+  // Nobody holds it, and nothing there looks like a button to change that.
+  expect(await task(ada, "Doors open", "Book the hall").getByRole("img").count()).toBe(0);
   await form.getByRole("button", { name: "Close" }).click();
   await card(ada, "Doors open").getByText("0 of 2 done").waitFor();
   await ada.getByRole("button", { name: "Complete Print the posters" }).click();
