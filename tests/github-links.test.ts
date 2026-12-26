@@ -6,12 +6,13 @@ import { createAgent } from "../src/server/agents.ts";
 import { addMember, createProject, createTask, setTaskStatus, updateTask } from "../src/server/commands.ts";
 import { today } from "../src/server/config.ts";
 import { database } from "../src/server/database.ts";
-import { refreshGitHubLinks } from "../src/server/github-links.ts";
+import { isFromGitHub } from "../src/server/github.ts";
+import { readGitHubLinks, refreshGitHubLinks } from "../src/server/github-links.ts";
 import { listTasks } from "../src/server/projects.ts";
 import { startApp } from "./support/app.ts";
 import { launchChrome } from "./support/chrome.ts";
 import { createDatabase, query } from "./support/database.ts";
-import { githubAppSettings, startFakeGithub } from "./support/fake-github.ts";
+import { githubAppSettings, signMessage, startFakeGithub, writeMessage } from "./support/fake-github.ts";
 import { askTool } from "./support/mcp-client.ts";
 import { expectAccentToBeReplaceable, findSidewaysScrolling, phone, signIn } from "./support/screens.ts";
 
@@ -173,6 +174,90 @@ test("completing a task doesn't touch its issue, and an issue that is closed doe
   expect(changes.every((question) => question === "POST /app/installations/42/access_tokens")).toBe(true);
 });
 
+const send = async (message: RequestInit) => (await fetch(`${app.url}/api/github`, message)).status;
+const readStates = async () => (await readTask()).githubLinks.map(({ title, state }) => [title, state]);
+/** A time on the day that everything below happens. */
+const at = (time: string) => `2026-03-02T${time}:00Z`;
+
+test.each([
+  ["closed issue", "closed", { title: "Pay the band", state: "closed" }, "closed"],
+  ["reopened issue", "reopened", { title: "Pay the band", state: "open" }, "open"],
+  ["issue with a new title", "edited", { title: "Pay the choir", state: "open" }, "open"],
+  ["closed pull request", "closed", { title: "Add the prices", state: "closed", pull: {} }, "closed"],
+  ["reopened pull request", "reopened", { title: "Add the prices", state: "open", pull: {} }, "open"],
+  ["merged pull request", "closed", { title: "Add the prices", state: "closed", pull: { mergedAt: at("09:00") } }, "merged"],
+  ["pull request that became a draft", "converted_to_draft", { title: "Add the prices", state: "open", pull: { draft: true } }, "draft"],
+  ["draft that is ready", "ready_for_review", { title: "Add the prices", state: "open", pull: {} }, "open"],
+] as const)("a message about a %s updates every task that links to it", async (_, action, item, state) => {
+  await link("ada-l/budget#1", "ada-l/budget#2");
+  const other = done(await createProject(grace, { name: "Autumn fair", startDate: "2090-09-01" }));
+  // GitHub ignores case in the names of repos.
+  const theirs = done(await createTask(grace, { projectId: other.id, title: "Count the money", githubLinks: ["Ada-L/Budget#1"] }));
+  const before = await readTask();
+  github.asked.length = 0;
+  expect(await send(writeMessage("ada-l/budget", 1, action, { ...item, updatedAt: at("09:00") }))).toBe(204);
+  expect(await readStates()).toEqual([[item.title, state], [null, null]]);
+  expect(await readGitHubLinks(grace, theirs.id)).toMatchObject([{ title: item.title, state }]);
+  // Nothing else of the task changes, and GitHub doesn't have to be asked.
+  expect(await readTask()).toEqual({ ...before, githubLinks: expect.any(Array) });
+  expect(github.asked).toEqual([]);
+});
+
+test("a message with a wrong signature or none is refused and changes nothing", async () => {
+  await link("ada-l/budget#1");
+  const closed = { title: "Pay the band", state: "closed", updatedAt: at("09:00") } as const;
+  const message = writeMessage("ada-l/budget", 1, "closed", closed);
+  const { "X-Hub-Signature-256": signature, ...unsigned } = message.headers;
+  for (const wrong of [
+    { ...message, headers: unsigned },
+    { ...message, headers: { ...unsigned, "X-Hub-Signature-256": "" } },
+    { ...message, headers: { ...unsigned, "X-Hub-Signature-256": signature!.slice(0, -1) } },
+    { ...message, body: message.body.replace("Pay the band", "Pay the king") },
+    writeMessage("ada-l/budget", 1, "closed", closed, "another secret"),
+  ])
+    expect(await send(wrong)).toBe(401);
+  expect(await readStates()).toEqual([[null, null]]);
+
+  // The example in GitHub's documentation.
+  const example = ["Hello, World!", "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17"] as const;
+  vi.stubEnv("GITHUB_WEBHOOK_SECRET", "It's a Secret to Everybody");
+  expect(isFromGitHub(...example)).toBe(true);
+  // Without the setting there is no secret, which isn't the same as an empty one.
+  vi.stubEnv("GITHUB_WEBHOOK_SECRET", "");
+  expect(isFromGitHub("Hello", signMessage("ping", "Hello", "").headers["X-Hub-Signature-256"]!)).toBe(false);
+  vi.unstubAllEnvs();
+});
+
+test("a message that comes twice changes nothing more, and an older one that comes late is left out", async () => {
+  await link("ada-l/budget#1");
+  const pull = { title: "Add the prices", pull: {} };
+  const opened = writeMessage("ada-l/budget", 1, "opened", { ...pull, state: "open", updatedAt: at("09:00") });
+  const merged = writeMessage("ada-l/budget", 1, "closed", { ...pull, state: "closed", pull: { mergedAt: at("09:05") }, updatedAt: at("09:05") });
+  for (const message of [merged, merged, opened]) {
+    expect(await send(message)).toBe(204);
+    expect(await readStates()).toEqual([["Add the prices", "merged"]]);
+  }
+});
+
+test("what GitHub answers when a task opens doesn't replace something newer that it sent", async () => {
+  await link("ada-l/budget#1");
+  await send(writeMessage("ada-l/budget", 1, "closed", { title: "Pay the band", state: "closed", updatedAt: at("09:00") }));
+  expect(await refresh()).toEqual([["Pay the band", "closed", null]]);
+  // This link was known before the app could no longer see the repo, and is known again once it can.
+  await database().query("update dandori.github_links set repo = 'ada-l/surprise' where task_id = $1", [task.id]);
+  expect(await refresh()).toEqual([[null, null, null]]);
+  await send(writeMessage("ada-l/surprise", 1, "edited", { title: "Cake for Grace", state: "open" }));
+  expect(await readStates()).toEqual([["Cake for Grace", "open"]]);
+});
+
+test("a message about something that no task links to is accepted and ignored", async () => {
+  await link("ada-l/budget#1");
+  expect(await send(writeMessage("ada-l/budget", 9, "opened", { title: "Buy flags", state: "open" }))).toBe(204);
+  expect(await send(signMessage("ping", JSON.stringify({ zen: "Keep it logically awesome.", hook_id: 1 })))).toBe(204);
+  expect(await send(signMessage("installation", JSON.stringify({ action: "created" })))).toBe(204);
+  expect(await readStates()).toEqual([[null, null]]);
+});
+
 const details = (page: Page) => page.getByRole("dialog");
 const rows = (section: Locator) => section.getByRole("listitem").allInnerTexts();
 const taskAddress = () => `/projects/${project.id}/board?task=${task.id}`;
@@ -240,6 +325,65 @@ test("opening a task checks its links again, and still works when GitHub can't b
   await page.setViewportSize(phone);
   expect((await findSidewaysScrolling(page)).filter((element) => !element.includes("board"))).toEqual([]);
   await page.context().close();
+});
+
+test("a task that stays open shows what GitHub sends, without a reload", async () => {
+  await link("ada-l/fair#3", "ada-l/budget#1");
+  const { page, section } = await openPage();
+  await page.clock.install();
+  await page.goto(taskAddress());
+  await section.getByText("Pay the band").waitFor();
+  const readRows = async () => (await rows(section)).map((row) => row.split(/\s*\n\s*/).slice(0, 2));
+  expect(await readRows()).toEqual([["Add the map", "Open"], ["Pay the band", "Open"]]);
+  const loaded = await page.evaluate(() => performance.timeOrigin);
+  const notes = details(page).getByLabel("Notes");
+  await notes.fill("Not saved yet");
+
+  await send(writeMessage("ada-l/fair", 3, "closed", { title: "Add the map", state: "closed", pull: { mergedAt: at("09:00") }, updatedAt: at("09:00") }));
+  github.asked.length = 0;
+  await page.clock.runFor(10_000);
+  await section.getByText("Merged").waitFor();
+  expect(await readRows()).toEqual([["Add the map", "Merged"], ["Pay the band", "Open"]]);
+  expect(await notes.inputValue()).toBe("Not saved yet");
+
+  // In the background it waits, and it looks as soon as it is back.
+  const hide = (hidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  let looks = 0;
+  page.on("request", (request) => request.url().includes("/github-links") && looks++);
+  await hide(true);
+  await send(writeMessage("ada-l/budget", 1, "closed", { title: "Pay the band", state: "closed", updatedAt: at("09:00") }));
+  await page.clock.runFor(60_000);
+  expect(looks).toBe(0);
+  await hide(false);
+  await section.getByText("Closed").waitFor();
+  expect(github.asked).toEqual([]);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(loaded);
+
+  // Once it is closed, nothing asks any more.
+  await details(page).getByRole("button", { name: "Close", exact: true }).click();
+  const countLooks = async () => {
+    looks = 0;
+    await page.clock.runFor(20_000);
+    return looks;
+  };
+  await expect.poll(countLooks).toBe(0);
+  await page.context().close();
+});
+
+test("only a member of the project is told how its links are", async () => {
+  await link("ada-l/fair#2");
+  await refresh();
+  expect(await readGitHubLinks(ada, task.id)).toMatchObject([{ title: "Print posters", state: "closed" }]);
+  const storageState = await signIn(chrome, app.url, "grace-h");
+  const page = await chrome.newPage({ baseURL: app.url, storageState });
+  const response = await page.request.get(`/github-links?task=${task.id}`);
+  expect([response.status(), await response.json()]).toEqual([200, []]);
+  await page.context().close();
+  expect((await fetch(`${app.url}/github-links?task=${task.id}`)).status).toBe(401);
 });
 
 test("whoever may not change a task reads its links, and only a person who is signed in can have them checked", async () => {

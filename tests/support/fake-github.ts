@@ -1,17 +1,19 @@
-import { generateKeyPairSync, randomUUID, verify } from "node:crypto";
+import { createHmac, generateKeyPairSync, randomUUID, verify } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 
 /** The GitHub App that Dandori is in the tests. */
 const clientId = "Iv23liTestTestTest01";
 const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const webhookSecret = "a secret of the tests";
 export const githubAppSettings = {
+  GITHUB_WEBHOOK_SECRET: webhookSecret,
   GITHUB_APP_CLIENT_ID: clientId,
   // The kind of key file that GitHub gives.
   GITHUB_APP_PRIVATE_KEY: privateKey.export({ type: "pkcs1", format: "pem" }) as string,
 };
 
-type Item = { title: string; state: "open" | "closed"; pull?: { draft?: boolean; mergedAt?: string } };
+type Item = { title: string; state: "open" | "closed"; pull?: { draft?: boolean; mergedAt?: string }; updatedAt?: string };
 type Repo = { isPrivate?: boolean; hasApp?: boolean; items: Record<number, Item> };
 
 const time = "2026-01-05T10:00:00Z";
@@ -41,7 +43,7 @@ const describeUser = (login: string) => ({
 });
 
 /** What GitHub answers about an issue, or about a pull request when it is asked for as an issue. */
-function describeItem(repo: string, number: number, { title, state, pull }: Item) {
+function describeItem(repo: string, number: number, { title, state, pull, updatedAt = time }: Item) {
   const url = `${api}/repos/${repo}/issues/${number}`;
   const page = `${web}/${repo}/${pull ? "pull" : "issues"}/${number}`;
   const user = describeUser(repo.split("/")[0]!);
@@ -65,7 +67,7 @@ function describeItem(repo: string, number: number, { title, state, pull }: Item
     milestone: null,
     comments: 0,
     created_at: time,
-    updated_at: time,
+    updated_at: updatedAt,
     closed_at: closedAt,
     assignee: null,
     author_association: "OWNER",
@@ -97,6 +99,103 @@ function describeItem(repo: string, number: number, { title, state, pull }: Item
     performed_via_github_app: null,
     state_reason: state === "closed" && !pull ? "completed" : null,
   };
+}
+
+const describeRepo = (repo: string) => ({
+  id: 1503305863,
+  node_id: "R_kgDOWaugh8",
+  name: repo.split("/")[1],
+  full_name: repo,
+  private: true,
+  owner: describeUser(repo.split("/")[0]!),
+  html_url: `${web}/${repo}`,
+  description: null,
+  fork: false,
+  url: `${api}/repos/${repo}`,
+  created_at: time,
+  updated_at: time,
+  pushed_at: time,
+  default_branch: "main",
+});
+
+/** A pull request in a message, which says more than when it is asked for as an issue. */
+function describePull(repo: string, number: number, item: Item & { pull: object }) {
+  const url = `${api}/repos/${repo}/pulls/${number}`;
+  const { node_id, html_url, title, user, state, locked, body, created_at, updated_at, closed_at, labels, milestone, author_association } =
+    describeItem(repo, number, item);
+  const { mergedAt = null, draft = false } = item.pull as NonNullable<Item["pull"]>;
+  const side = (ref: string) => ({ label: `${repo.split("/")[0]}:${ref}`, ref, sha: "6dcb09b5b57875f334f61aebed695e2e4193db5e", user, repo: describeRepo(repo) });
+  return {
+    url,
+    id: 2281150587,
+    node_id,
+    html_url,
+    diff_url: `${html_url}.diff`,
+    patch_url: `${html_url}.patch`,
+    issue_url: `${api}/repos/${repo}/issues/${number}`,
+    number,
+    state,
+    locked,
+    title,
+    user,
+    body,
+    created_at,
+    updated_at,
+    closed_at,
+    merged_at: mergedAt,
+    merge_commit_sha: mergedAt && "e5bd3914e2e596debea16f433f57875b5b90bcd6",
+    assignee: null,
+    assignees: [],
+    requested_reviewers: [],
+    requested_teams: [],
+    labels,
+    milestone,
+    draft,
+    commits_url: `${url}/commits`,
+    statuses_url: `${api}/repos/${repo}/statuses/6dcb09b5b57875f334f61aebed695e2e4193db5e`,
+    head: side("change"),
+    base: side("main"),
+    author_association,
+    auto_merge: null,
+    active_lock_reason: null,
+    merged: mergedAt !== null,
+    mergeable: null,
+    rebaseable: null,
+    mergeable_state: "unknown",
+    merged_by: mergedAt && user,
+    comments: 0,
+    review_comments: 0,
+    maintainer_can_modify: false,
+    commits: 1,
+    additions: 3,
+    deletions: 1,
+    changed_files: 1,
+  };
+}
+
+/** What GitHub sends when something happened to an issue or a pull request, with its signature. */
+export function writeMessage(repo: string, number: number, action: string, item: Item, secret = webhookSecret) {
+  const { pull } = item;
+  const body = JSON.stringify({
+    action,
+    ...(pull ? { number, pull_request: describePull(repo, number, { ...item, pull }) } : { issue: describeItem(repo, number, item) }),
+    repository: describeRepo(repo),
+    sender: describeUser(repo.split("/")[0]!),
+    installation: { id: installationId, node_id: "MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9uNDI=" },
+  });
+  return signMessage(pull ? "pull_request" : "issues", body, secret);
+}
+
+/** A message as GitHub sends it. */
+export function signMessage(event: string, body: string, secret = webhookSecret) {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "User-Agent": "GitHub-Hookshot/044aadd",
+    "X-GitHub-Delivery": randomUUID(),
+    "X-GitHub-Event": event,
+    "X-Hub-Signature-256": `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
+  };
+  return { method: "POST", headers, body };
 }
 
 /** GitHub installs an app per account, for all of its repos or some of them. */

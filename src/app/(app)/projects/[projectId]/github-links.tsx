@@ -24,7 +24,7 @@ type GitHubLinksProps = {
 
 const stateNames: Record<GitHubState, string> = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" };
 
-/** The issues and pull requests that a task is about, with how each is on GitHub. That is checked whenever the task opens. */
+/** The issues and pull requests that a task is about, with how each is on GitHub. That is checked when the task opens, and stays up to date while it is open. */
 export function GitHubLinks({ task, canChange, repos, add, remove }: GitHubLinksProps) {
   const { isSaving, refusal, save, clearRefusal } = useSave();
   const [isAdding, setIsAdding] = useState(false);
@@ -111,24 +111,51 @@ function State({ link: { state }, isChecking }: { link: GitHubLink; isChecking: 
   return <span className={styles.state}>{isChecking ? "Checking…" : "State not available"}</span>;
 }
 
-/** What GitHub says about a task's links now. Until it does, and when the question gets lost, the last known state shows. */
+/** How often an open task looks for what GitHub sent since. */
+const pause = 10_000;
+
+/**
+ * What GitHub says about a task's links: asked when the task opens, and then what it sends for as long as the task is open.
+ * Until it answers, and when the question gets lost, the last known state shows.
+ */
 function useCheckedLinks({ id, githubLinks }: Task) {
   const [answer, setAnswer] = useState<{ asked: string; links: CheckedGitHubLink[] }>({ asked: "", links: [] });
   const asked = githubLinks.map(({ id }) => id).join();
   useEffect(() => {
     if (!asked) return;
-    const request = new AbortController();
-    check(id, request.signal).then((links) => {
-      if (!request.signal.aborted) setAnswer((last) => ({ asked, links: links ?? last.links }));
+    const closed = new AbortController();
+    const { signal } = closed;
+    ask<CheckedGitHubLink>("POST", id, signal).then((links) => {
+      if (!signal.aborted) setAnswer((last) => ({ asked, links: links ?? last.links }));
     });
-    return () => request.abort();
+    const lookAgain = async () => {
+      // Nobody sees a page in the background, which looks again as soon as it is back.
+      if (document.hidden) return;
+      const links = await ask<GitHubLink>("GET", id, signal);
+      if (links && !signal.aborted) setAnswer((last) => ({ ...last, links: addNews(last.links, links) }));
+    };
+    const timer = setInterval(lookAgain, pause);
+    document.addEventListener("visibilitychange", lookAgain, { signal });
+    return () => {
+      closed.abort();
+      clearInterval(timer);
+    };
   }, [id, asked]);
   return { checked: answer.links, isChecking: answer.asked !== asked };
 }
 
-async function check(taskId: string, signal: AbortSignal): Promise<CheckedGitHubLink[] | null> {
+/** The links with what GitHub told later than what they show. */
+function addNews(shown: CheckedGitHubLink[], links: GitHubLink[]): CheckedGitHubLink[] {
+  const checkedAt = (link: GitHubLink | undefined) => Date.parse(link?.checkedAt ?? "") || 0;
+  return links.map((link) => {
+    const known = shown.find(({ id }) => id === link.id);
+    return known && checkedAt(known) >= checkedAt(link) ? known : { ...link, lastKnown: null };
+  });
+}
+
+async function ask<Link>(method: "GET" | "POST", taskId: string, signal: AbortSignal): Promise<Link[] | null> {
   try {
-    const response = await fetch(`/github-links?task=${taskId}`, { method: "POST", signal });
+    const response = await fetch(`/github-links?task=${taskId}`, { method, signal });
     return response.ok ? await response.json() : null;
   } catch {
     return null;

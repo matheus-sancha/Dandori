@@ -1,12 +1,12 @@
-import { sign } from "node:crypto";
+import { createHmac, sign, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { GitHubAddress } from "@/github-address";
 import type { GitHubState } from "@/model";
-import { githubApiUrl, githubApp } from "./config";
+import { githubApiUrl, githubApp, githubWebhookSecret } from "./config";
 
 /*
  * What Dandori reads from GitHub. It only ever reads: a private repo as the Dandori GitHub App, where that is installed,
- * and a public one also without it.
+ * and a public one also without it. GitHub also sends Dandori a message when something changes where the app is installed.
  */
 
 /** Long enough for GitHub on a slow day, and short enough for someone who waits. */
@@ -16,23 +16,63 @@ const patience = 5_000;
 const item = z.object({
   title: z.string(),
   state: z.enum(["open", "closed"]),
+  updated_at: z.string(),
   draft: z.boolean().optional(),
   pull_request: z.object({ merged_at: z.string().nullable() }).optional(),
 });
+const repository = z.object({ full_name: z.string() });
+/** What GitHub sends, by the name of the event. It describes a pull request in another way here than when it is asked. */
+const messages = {
+  issues: z
+    .object({ issue: item.extend({ number: z.number() }), repository })
+    .transform(({ issue, repository }) => ({ repo: repository.full_name, number: issue.number, item: describe(issue) })),
+  pull_request: z
+    .object({ pull_request: item.extend({ number: z.number(), merged_at: z.string().nullable() }), repository })
+    .transform(({ pull_request, repository }) => ({
+      repo: repository.full_name,
+      number: pull_request.number,
+      item: describe({ ...pull_request, pull_request }),
+    })),
+};
 const installation = z.object({ id: z.number() });
 const accessToken = z.object({ token: z.string(), expires_at: z.string() });
+
+/** How an issue or a pull request is on GitHub. */
+export type GitHubItem = {
+  title: string;
+  state: GitHubState;
+  /** When it last changed, by GitHub's clock. */
+  changedAt: string;
+};
 
 /**
  * The title and state that an issue or a pull request has on GitHub now. It is null when it isn't there, or is in a private
  * repo without the app: GitHub doesn't say which. When GitHub can't be asked, this throws.
  */
-export async function readGitHubItem({ repo, number }: GitHubAddress): Promise<{ title: string; state: GitHubState } | null> {
+export async function readGitHubItem({ repo, number }: GitHubAddress): Promise<GitHubItem | null> {
   const signal = AbortSignal.timeout(patience);
   const answer = await ask(`/repos/${repo}/issues/${number}`, { token: await findToken(repo, signal), signal });
-  if (answer === null) return null;
-  const { title, state, draft, pull_request } = item.parse(answer);
-  if (pull_request?.merged_at) return { title, state: "merged" };
-  return { title, state: state === "open" && draft ? "draft" : state };
+  return answer === null ? null : describe(item.parse(answer));
+}
+
+function describe({ title, state, updated_at: changedAt, draft, pull_request }: z.infer<typeof item>): GitHubItem {
+  if (pull_request?.merged_at) return { title, state: "merged", changedAt };
+  return { title, state: state === "open" && draft ? "draft" : state, changedAt };
+}
+
+/** Whether GitHub signed a message with the secret that only it and Dandori know. Without that setting nothing passes. */
+export function isFromGitHub(message: string, signature: string | null): boolean {
+  const secret = githubWebhookSecret();
+  if (!secret || !signature) return false;
+  const expected = Buffer.from(`sha256=${createHmac("sha256", secret).update(message).digest("hex")}`);
+  const given = Buffer.from(signature);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+/** The issue or pull request that a message from GitHub is about and how it is now, or null for a message about something else. */
+export function readGitHubMessage(event: string | null, message: string): (GitHubAddress & { item: GitHubItem }) | null {
+  if (event !== "issues" && event !== "pull_request") return null;
+  return messages[event].parse(JSON.parse(message));
 }
 
 /**

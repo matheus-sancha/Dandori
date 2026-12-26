@@ -29,6 +29,11 @@ export function githubApp(): { clientId: string; privateKey: string } | null {
   return { clientId: required("GITHUB_APP_CLIENT_ID"), privateKey: required("GITHUB_APP_PRIVATE_KEY").replaceAll("\\n", "\n") };
 }
 
+/** What GitHub signs its messages with. Without it Dandori takes none. */
+export function githubWebhookSecret(): string | null {
+  return process.env.GITHUB_WEBHOOK_SECRET || null;
+}
+
 /** Only the tests have another one. */
 export function githubApiUrl(): string {
   return process.env.GITHUB_API_URL || "https://api.github.com";
