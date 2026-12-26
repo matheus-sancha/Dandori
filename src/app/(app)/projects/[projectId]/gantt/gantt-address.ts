@@ -1,6 +1,8 @@
 import { readHeldBy, type HeldBy } from "../held-by";
 import { writeViewAddress, type OpenTaskAddress } from "../task-address";
-import { zooms, type Zoom } from "./time-line";
+import type { Zoom } from "./time-line";
+
+export const zooms = ["day", "week", "month"] as const satisfies Zoom[];
 
 /** What the Gantt shows. It starts with weeks, only the critical path's links and no baseline, to stay calm. */
 export type Shown = {

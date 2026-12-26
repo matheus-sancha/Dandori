@@ -1,0 +1,48 @@
+.project {
+  min-width: 0;
+}
+
+.project > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project small {
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.project small[data-status="Off track"] {
+  color: var(--danger);
+}
+
+.project small[data-status="At risk"] {
+  color: var(--warning);
+}
+
+.project small:is([data-status="On track"], [data-status="Completed"]) {
+  color: var(--success);
+}
+
+/* In place of a bar, on the day that the project starts. */
+.nothing {
+  position: absolute;
+  top: 20px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* It stands out from the bar that it is on. */
+.milestone {
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.milestone[data-late="true"] {
+  z-index: 2;
+  background: var(--danger);
+}
