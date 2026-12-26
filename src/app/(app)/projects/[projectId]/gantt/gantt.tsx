@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { findLate, type Flag } from "@/flags";
 import { isInPlan, isMilestone, type Baseline, type BaselineTask, type Dependency, type DependencyType, type Member, type Task } from "@/model";
 import { may } from "@/rights";
 import { copyPlan, countDays, countDrift, findCriticalPath, findFirstStart, type FirstStart, type TaskDates } from "@/schedule";
 import { Button, ButtonLink } from "@/ui/button";
-import { Choices } from "@/ui/choices";
 import { describeShift, formatDay, formatPeriod } from "@/ui/day";
 import { EmptyState } from "@/ui/empty-state";
 import { CalendarIcon } from "@/ui/icons";
@@ -26,11 +25,12 @@ import { People } from "../people";
 import { openInPage } from "../task-address";
 import { useProjectTasks, type ProjectView } from "../use-project-tasks";
 import { canHold, dragBar, type Dragged, type Grip } from "./drag";
-import { readShown, writeGanttAddress, type Shown } from "./gantt-address";
+import { readShown, writeGanttAddress, zooms, type Shown } from "./gantt-address";
 import { LinkDialog } from "./link-dialog";
 import { LinkLines } from "./link-lines";
 import { barHeight, baselineHeight, findBarAt, middleOf, milestoneWidth, rowHeight, type Bar } from "./link-path";
-import { dayWidths, layOutTimeLine, zooms, type TimeLine, type Zoom } from "./time-line";
+import { dayWidths, layOutTimeLine, type TimeLine, type Zoom } from "./time-line";
+import { TimeLineChart, ZoomChoices } from "./time-line-chart";
 import { useDrag, type Held } from "./use-drag";
 import { useUndo } from "./use-undo";
 import styles from "./gantt.module.css";
@@ -217,8 +217,6 @@ function describe(task: Task, dates: TaskDates, slack: number | undefined, late:
 /** The days a task or a baseline takes. */
 const describeDays = ({ start, finish }: TaskDates) => formatPeriod(start, finish);
 
-const zoomNames: Record<Zoom, string> = { day: "Days", week: "Weeks", month: "Months" };
-
 type ToolsProps = {
   shown: Shown;
   onChange: (change: Partial<Shown>) => void;
@@ -240,12 +238,7 @@ function Tools({ shown, onChange, onUndo, children }: ToolsProps) {
             Undo
           </Button>
         )}
-        <Choices
-          label="Show the time line in"
-          options={zooms.map((zoom) => ({ name: zoomNames[zoom], value: zoom }))}
-          value={shown.zoom}
-          onChange={(zoom) => onChange({ zoom })}
-        />
+        <ZoomChoices zooms={zooms} zoom={shown.zoom} onChange={(zoom) => onChange({ zoom })} />
       </div>
     </div>
   );
@@ -282,7 +275,6 @@ type ChartProps = {
 type Holdable = { task: string; grip: Grip } | { task: string; link: DependencyType };
 
 function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop, onDrawLink, onOpenLink }: ChartProps) {
-  const chart = useRef<HTMLDivElement>(null);
   const lines = useRef<HTMLDivElement>(null);
   /** What a drag gives a row's task, or null when it isn't its bar that is dragged. */
   const dragRow = ({ task, dates }: Row, { item, from, to }: Held<Holdable>) =>
@@ -301,8 +293,7 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop, onD
     zoom,
     today,
   );
-  const { columns, width, dayWidth, place, hasToday } = timeLine;
-  const now = place(today) + dayWidth / 2;
+  const { width } = timeLine;
   const bars = new Map(
     rows.map(({ task, dates }, row): [string, Bar] => [task.id, { ...placeBar({ ...dates, duration: task.duration }, timeLine), row }]),
   );
@@ -329,123 +320,14 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop, onD
     return { x: link === "Start to Start" ? left : right, y: middleOf(row) };
   };
 
-  // It opens on what goes on now, and only another zoom brings it back there.
-  const goToToday = useEffectEvent(() => {
-    const { clientWidth } = chart.current!;
-    chart.current!.scrollLeft = hasToday ? now - clientWidth / 4 : 0;
-  });
-  useLayoutEffect(() => goToToday(), [zoom]);
-
   return (
-    <div ref={chart} className={styles.chart} onClickCapture={onClickCapture}>
-      <div className={styles.header} aria-hidden="true">
-        <span className={styles.name} />
-        <span className={styles.time} style={{ width }}>
-          {columns.map(({ day, label, left, isCurrent }) => (
-            <span key={day} className={styles.column} data-current={isCurrent} style={{ left }}>
-              {label}
-            </span>
-          ))}
-        </span>
-      </div>
-      <div className={styles.body}>
-        <div ref={lines} className={styles.lines}>
-          {columns.map(({ day, left }) => (
-            <span key={day} className={styles.line} style={{ left }} />
-          ))}
-          {hasToday && <span className={styles.today} role="img" aria-label={`Today, ${formatDay(today)}`} style={{ left: now }} />}
-        </div>
-        <ul>
-          {rows.map((row) => {
-            const { task, dates, baseline, assignees, address, description, isCritical, isLate, canDrag } = row;
-            const { left, right } = bars.get(task.id)!;
-            const [canMove, canResize] = (["bar", "end"] as const).map((grip) => canDrag && canHold(task, grip));
-            return (
-              <li key={task.id}>
-                <Link
-                  href={address}
-                  prefetch={false}
-                  className={styles.row}
-                  style={{ height: rowHeight }}
-                  onNavigate={openInPage(address)}
-                  // The browser would drag the link itself, also where the bar can't be dragged.
-                  draggable={false}
-                >
-                  <span className={styles.name} data-milestone={isMilestone(task)}>
-                    <TaskIcon task={task} />
-                    <span className={styles.title}>{task.title}</span>
-                    {!isMilestone(task) && <People assignees={assignees} />}
-                  </span>
-                  <span className={styles.time} style={{ width }} data-target={target === task.id && drawn?.task !== task.id}>
-                    {isMilestone(task) ? (
-                      <>
-                        <span
-                          className={styles.diamond}
-                          role="img"
-                          aria-label={description}
-                          title={description}
-                          data-critical={isCritical}
-                          style={{ left, width: right - left, top: (rowHeight - milestoneWidth) / 2, height: milestoneWidth }}
-                        />
-                        <span className={styles.date} data-late={isLate} style={{ left: right + 20 }}>
-                          {formatDay(dates.finish)}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span
-                          className={styles.bar}
-                          role="img"
-                          aria-label={description}
-                          title={description}
-                          data-critical={isCritical}
-                          data-completed={task.status === "Completed"}
-                          data-movable={canMove}
-                          style={{ left, width: right - left, top: (rowHeight - barHeight) / 2, height: barHeight }}
-                          {...(canMove && holdBar(task.id, "bar"))}
-                        >
-                          <span style={{ width: `${task.progress}%` }} />
-                        </span>
-                        {canResize && (
-                          <span
-                            className={styles.barEnd}
-                            title="Drag to change the duration"
-                            style={{ left: right - Math.min(6, (right - left) / 3), right: width - right - 6, top: (rowHeight - barHeight) / 2, height: barHeight }}
-                            {...holdBar(task.id, "end")}
-                          />
-                        )}
-                        {isDragged(row) && (
-                          <span className={styles.newDates} style={{ left: right + 12 }}>
-                            {describeDays(dates)}
-                          </span>
-                        )}
-                      </>
-                    )}
-                    {onDrawLink &&
-                      isInPlan(task) &&
-                      linkEnds.map(({ link, side, hint }) => (
-                        <span
-                          key={link}
-                          className={styles.linkEnd}
-                          title={hint}
-                          data-held={drawn?.task === task.id && drawn.link === link}
-                          style={{
-                            left: side === "start" ? left - linkEndWidth : right + 6,
-                            width: linkEndWidth,
-                            // No higher than the bar, to leave room to click a link that goes past it.
-                            top: (rowHeight - barHeight) / 2,
-                            height: barHeight,
-                          }}
-                          {...holdLink(task.id, link)}
-                        />
-                      ))}
-                    {baseline && <BaselineBar baseline={baseline} finish={dates.finish} timeLine={timeLine} />}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+    <TimeLineChart
+      timeLine={timeLine}
+      zoom={zoom}
+      today={today}
+      lines={lines}
+      onClickCapture={onClickCapture}
+      over={
         <LinkLines
           links={links}
           critical={criticalLinks}
@@ -455,8 +337,98 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop, onD
           onOpen={onOpenLink}
           drawn={drawn && { from: findOrigin(drawn), to: dragged!.to }}
         />
-      </div>
-    </div>
+      }
+    >
+      {rows.map((row) => {
+        const { task, dates, baseline, assignees, address, description, isCritical, isLate, canDrag } = row;
+        const { left, right } = bars.get(task.id)!;
+        const [canMove, canResize] = (["bar", "end"] as const).map((grip) => canDrag && canHold(task, grip));
+        return (
+          <li key={task.id}>
+            <Link
+              href={address}
+              prefetch={false}
+              className={styles.row}
+              style={{ height: rowHeight }}
+              onNavigate={openInPage(address)}
+              // The browser would drag the link itself, also where the bar can't be dragged.
+              draggable={false}
+            >
+              <span className={styles.name} data-milestone={isMilestone(task)}>
+                <TaskIcon task={task} />
+                <span className={styles.title}>{task.title}</span>
+                {!isMilestone(task) && <People assignees={assignees} />}
+              </span>
+              <span className={styles.time} style={{ width }} data-target={target === task.id && drawn?.task !== task.id}>
+                {isMilestone(task) ? (
+                  <>
+                    <span
+                      className={styles.diamond}
+                      role="img"
+                      aria-label={description}
+                      title={description}
+                      data-critical={isCritical}
+                      style={{ left, width: right - left, top: (rowHeight - milestoneWidth) / 2, height: milestoneWidth }}
+                    />
+                    <span className={styles.date} data-late={isLate} style={{ left: right + 20 }}>
+                      {formatDay(dates.finish)}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span
+                      className={styles.bar}
+                      role="img"
+                      aria-label={description}
+                      title={description}
+                      data-critical={isCritical}
+                      data-completed={task.status === "Completed"}
+                      data-movable={canMove}
+                      style={{ left, width: right - left, top: (rowHeight - barHeight) / 2, height: barHeight }}
+                      {...(canMove && holdBar(task.id, "bar"))}
+                    >
+                      <span style={{ width: `${task.progress}%` }} />
+                    </span>
+                    {canResize && (
+                      <span
+                        className={styles.barEnd}
+                        title="Drag to change the duration"
+                        style={{ left: right - Math.min(6, (right - left) / 3), right: width - right - 6, top: (rowHeight - barHeight) / 2, height: barHeight }}
+                        {...holdBar(task.id, "end")}
+                      />
+                    )}
+                    {isDragged(row) && (
+                      <span className={styles.newDates} style={{ left: right + 12 }}>
+                        {describeDays(dates)}
+                      </span>
+                    )}
+                  </>
+                )}
+                {onDrawLink &&
+                  isInPlan(task) &&
+                  linkEnds.map(({ link, side, hint }) => (
+                    <span
+                      key={link}
+                      className={styles.linkEnd}
+                      title={hint}
+                      data-held={drawn?.task === task.id && drawn.link === link}
+                      style={{
+                        left: side === "start" ? left - linkEndWidth : right + 6,
+                        width: linkEndWidth,
+                        // No higher than the bar, to leave room to click a link that goes past it.
+                        top: (rowHeight - barHeight) / 2,
+                        height: barHeight,
+                      }}
+                      {...holdLink(task.id, link)}
+                    />
+                  ))}
+                {baseline && <BaselineBar baseline={baseline} finish={dates.finish} timeLine={timeLine} />}
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </TimeLineChart>
   );
 }
 

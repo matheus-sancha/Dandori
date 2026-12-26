@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Baseline, Dependency, Task } from "../src/model.ts";
-import { compareProjects, countCompleted, describeFinish, measureMilestones, summarizeProject, type ProjectSummary } from "../src/project-status.ts";
+import { compareProjects, countCompleted, describeFinish, listMilestones, measureMilestones, summarizeProject, type ProjectSummary } from "../src/project-status.ts";
 import { copyPlan, scheduleTasks } from "../src/schedule.ts";
 
 /* How a project is doing, from plans that start on June 1, 2026 and dates worked out by hand. */
@@ -215,4 +215,17 @@ test("a project with only recurring tasks has nothing planned", () => {
   expect(describeFinish({ project, tasks: listTasks(plan), dependencies: [], baseline: null }, "2026-06-01")).toBe(
     "Nothing is planned yet, apart from recurring tasks",
   );
+});
+
+test("milestones are listed by the day they are planned for or were reached, and only an open one can be late", () => {
+  const plan = {
+    doors: { ...milestone, deadline: "2026-06-04" },
+    hall: { duration: 5 },
+    gate: { ...milestone, ...completed, actualFinish: "2026-06-03", deadline: "2026-06-02" },
+    party: { ...milestone, ...cancelled },
+  };
+  expect(listMilestones({ project, tasks: listTasks(plan), dependencies: linkTasks([["hall", "doors"]]) }, "2026-06-01")).toEqual([
+    { id: "gate", title: "gate", day: "2026-06-03", deadline: "2026-06-02", isReached: true, isLate: false },
+    { id: "doors", title: "doors", day: "2026-06-05", deadline: "2026-06-04", isReached: false, isLate: true },
+  ]);
 });

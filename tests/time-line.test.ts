@@ -9,6 +9,7 @@ test.each<[Zoom, string[], number]>([
   // December 30, 2026 is a Wednesday, and the week starts on Monday.
   ["week", ["28/12/26", "04/01/27", "11/01/27"], 2],
   ["month", ["December 2026", "January 2027", "February 2027"], 29],
+  ["quarter", ["Oct to Dec 2026", "Jan to Mar 2027", "Apr to Jun 2027"], 90],
 ])("a time line in columns of a %s starts with the whole one that the first day is in", (zoom, labels, daysBefore) => {
   const { columns, dayWidth, place } = layOut("2026-12-30", "2027-01-02", zoom);
   expect(columns.slice(0, 3).map(({ label }) => label)).toEqual(labels);
@@ -22,6 +23,10 @@ test("a time line ends after the last day, and the columns fill it without a gap
   expect(columns.at(-1)).toMatchObject({ day: "2028-03-01", left: place("2028-03-01") });
   expect(width).toBe(place("2028-04-01"));
   expect(columns.map(({ left }, index) => (columns[index + 1]?.left ?? width) - left).slice(0, 3)).toEqual([28, 31, 30].map((days) => days * dayWidth));
+  // 2028 is a leap year.
+  const quarters = layOut("2027-11-30", "2030-03-31", "quarter");
+  expect(quarters.columns.slice(0, 6).map(({ day }) => day)).toEqual(["2027-10-01", "2028-01-01", "2028-04-01", "2028-07-01", "2028-10-01", "2029-01-01"]);
+  expect(quarters.columns.slice(1, 4).map(({ left }, index) => (left - quarters.columns[index]!.left) / quarters.dayWidth)).toEqual([92, 91, 91]);
 });
 
 test("today is on the time line of a project that is close to it, and not of one that is far away", () => {
@@ -40,7 +45,7 @@ test("a date that is years away doesn't make a column for every day until then",
   expect(width).toBe(12 + 3653 * 40);
 });
 
-test.each<Zoom>(["day", "week", "month"])("a finish after the last day that can be written ends the time line too, in columns of a %s", (zoom) => {
+test.each<Zoom>(["day", "week", "month", "quarter"])("a finish after the last day that can be written ends the time line too, in columns of a %s", (zoom) => {
   // What the Scheduler gives for two days from 9999-12-31.
   expect(layOut("9999-12-31", "+010000-01", zoom, "2026-06-01").columns.length).toBeLessThanOrEqual(3653);
 });
