@@ -2,8 +2,8 @@
   display: grid;
   gap: 16px;
   width: 100%;
-  max-width: 480px;
-  margin-top: 16px;
+  max-width: var(--column);
+  margin: 16px auto 0;
   padding: 20px;
   border-radius: var(--corner-large);
   background: var(--surface);

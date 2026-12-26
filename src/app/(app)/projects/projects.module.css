@@ -6,11 +6,24 @@
   display: grid;
   gap: 16px;
   width: 100%;
-  max-width: 480px;
+  max-width: var(--column);
+  margin: 0 auto;
   padding: 20px;
   border-radius: var(--corner-large);
   background: var(--surface);
   box-shadow: var(--shadow-low);
+}
+
+.short {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  gap: 16px;
+}
+
+/* A date field is a little higher on its own, which would put the labels out of line. */
+.short input {
+  height: 32px;
 }
 
 .save {
@@ -18,4 +31,14 @@
   align-items: center;
   gap: 12px;
   color: var(--text-soft);
+}
+
+@media (max-width: 700px) {
+  .short {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .short input {
+    height: auto;
+  }
 }

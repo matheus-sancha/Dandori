@@ -2,7 +2,8 @@
   display: grid;
   gap: 16px;
   width: 100%;
-  max-width: 760px;
+  max-width: var(--column);
+  margin: 0 auto;
   padding: 20px;
   border-radius: var(--corner-large);
   background: var(--surface);
@@ -42,7 +43,7 @@
 
 .form {
   display: grid;
-  grid-template-columns: minmax(0, 440px);
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 

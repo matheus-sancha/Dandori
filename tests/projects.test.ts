@@ -119,6 +119,26 @@ test("on a phone each project is its name, its progress and its status, and noth
   expect(await findSidewaysScrolling(ada)).toEqual([]);
 });
 
+test("the sections of the settings pages are in one wide column in the middle", async () => {
+  await ada.setViewportSize({ width: 1600, height: 900 });
+  const [{ id }] = await run("select id from dandori.projects where name = 'Spring fair'");
+  for (const path of [`/projects/${id}/settings`, `/projects/${id}/members`, "/settings", "/projects/new"]) {
+    await ada.goto(path);
+    const button = ada.locator("main form button").first();
+    await button.waitFor();
+    // The first section with a form in it, with the room it has on each side.
+    const { width, left, right } = await button.evaluate((button) => {
+      const main = button.closest("main")!.getBoundingClientRect();
+      let section = button as Element;
+      while (getComputedStyle(section).maxWidth === "none") section = section.parentElement!;
+      const box = section.getBoundingClientRect();
+      return { width: box.width, left: box.left - main.left, right: main.right - box.right };
+    });
+    expect(width, path).toBe(900);
+    expect(Math.abs(left - right), path).toBeLessThanOrEqual(1);
+  }
+});
+
 test("the accent can be replaced in one place", async () => {
   await ada.goto("/projects");
   await row("Spring fair").waitFor();
