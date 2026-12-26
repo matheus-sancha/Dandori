@@ -50,6 +50,20 @@ test("an app that acts for someone can initialize, and is offered every tool", a
     "submit_for_review",
     "review_task",
     "post_note",
+    "create_project",
+    "list_people_to_add",
+    "create_agent",
+    "add_member",
+    "create_milestone",
+    "create_goal",
+    "update_goal",
+    "remove_goal",
+    "link_tasks",
+    "update_link",
+    "remove_link",
+    "pick_reviewer",
+    "take_baseline",
+    "pick_baseline",
   ]);
   await client.close();
 });

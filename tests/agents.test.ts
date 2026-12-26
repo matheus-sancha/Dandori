@@ -22,7 +22,7 @@ import {
   updateTaskInput,
 } from "../src/server/commands.ts";
 import { database } from "../src/server/database.ts";
-import { listMembers, listPeopleToAdd, listTasks } from "../src/server/projects.ts";
+import { listMembers, listPeopleToAdd, listProjects, listTasks } from "../src/server/projects.ts";
 import { startApp } from "./support/app.ts";
 import { launchChrome } from "./support/chrome.ts";
 import { createDatabase } from "./support/database.ts";
@@ -216,9 +216,9 @@ test("an agent reads a project and a task in full, with the dates and flags that
     attachments: [{ name: "Offer", url: "https://example.com/offer" }],
   });
   const milestone = done(await createMilestone(ada, { projectId: project.id, title: "Hall booked" }));
-  done(await createGoal(ada, { projectId: project.id, statement: "A fair for the whole street", milestone: milestone.id }));
-  done(await addDependency(ada, { predecessor: visit.id, successor: book.id }));
-  done(await addDependency(ada, { predecessor: book.id, successor: milestone.id }));
+  const goal = done(await createGoal(ada, { projectId: project.id, statement: "A fair for the whole street", milestone: milestone.id }));
+  const waitsOn = done(await addDependency(ada, { predecessor: visit.id, successor: book.id }));
+  const leadsTo = done(await addDependency(ada, { predecessor: book.id, successor: milestone.id }));
   done(await addSubtask(ada, { taskId: book.id, title: "Sign", assignees: [engineer.id] }));
   done(await postNote(engineer, { taskId: book.id, text: "Nobody answers.", isBlocked: true }));
 
@@ -241,7 +241,8 @@ test("an agent reads a project and a task in full, with the dates and flags that
     ],
     buckets: [{ id: bucket!.id, name: "Venue" }],
     sprints: [sprint],
-    goals: [{ statement: "A fair for the whole street", milestone: { id: milestone.id, title: "Hall booked", status: "Not Started" } }],
+    goals: [{ id: goal.id, statement: goal.statement, milestone: { id: milestone.id, title: "Hall booked", status: "Not Started" } }],
+    baselines: [],
   });
 
   const task = await ask("get_task", { taskId: book.id });
@@ -276,8 +277,8 @@ test("an agent reads a project and a task in full, with the dates and flags that
     subtasks: [
       { id: expect.any(String), title: "Sign", status: "Not Started", progress: 0, assignees: [you], dueDate: null, actualFinish: null },
     ],
-    waitsOn: [{ id: visit.id, title: "Visit the halls", status: "Not Started", type: "Finish to Start", delay: 0 }],
-    leadsTo: [{ id: milestone.id, title: "Hall booked", status: "Not Started", type: "Finish to Start", delay: 0 }],
+    waitsOn: [{ id: visit.id, linkId: waitsOn.id, title: "Visit the halls", status: "Not Started", type: "Finish to Start", delay: 0 }],
+    leadsTo: [{ id: milestone.id, linkId: leadsTo.id, title: "Hall booked", status: "Not Started", type: "Finish to Start", delay: 0 }],
     activity: { newestFirst: expect.any(Array), hasOlder: false },
   });
   expect(task.activity.newestFirst[0]).toEqual({
@@ -362,6 +363,15 @@ test("each tool refuses what the agent may not do, with the reason that a person
     refused: "The Sponsor can see a project but not post notes on its tasks.",
   });
   expect((await listTasks(ada, project.id)).map(({ title }) => title)).toEqual(["Book the hall", "Find a band"]);
+});
+
+test("an agent isn't offered the tools that set up projects, agents and the plan, and can't call them", async () => {
+  const client = await connect(app.url, token);
+  const { tools } = await client.listTools();
+  expect(tools.map(({ name }) => name).at(-1)).toBe("post_note");
+  await expect(client.callTool({ name: "create_project", arguments: { name: "Mine", startDate: "2026-03-01" } })).rejects.toThrow("create_project");
+  await client.close();
+  expect((await listProjects(ada)).map(({ name }) => name)).not.toContain("Mine");
 });
 
 test("the tools offer every field that the commands take, and refuse one that doesn't exist", async () => {

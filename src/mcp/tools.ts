@@ -1,12 +1,14 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Outcome, Participant, Task } from "@/model";
+import type { Participant, Task } from "@/model";
 import * as commands from "@/server/commands";
+import { answer, changeTool } from "./answer";
 import { getProject, getTask, listProjects, listTasks, readTask } from "./reads";
+import { registerSetup } from "./setup-tools";
 
 const { projectId, taskId } = commands;
 
-/** Every tool the MCP endpoint offers. `caller` is the person or agent the request acts as. */
+/** Every tool that the MCP endpoint offers `caller`, the person or agent that the request acts as. */
 export function registerTools(server: McpServer, caller: Participant): void {
   const annotations = { readOnlyHint: true, openWorldHint: false };
 
@@ -25,7 +27,7 @@ export function registerTools(server: McpServer, caller: Participant): void {
     "get_project",
     {
       title: "Get a project",
-      description: "Reads one project: how it is doing, your role in it, its members, its buckets, its sprints, its goals and the GitHub repos it is about. Use list_tasks for its tasks.",
+      description: "Reads one project: how it is doing, your role in it, its members, its buckets, its sprints, its goals, its baselines and the GitHub repos it is about. Use list_tasks for its tasks.",
       inputSchema: z.object({ projectId }),
       annotations,
     },
@@ -62,34 +64,21 @@ export function registerTools(server: McpServer, caller: Participant): void {
   );
 
   registerChanges(server, caller);
+  if (caller.kind === "person") registerSetup(server, caller);
 }
 
 /**
- * The tools that change something. Each hands its input to a command, with the command's own schema, so the rules and the
+ * The tools that change a task. Each hands its input to a command, with the command's own schema, so the rules and the
  * fields are the same as on the screens. They answer the task as it is afterwards.
  */
 function registerChanges(server: McpServer, caller: Participant): void {
-  function register<Input extends z.ZodObject>(
-    name: string,
-    { title, description, input }: { title: string; description: string; input: Input },
-    command: (input: z.output<Input>) => Promise<Outcome<Task>>,
-  ) {
-    server.registerTool(
-      name,
-      // A field that doesn't exist is refused, so that nobody thinks that it was saved.
-      { title, description, inputSchema: input.strict(), annotations: { readOnlyHint: false, openWorldHint: false } },
-      async (given) => {
-        const outcome = await command(given as z.output<Input>);
-        return answer(outcome.ok ? await readTask(caller, outcome.value.id) : outcome.reason);
-      },
-    );
-  }
+  const register = changeTool(server, ({ id }: Pick<Task, "id">) => readTask(caller, id));
 
   register(
     "create_task",
     {
       title: "Create a task",
-      description: "Adds a task to a project. The project's Lead links it to the others, and picks its reviewer.",
+      description: "Adds a task to a project. Its links to other tasks and its reviewer are set afterwards, by the project's Lead.",
       input: commands.createTaskInput,
     },
     (input) => commands.createTask(caller, input),
@@ -99,7 +88,7 @@ function registerChanges(server: McpServer, caller: Participant): void {
     {
       title: "Update a task",
       description:
-        "Changes the fields you give of a task, and leaves the others. The Lead can change every task, and a Member those assigned to them. Set the status to On Going when you start. To hand it over when it is done, use submit_for_review.",
+        "Changes the fields you give of a task or a milestone, and leaves the others. The Lead can change every task, and a Member those assigned to them. Set the status to On Going when you start. To hand it over when it is done, use submit_for_review.",
       input: commands.updateTaskInput,
     },
     (input) => commands.updateTask(caller, input),
@@ -156,9 +145,3 @@ function registerChanges(server: McpServer, caller: Participant): void {
     (input) => commands.postNote(caller, input),
   );
 }
-
-/** What was read, or the reason why it wasn't, in the words that the screens use. */
-const answer = (result: object | string) =>
-  typeof result === "string"
-    ? { isError: true, content: [{ type: "text" as const, text: result }] }
-    : { content: [{ type: "text" as const, text: JSON.stringify(result) }] };

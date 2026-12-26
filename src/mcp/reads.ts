@@ -1,11 +1,22 @@
-import { isMilestone, type Member, type Participant, type Task } from "@/model";
+import { isMilestone, type Member, type Participant, type Person, type Task } from "@/model";
 import { summarizeProject, type ProjectPlan } from "@/project-status";
 import { workOutTasks } from "@/project-tasks";
+import { may } from "@/rights";
 import { listActivity, summarizeActivity } from "@/server/activity";
-import { noSuchProject, noSuchTask } from "@/server/commands";
+import { listAgents } from "@/server/agents";
+import { noSuchProject, noSuchTask, refusals } from "@/server/commands";
 import { today } from "@/server/config";
 import { refreshGitHubLinks } from "@/server/github-links";
-import { findProjectId, listBuckets, listGoals, listMembers, listPlans, listSprints } from "@/server/projects";
+import {
+  findProjectId,
+  listBaselines,
+  listBuckets,
+  listGoals,
+  listMembers,
+  listPeopleToAdd as listCandidates,
+  listPlans,
+  listSprints,
+} from "@/server/projects";
 import { nameAuthor } from "@/ui/author-words";
 import { describeRecurrence } from "@/ui/recurrence-words";
 
@@ -22,11 +33,12 @@ export const listProjects = async (caller: Participant) => (await listPlans(call
 export async function getProject(caller: Participant, projectId: string) {
   const [plan] = await listPlans(caller, projectId);
   if (!plan) return noSuchProject;
-  const [members, buckets, sprints, goals] = await Promise.all([
+  const [members, buckets, sprints, goals, baselines] = await Promise.all([
     listMembers(caller, projectId),
     listBuckets(caller, projectId),
     listSprints(caller, projectId),
     listGoals(caller, projectId),
+    listBaselines(caller, projectId),
   ]);
   const { quietDays, repos } = plan.project;
   const you = members.find(({ id }) => id === caller.id);
@@ -35,16 +47,26 @@ export async function getProject(caller: Participant, projectId: string) {
     quietDays,
     repos,
     you: you && { id: you.id, role: you.role },
-    members: members.map((member) => ({
-      ...name(member),
-      kind: member.kind,
-      role: member.role,
-      ...(member.kind === "agent" && { owner: member.owner }),
-    })),
+    members: members.map(describeMember),
     buckets,
     sprints,
-    goals: goals.map(({ statement, milestone }) => ({ statement, milestone: findTask(plan.tasks, milestone) })),
+    goals: goals.map((goal) => ({ ...goal, milestone: findTask(plan.tasks, goal.milestone) })),
+    baselines: baselines.map(({ id, name, takenOn, isPicked }) => ({ id, name, takenOn, isPicked })),
   };
+}
+
+/** Who can be added to a project, which only its Lead can do. */
+export async function listPeopleToAdd(caller: Participant, projectId: string) {
+  const you = (await listMembers(caller, projectId)).find(({ id }) => id === caller.id);
+  if (!you) return noSuchProject;
+  if (!may(you, "manage the project")) return refusals["manage the project"];
+  return { people: (await listCandidates(caller, projectId)).map(describeParticipant) };
+}
+
+/** One of someone's own agents, without its token, which nothing can read again. */
+export async function readAgent(owner: Person, agentId: string) {
+  const agent = (await listAgents(owner)).find(({ id }) => id === agentId)!;
+  return { ...name(agent), icon: agent.icon };
 }
 
 export async function listTasks(caller: Participant, filter: { projectId?: string; assignedTo: "anyone" | "me" | "nobody" }) {
@@ -81,10 +103,10 @@ export async function readTask(caller: Participant, taskId: string) {
     subtasks: subtasks.map((subtask) => ({ ...subtask, assignees: nameMembers(subtask.assignees) })),
     waitsOn: dependencies
       .filter(({ successor }) => successor === taskId)
-      .map(({ predecessor, type, delay }) => ({ ...findTask(tasks, predecessor), type, delay })),
+      .map(({ id, predecessor, type, delay }) => ({ ...findTask(tasks, predecessor), linkId: id, type, delay })),
     leadsTo: dependencies
       .filter(({ predecessor }) => predecessor === taskId)
-      .map(({ successor, type, delay }) => ({ ...findTask(tasks, successor), type, delay })),
+      .map(({ id, successor, type, delay }) => ({ ...findTask(tasks, successor), linkId: id, type, delay })),
   };
 }
 
@@ -142,6 +164,14 @@ async function openPlan(caller: Participant, { project, tasks, dependencies }: P
   });
   return { describeTask, nameMembers };
 }
+
+export const describeMember = (member: Member) => ({ ...describeParticipant(member), role: member.role });
+
+const describeParticipant = (participant: Participant) => ({
+  ...name(participant),
+  kind: participant.kind,
+  ...(participant.kind === "agent" && { owner: participant.owner }),
+});
 
 const name = ({ id, name }: Pick<Member, "id" | "name">) => ({ id, name });
 

@@ -104,13 +104,75 @@ test("an app can't use its token to open the pages as if it were the person's br
   expect(refused.headers.get("location")).toBe("/login?next=%2Fsettings");
 });
 
-test("a milestone can't be changed through an app, also not by the Lead", async () => {
+test("the Lead sets up a project and its plan through an app, which the activity names", async () => {
   await allowClaude();
-  const { id: taskId } = done(await createMilestone(ada, { projectId: project.id, title: "Doors open" }));
-  const refused = { refused: "A milestone is part of the plan, which can't be changed through Claude. Open Dandori to change it." };
-  expect(await ask("update_task", { taskId, title: "Doors close", deadline: "2026-05-01" })).toEqual(refused);
-  expect(await ask("update_task", { taskId, status: "Cancelled" })).toEqual(refused);
-  expect(await listTasks(ada, project.id)).toMatchObject([{ title: "Doors open", deadline: null, status: "Not Started" }]);
+  const { id: projectId, lead } = await ask("create_project", { name: "Summer camp", startDate: "2090-06-01" });
+  expect(lead).toBe("Ada Lovelace");
+  const { id: tents } = await ask("create_task", { projectId, title: "Rent the tents", duration: 3 });
+  const { id: field } = await ask("create_task", { projectId, title: "Set up the field", duration: 2 });
+  const milestone = await ask("create_milestone", { projectId, title: "Camp opens", deadline: "2090-06-10", goals: ["Every child sleeps outside"] });
+  expect(milestone).toMatchObject({ isMilestone: true, deadline: "2090-06-10" });
+
+  const linked = await ask("link_tasks", { predecessor: tents, successor: field });
+  expect(linked).toMatchObject({ id: field, start: "2090-06-04", waitsOn: [{ id: tents, type: "Finish to Start", delay: 0 }] });
+  const { linkId } = linked.waitsOn[0];
+  expect(await ask("update_link", { dependencyId: linkId, delay: 2 })).toMatchObject({ start: "2090-06-06", waitsOn: [{ linkId, delay: 2 }] });
+  await ask("link_tasks", { predecessor: field, successor: milestone.id });
+  expect(await ask("remove_link", { dependencyId: linkId })).toMatchObject({ id: field, start: "2090-06-01", waitsOn: [] });
+
+  const { goals } = await ask("create_goal", { projectId, statement: "Nobody gets wet", milestone: milestone.id });
+  expect(goals).toMatchObject([{ statement: "Every child sleeps outside" }, { statement: "Nobody gets wet", milestone: { id: milestone.id } }]);
+  await ask("update_goal", { goalId: goals[1].id, statement: "Everybody stays dry" });
+  expect((await ask("remove_goal", { goalId: goals[0].id })).goals).toMatchObject([{ id: goals[1].id, statement: "Everybody stays dry" }]);
+
+  await ask("take_baseline", { projectId, name: "First plan" });
+  const { baselines } = await ask("take_baseline", { projectId, name: "Second plan" });
+  expect(baselines).toMatchObject([{ name: "First plan", isPicked: true }, { name: "Second plan", isPicked: false }]);
+  expect((await ask("pick_baseline", { baselineId: baselines[1].id })).baselines).toMatchObject([{ isPicked: false }, { isPicked: true }]);
+
+  const changed = await ask("update_task", { taskId: milestone.id, title: "Camp starts", deadline: "2090-06-12" });
+  expect(changed).toMatchObject({ title: "Camp starts", deadline: "2090-06-12", isMilestone: true });
+  const { activity } = await ask("get_task", { taskId: milestone.id });
+  expect(activity.newestFirst.length).toBeGreaterThan(5);
+  expect(new Set(activity.newestFirst.map(({ by }: { by: string }) => by))).toEqual(new Set([viaClaude]));
+});
+
+test("the Lead creates an agent through an app, which never sees its token, and gives it reviewed work", async () => {
+  await allowClaude();
+  const agent = await ask("create_agent", { name: "Designer", icon: "Writer" });
+  expect(agent).toEqual({ id: expect.any(String), name: "Designer", icon: "Writer" });
+
+  const projectId = project.id;
+  const listed = { id: agent.id, name: "Designer", kind: "agent", owner: { id: ada.id, name: "Ada Lovelace" } };
+  expect((await ask("list_people_to_add", { projectId })).people).toContainEqual(listed);
+  expect(await ask("add_member", { projectId, memberId: agent.id, role: "Member" })).toEqual({ ...listed, role: "Member" });
+  expect((await ask("list_people_to_add", { projectId })).people).not.toContainEqual(listed);
+
+  const { id: taskId, flags } = await ask("create_task", { projectId, title: "Draw the poster", assignees: [agent.id] });
+  expect(flags).toContain("Needs reviewer");
+  const reviewed = await ask("pick_reviewer", { taskId, reviewer: ada.id });
+  expect(reviewed.reviewer).toEqual({ id: ada.id, name: "Ada Lovelace" });
+  expect(reviewed.flags).not.toContain("Needs reviewer");
+  expect((await ask("pick_reviewer", { taskId, reviewer: null })).reviewer).toBeNull();
+});
+
+test("an app can't set up a project where the person isn't the Lead", async () => {
+  await allowClaude();
+  const { id: projectId } = done(await createProject(grace, { name: "New website", startDate: "2026-03-01" }));
+  const { id: milestone } = done(await createMilestone(grace, { projectId, title: "Site is live" }));
+  expect(await ask("list_people_to_add", { projectId })).toEqual({ refused: "There is no such project, or you aren't a member of it." });
+  done(await addMember(grace, { projectId, memberId: ada.id, role: "Member" }));
+
+  const onlyLead = (what: string) => ({ refused: expect.stringMatching(`^Only the project's Lead can change its ${what}`) });
+  expect(await ask("list_people_to_add", { projectId })).toEqual(onlyLead("settings, members"));
+  expect(await ask("add_member", { projectId, memberId: ada.id, role: "Sponsor" })).toEqual(onlyLead("settings, members"));
+  expect(await ask("create_milestone", { projectId, title: "Mine" })).toEqual(onlyLead("links, sprints, milestones"));
+  expect(await ask("create_goal", { projectId, statement: "Mine", milestone })).toEqual(onlyLead("links, sprints, milestones"));
+  expect(await ask("take_baseline", { projectId, name: "Mine" })).toEqual(onlyLead("links, sprints, milestones"));
+  expect(await ask("update_task", { taskId: milestone, title: "Mine" })).toEqual({
+    refused: "Only the Lead and whoever a task is assigned to can change it.",
+  });
+  expect(await listTasks(ada, projectId)).toMatchObject([{ title: "Site is live" }]);
 });
 
 test("what someone does through an app is theirs and names the app, unlike what they and their agents do", async () => {
