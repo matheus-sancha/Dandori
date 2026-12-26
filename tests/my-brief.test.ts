@@ -1,4 +1,4 @@
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, expect, inject, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
 import { startApp } from "./support/app.ts";
@@ -156,6 +156,38 @@ test("a task is approved, unblocked, given a reviewer and finished beside the li
   await expect.poll(() => titles("Finished lately")).toContain("Mow the lawn");
   expect(await titles("In progress")).toEqual(["Paint the swings"]);
   // The next one opens where Back leads to the one before.
+  await ada.goBack();
+  await task("Order the food").waitFor();
+});
+
+/**
+ * Clicks an element at the moment that the answer to the next change arrives. The browser is slowed down, so that it is
+ * still working on that answer.
+ */
+async function clickOnAnswer(element: Locator) {
+  const browser = await ada.context().newCDPSession(ada);
+  await browser.send("Emulation.setCPUThrottlingRate", { rate: 20 });
+  await element.evaluate((element: HTMLElement) => {
+    const { fetch } = window;
+    window.fetch = async (...request) => {
+      const answer = await fetch(...request);
+      if (request[1]?.method === "POST") {
+        window.fetch = fetch;
+        void answer.clone().text().then(() => setTimeout(() => element.click()));
+      }
+      return answer;
+    };
+  });
+}
+
+test("Back leads to the task before, also when the next one was opened just as a change was saved", async () => {
+  await planBoth();
+  await ada.goto("/brief");
+  await link("Order the food").click();
+  await clickOnAnswer(link("Mow the lawn"));
+  await task("Order the food").getByLabel("Reviewer").selectOption("Grace Hopper");
+  await task("Mow the lawn").waitFor();
+  await expectNeeds(["Book the hall", "Paint the swings"]);
   await ada.goBack();
   await task("Order the food").waitFor();
 });
