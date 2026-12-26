@@ -5,9 +5,9 @@
 
 /* The accent. Change it here and it changes on every screen. */
 :root {
-  --accent: light-dark(#5b5fc7, #7f85f5);
-  --accent-fill: light-dark(#5b5fc7, #4f52b2);
-  --accent-fill-hover: light-dark(#4f52b2, #5b5fc7);
+  --accent: light-dark(#3a4a5a, #a9bccf);
+  --accent-fill: light-dark(#3a4a5a, #4d6175);
+  --accent-fill-hover: light-dark(#2c3946, #5b7189);
   --on-accent: #fff;
   --accent-soft: color-mix(in srgb, var(--accent-fill) 30%, var(--surface));
 }

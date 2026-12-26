@@ -3,7 +3,7 @@ import { expect } from "vitest";
 
 export const phone = { width: 400, height: 800 };
 /** The accent's light and dark values. */
-const purples = ["rgb(91, 95, 199)", "rgb(79, 82, 178)", "rgb(127, 133, 245)"];
+const slates = ["rgb(58, 74, 90)", "rgb(169, 188, 207)", "rgb(77, 97, 117)", "rgb(44, 57, 70)", "rgb(91, 113, 137)"];
 
 /** Signs someone in, and answers with what a page needs to be theirs. */
 export async function signIn(chrome: Browser, appUrl: string, githubLogin: string) {
@@ -30,12 +30,12 @@ export function findSidewaysScrolling(page: Page): Promise<string[]> {
 
 /** Gives the open page another accent, and checks that nothing keeps the old one. */
 export async function expectAccentToBeReplaceable(page: Page) {
-  expect(await countElementsUsing(page, purples)).toBeGreaterThan(0);
+  expect(await countElementsUsing(page, slates)).toBeGreaterThan(0);
   await page.addStyleTag({
     content: ":root:root { --accent: rgb(1, 2, 3); --accent-fill: rgb(1, 2, 3); --accent-fill-hover: rgb(1, 2, 3); }",
   });
   expect(await countElementsUsing(page, ["rgb(1, 2, 3)"])).toBeGreaterThan(0);
-  expect(await countElementsUsing(page, purples)).toBe(0);
+  expect(await countElementsUsing(page, slates)).toBe(0);
 }
 
 function countElementsUsing(page: Page, colors: string[]): Promise<number> {
