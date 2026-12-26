@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent } from "react";
+import { keepOneEntry } from "./keep-one-entry";
 
 /**
  * Makes the views follow an address that changed while the page was starting. They react to a click a moment before
@@ -14,9 +15,16 @@ export function FollowAddress() {
     if (isBehind) window.history.replaceState(null, "", window.location.href);
   });
   useEffect(() => {
+    let stop: (() => void) | undefined;
     // Next.js starts to watch it right after this effect.
-    const timer = setTimeout(() => catchUp());
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => {
+      stop = keepOneEntry();
+      catchUp();
+    });
+    return () => {
+      clearTimeout(timer);
+      stop?.();
+    };
   }, []);
   return null;
 }
