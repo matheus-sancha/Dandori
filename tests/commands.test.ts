@@ -5,6 +5,7 @@ import {
   addBucket,
   addDependency,
   addMember,
+  addRepo,
   addSubtask,
   approve,
   changeRole,
@@ -22,6 +23,7 @@ import {
   removeDependency,
   removeGoal,
   removeMember,
+  removeRepo,
   removeSprint,
   renameBaseline,
   sendBack,
@@ -130,7 +132,7 @@ async function listMemberEntries() {
 }
 
 test("whoever creates a project leads it, and can change its name and start date", async () => {
-  expect(project).toEqual({ id: expect.any(String), name: "Spring fair", startDate: "2026-03-01", quietDays: 3 });
+  expect(project).toEqual({ id: expect.any(String), name: "Spring fair", startDate: "2026-03-01", quietDays: 3, repos: [] });
   const { rows } = await database().query("select person_id, role from dandori.memberships where project_id = $1", [project.id]);
   expect(rows).toEqual([{ person_id: ada.id, role: "Lead" }]);
 
@@ -156,6 +158,7 @@ test("a task needs only a title", async () => {
     sprint: null,
     tags: [],
     attachments: [],
+    githubLinks: [],
     subtasks: [],
     reviewer: null,
     actualStart: null,
@@ -786,6 +789,69 @@ test.each([
   expect(await listTasks(ada, project.id)).toEqual([task]);
 });
 
+const notChecked = { id: expect.any(String), title: null, state: null, checkedAt: null };
+
+test("a GitHub link is added by its address or its repo and number, once to a task, and can be taken off again", async () => {
+  const written = ["ada-l/fair#1", " https://github.com/ada-l/fair/issues/2 ", "https://github.com/Ada-L/Fair.js/pull/3/files?w=1#diff", "github.com/a/b_c/issues/4#note"];
+  const { githubLinks } = done(await updateTask(ada, { taskId: task.id, linkGithub: written }));
+  const links = [["ada-l/fair", 1], ["ada-l/fair", 2], ["Ada-L/Fair.js", 3], ["a/b_c", 4]].map(([repo, number]) => ({ ...notChecked, repo, number }));
+  expect(githubLinks).toEqual(links);
+
+  // An issue and a pull request share their numbers, and GitHub ignores case.
+  for (const again of ["ada-l/fair#2", "https://github.com/ADA-L/fair/pull/2"]) {
+    const refused = await updateTask(ada, { taskId: task.id, title: "Rent the hall", linkGithub: [again] });
+    expect(refused).toMatchObject({ ok: false, reason: expect.stringMatching(/^This task already has the link to ada-l\/fair#2\.$/i) });
+  }
+  // Another task can have it too, and that one isn't this one's to take off.
+  const second = done(await createTask(ada, { projectId: project.id, title: "Print", githubLinks: ["ada-l/fair#2"] }));
+  expect((await listEntries()).at(-1)).toMatchObject({ action: "added the task", changes: { githubLinks: { to: second.githubLinks } } });
+  done(await updateTask(ada, { taskId: task.id, unlinkGithub: [githubLinks[1]!.id, second.githubLinks[0]!.id] }));
+  expect(await listTasks(ada, project.id)).toEqual([{ ...task, githubLinks: links.toSpliced(1, 1) }, second]);
+});
+
+test.each([
+  "",
+  "#12",
+  "fair#12",
+  "ada-l/fair",
+  "ada-l/fair#0",
+  "ada-l/..#12",
+  "ada-l/fair/../secret#12",
+  "https://github.com/ada-l/fair",
+  "https://github.com/ada-l/fair/issues",
+  "https://github.com/ada-l/fair/issues/12x",
+  "https://github.com/ada-l/fair/commit/12",
+  "https://github.com/ada-l/../issues/12",
+  "https://github.com.example.com/ada-l/fair/issues/12",
+  "https://example.com/github.com/ada-l/fair/issues/12",
+  "https://gitlab.com/ada-l/fair/issues/12",
+])("%j isn't the address of an issue or pull request, and is refused", async (address) => {
+  const refused = { ok: false, reason: "Give the address of an issue or a pull request on GitHub, or write it as owner/repo#12." };
+  expect(await updateTask(ada, { taskId: task.id, linkGithub: [address] })).toEqual(refused);
+  expect(await createTask(ada, { projectId: project.id, title: "Print", githubLinks: [address] })).toEqual(refused);
+  expect(await listTasks(ada, project.id)).toEqual([task]);
+});
+
+test("only the Lead lists the repos that a project is about, each once", async () => {
+  await add(grace);
+  const list = (repo: string, person: Participant = ada) => addRepo(person, { projectId: project.id, repo });
+  expect(await list("ada-l/fair", grace)).toMatchObject({ ok: false });
+  done(await list("ada-l/fair"));
+  expect(done(await list("https://github.com/ada-l/Posters.git"))).toEqual({ ...project, repos: ["ada-l/fair", "ada-l/Posters"] });
+  expect(await list("Ada-L/Fair")).toEqual({ ok: false, reason: "ada-l/fair is already in the list." });
+  for (const other of ["", "fair", "ada-l/..", "https://github.com/ada-l", "https://example.com/ada-l/fair", "ada-l/fair#12"]) {
+    expect(await list(other)).toEqual({ ok: false, reason: "Give the repo as owner/repo, or its address on GitHub." });
+  }
+
+  // A task can link to any repo, and keeps its links when a repo goes off the list.
+  const { githubLinks } = done(await updateTask(ada, { taskId: task.id, linkGithub: ["ada-l/fair#1", "grace-h/band#2"] }));
+  expect(await removeRepo(grace, { projectId: project.id, repo: "ada-l/fair" })).toMatchObject({ ok: false });
+  done(await removeRepo(ada, { projectId: project.id, repo: "ADA-L/fair" }));
+  expect(await getProject(ada, project.id)).toEqual({ ...project, repos: ["ada-l/Posters"] });
+  expect((await listEntries()).at(-1)).toMatchObject({ action: "changed the project", changes: { repos: { to: ["ada-l/Posters"] } } });
+  expect(await readTask()).toMatchObject({ githubLinks });
+});
+
 test("a new task can have a bucket, tags and attachments at once, and its entry says so", async () => {
   const [food] = await addBuckets("Food");
   const file = { name: "Menu", url: "https://example.com/menu" };
@@ -1114,6 +1180,9 @@ test("each change of a task reads as a sentence", async () => {
   const [{ attachments }, attached] = await update({ attach: [{ name: "Floor plan", url: "https://example.com/plan" }] });
   expect(attached).toBe('added the file link "Floor plan"');
   expect((await update({ detach: [attachments[0]!.id] }))[1]).toBe('removed the file link "Floor plan"');
+  const [{ githubLinks }, linked] = await update({ linkGithub: ["ada-l/fair#12"] });
+  expect(linked).toBe('added the GitHub link "ada-l/fair#12"');
+  expect((await update({ unlinkGithub: [githubLinks[0]!.id] }))[1]).toBe('removed the GitHub link "ada-l/fair#12"');
 
   done(await setTaskStatus(ada, { taskId: task.id, status: "Completed" }));
   expect(await said()).toBe("changed the status from Not Started to Completed");

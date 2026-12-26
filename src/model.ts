@@ -1,11 +1,15 @@
 /** What Dandori keeps, in the shape that both the server and the screens use. Days are written as YYYY-MM-DD. */
 
+import type { GitHubAddress } from "./github-address";
+
 export type Project = {
   id: string;
   name: string;
   startDate: string;
   /** After how many days without an activity entry a running task shows Quiet. */
   quietDays: number;
+  /** The GitHub repos it is about, each written as owner/name, in the order they were added. */
+  repos: string[];
 };
 
 /** A project has exactly one Lead and at most one Sponsor. */
@@ -95,6 +99,24 @@ export type TagColor = (typeof tagColors)[number];
 /** A link to a file that is kept elsewhere. */
 export type Attachment = { id: string; name: string; url: string };
 
+export type GitHubState = "open" | "draft" | "merged" | "closed";
+
+/** An issue or a pull request that a task is about, with what GitHub last said. It never changes anything on either side. */
+export type GitHubLink = GitHubAddress & {
+  id: string;
+  /** Both are null while GitHub hasn't told, or doesn't let Dandori see it. */
+  title: string | null;
+  state: GitHubState | null;
+  /** When GitHub last told, in UTC. */
+  checkedAt: string | null;
+};
+
+/** A link of a task that was just opened. */
+export type CheckedGitHubLink = GitHubLink & {
+  /** When it was last checked, in the time zone that everyone shares, if GitHub couldn't be reached now. */
+  lastKnown: { day: string; time: string } | null;
+};
+
 /** In the order the Board shows them. */
 export const taskStatuses = ["Not Started", "On Going", "In Review", "Completed", "Paused", "Cancelled"] as const;
 export type TaskStatus = (typeof taskStatuses)[number];
@@ -128,9 +150,10 @@ export type Task = {
   bucket: Bucket | null;
   /** A milestone has none. */
   sprint: Sprint | null;
-  /** In the order they were added, and so are the attachments. */
+  /** In the order they were added, and so are the attachments and the GitHub links. */
   tags: Tag[];
   attachments: Attachment[];
+  githubLinks: GitHubLink[];
   subtasks: Subtask[];
   /** The day it first entered On Going, unless the Lead corrected it. */
   actualStart: string | null;

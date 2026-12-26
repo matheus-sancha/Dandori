@@ -1,4 +1,5 @@
-import type { Attachment, Bucket, Dependency, Repeat, Sprint, Tag } from "@/model";
+import { nameGitHubItem } from "@/github-address";
+import type { Attachment, Bucket, Dependency, GitHubLink, Repeat, Sprint, Tag } from "@/model";
 import { formatDay } from "@/ui/day";
 import { describeLink } from "@/ui/link-words";
 import { describeRecurrence, nameDates } from "@/ui/recurrence-words";
@@ -107,6 +108,10 @@ const wordings: Record<string, Wording> = {
   },
   tags: (from, to) => describeList("tag", listOf<Tag>(from), listOf<Tag>(to)),
   attachments: (from, to) => describeList("file link", listOf<Attachment>(from), listOf<Attachment>(to)),
+  githubLinks: (from, to) => {
+    const [before, after] = [from, to].map((links) => listOf<GitHubLink>(links).map((link) => ({ id: link.id, name: nameGitHubItem(link) })));
+    return describeList("GitHub link", before!, after!);
+  },
 };
 
 function describeList(what: string, from: { id: string; name: string }[], to: { id: string; name: string }[]): string[] {

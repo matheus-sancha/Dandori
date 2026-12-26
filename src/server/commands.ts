@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
+import { isSameRepo, nameGitHubItem, readGitHubAddress, readRepo } from "@/github-address";
 import {
   dependencyTypes,
   isMilestone,
@@ -143,9 +144,15 @@ const attachment = z.object({
     .url({ protocol: /^https?$/, normalize: true, error: "Give the file's address, starting with https:// or http://." })
     .max(2_000, "Keep the file's address under 2,000 characters."),
 });
+const noGitHubAddress = "Give the address of an issue or a pull request on GitHub, or write it as owner/repo#12.";
+const githubAddress = z.string().trim().refine((text) => readGitHubAddress(text) !== null, noGitHubAddress);
+const githubAddresses = z.array(githubAddress).describe("Issues and pull requests on GitHub that the task is about, each as its address or as owner/repo#12");
+const repo = z.string().trim().refine((text) => readRepo(text) !== null, "Give the repo as owner/repo, or its address on GitHub.");
 
 export const createProjectInput = z.object({ name: projectName, startDate });
 export const updateProjectInput = z.object({ projectId, ...createProjectInput.partial().shape, quietDays: quietDays.optional() });
+export const addRepoInput = z.object({ projectId, repo });
+export const removeRepoInput = z.object({ projectId, repo });
 export const addMemberInput = z.object({ projectId, memberId, role });
 export const changeRoleInput = z.object({ projectId, memberId, role });
 export const removeMemberInput = z.object({ projectId, memberId });
@@ -166,8 +173,9 @@ export const updateTagInput = z.object({
 export const createTaskInput = z.object({
   projectId,
   title,
-  ...z.object({ notes, duration, earliestStart, deadline, priority, assignees, bucket: bucketId, sprint, tags, attachments: z.array(attachment) }).partial()
-    .shape,
+  ...z.object({ notes, duration, earliestStart, deadline, priority, assignees, bucket: bucketId, sprint, tags }).partial().shape,
+  attachments: z.array(attachment).optional(),
+  githubLinks: githubAddresses.optional(),
 });
 export const updateTaskInput = z.object({
   taskId,
@@ -180,6 +188,8 @@ export const updateTaskInput = z.object({
   ...z.object({ assign: assignees, unassign: assignees, tag: tags, untag: tags }).partial().shape,
   attach: z.array(attachment).optional(),
   detach: z.array(z.uuid("There is no such file on this task.")).optional().describe("The ids of files"),
+  linkGithub: githubAddresses.optional(),
+  unlinkGithub: z.array(z.uuid("There is no such GitHub link on this task.")).optional().describe("The ids of GitHub links"),
 });
 export const undoChangeInput = z.object({ entryId: z.string(noSuchChange).regex(/^\d{1,18}$/, noSuchChange) });
 export const createMilestoneInput = z.object({ projectId, title: milestoneTitle, ...z.object({ notes, deadline }).partial().shape });
@@ -257,6 +267,33 @@ export function updateProject(author: Participant, input: z.input<typeof updateP
     const project = rows[0]!;
     const changes = differences(before, project);
     return { value: project, entries: [{ projectId, action: "changed the project", changes }] };
+  });
+}
+
+/** Lists a GitHub repo that the project is about. */
+export function addRepo(author: Participant, input: z.input<typeof addRepoInput>): Promise<Outcome<Project>> {
+  return changeRepos(author, addRepoInput, input, (repos, repo) => {
+    const listed = repos.find((other) => isSameRepo(other, repo));
+    if (listed) throw new Refusal(`${listed} is already in the list.`);
+    return [...repos, repo];
+  });
+}
+
+/** Takes a repo off that list. The links that tasks have to it stay. */
+export const removeRepo = (author: Participant, input: z.input<typeof removeRepoInput>): Promise<Outcome<Project>> =>
+  changeRepos(author, removeRepoInput, input, (repos, repo) => repos.filter((other) => !isSameRepo(other, repo)));
+
+function changeRepos(
+  author: Participant,
+  schema: typeof addRepoInput,
+  input: z.input<typeof addRepoInput>,
+  rewrite: (repos: string[], repo: string) => string[],
+): Promise<Outcome<Project>> {
+  return change(author, schema, input, async (db, { projectId, repo }) => {
+    const before = await enterProject(db, author, projectId, "manage the project");
+    const project = { ...before, repos: rewrite(before.repos, readRepo(repo)!) };
+    await db.query("update dandori.projects set repos = $2 where id = $1", [projectId, project.repos]);
+    return { value: project, entries: [{ projectId, action: "changed the project", changes: differences(before, project) }] };
   });
 }
 
@@ -415,7 +452,8 @@ export function updateTag(author: Participant, input: z.input<typeof updateTagIn
 /** Adds a task. Whoever adds it may fill it in at once, also when it isn't theirs to change afterwards. */
 export function createTask(author: Participant, input: z.input<typeof createTaskInput>): Promise<Outcome<Task>> {
   return change(author, createTaskInput, input, async (db, { projectId, ...fields }) => {
-    const { title, notes, duration, earliestStart, deadline, priority, assignees = [], bucket, sprint, tags = [], attachments = [] } = fields;
+    const { title, notes, duration, earliestStart, deadline, priority, assignees = [], bucket, sprint, tags = [] } = fields;
+    const { attachments = [], githubLinks = [] } = fields;
     await enterProject(db, author, projectId, "add tasks");
     const { rows } = await db.query<{ id: string }>(
       `insert into dandori.tasks (project_id, title, notes, duration, priority, earliest_start, deadline)
@@ -428,6 +466,7 @@ export function createTask(author: Participant, input: z.input<typeof createTask
     if (sprint) await setSprint(db, author, { id, projectId }, sprint);
     await addTags(db, author, id, tags);
     await addAttachments(db, id, attachments);
+    await addGitHubLinks(db, id, githubLinks);
     const task = await readTask(db, id);
     const given = Object.fromEntries(Object.entries(task).filter(([field]) => fields[field as keyof typeof fields] !== undefined));
     return { value: task, entries: [{ projectId, taskId: id, action: "added the task", changes: differences({}, given) }] };
@@ -441,7 +480,7 @@ export function createTask(author: Participant, input: z.input<typeof createTask
 export function updateTask(author: Participant, input: z.input<typeof updateTaskInput>): Promise<Outcome<Task>> {
   return change(author, updateTaskInput, input, async (db, { taskId, status, ...fields }) => {
     const { title, notes, duration, progress, priority, bucket, sprint } = fields;
-    const { assign = [], unassign = [], tag = [], untag = [], attach = [], detach = [] } = fields;
+    const { assign = [], unassign = [], tag = [], untag = [], attach = [], detach = [], linkGithub = [], unlinkGithub = [] } = fields;
     const move = status && (await enterMove(db, author, taskId));
     const moved = move && (await moveByHand(db, author, move.role, move.task, status));
     const before = await enterTask(db, author, taskId, "change a task");
@@ -475,6 +514,8 @@ export function updateTask(author: Participant, input: z.input<typeof updateTask
     await addTags(db, author, taskId, tag);
     await db.query("delete from dandori.attachments where task_id = $1 and id = any ($2)", [taskId, detach]);
     await addAttachments(db, taskId, attach);
+    await db.query("delete from dandori.github_links where task_id = $1 and id = any ($2)", [taskId, unlinkGithub]);
+    await addGitHubLinks(db, taskId, linkGithub);
     const task = await readTask(db, taskId);
     return { value: task, entries: [...(moved?.entries ?? []), describeTaskChange("changed the task", before, task)] };
   });
@@ -1520,6 +1561,19 @@ async function addTags(db: PoolClient, author: Participant, taskId: string, name
 async function addAttachments(db: PoolClient, taskId: string, attachments: Omit<Attachment, "id">[]) {
   for (const { name, url } of attachments) {
     await db.query("insert into dandori.attachments (task_id, name, url) values ($1, $2, $3)", [taskId, name, url]);
+  }
+}
+
+/** Their titles and states are read when someone opens the task. */
+async function addGitHubLinks(db: PoolClient, taskId: string, addresses: string[]) {
+  for (const address of addresses) {
+    const { repo, number } = readGitHubAddress(address)!;
+    const { rowCount } = await db.query("insert into dandori.github_links (task_id, repo, number) values ($1, $2, $3) on conflict do nothing", [
+      taskId,
+      repo,
+      number,
+    ]);
+    if (rowCount === 0) throw new Refusal(`This task already has the link to ${nameGitHubItem({ repo, number })}.`);
   }
 }
 

@@ -25,7 +25,7 @@ export function registerTools(server: McpServer, caller: Participant): void {
     "get_project",
     {
       title: "Get a project",
-      description: "Reads one project: how it is doing, your role in it, its members, its buckets, its sprints and its goals. Use list_tasks for its tasks.",
+      description: "Reads one project: how it is doing, your role in it, its members, its buckets, its sprints, its goals and the GitHub repos it is about. Use list_tasks for its tasks.",
       inputSchema: z.object({ projectId }),
       annotations,
     },
@@ -54,7 +54,7 @@ export function registerTools(server: McpServer, caller: Participant): void {
     "get_task",
     {
       title: "Get a task",
-      description: "Reads one task in full: also its notes, files, subtasks, the tasks it waits on or leads to, and its latest activity.",
+      description: "Reads one task in full: also its notes, files, GitHub links with their state, subtasks, the tasks it waits on or leads to, and its latest activity.",
       inputSchema: z.object({ taskId }),
       annotations,
     },

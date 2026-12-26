@@ -22,6 +22,18 @@ export function isAllowed(githubLogin: string): boolean {
   return allowed.some((login) => login.trim() === githubLogin.toLowerCase());
 }
 
+/** The Dandori GitHub App, which reads private repos. Without its settings, links to public repos still work. */
+export function githubApp(): { clientId: string; privateKey: string } | null {
+  if (!process.env.GITHUB_APP_CLIENT_ID && !process.env.GITHUB_APP_PRIVATE_KEY) return null;
+  // Some places only keep a setting on one line.
+  return { clientId: required("GITHUB_APP_CLIENT_ID"), privateKey: required("GITHUB_APP_PRIVATE_KEY").replaceAll("\\n", "\n") };
+}
+
+/** Only the tests have another one. */
+export function githubApiUrl(): string {
+  return process.env.GITHUB_API_URL || "https://api.github.com";
+}
+
 /** The day it is for Dandori, as YYYY-MM-DD. Everyone shares one time zone, so that a day means the same to all. */
 export function today(): string {
   // Swedish writes dates this way.
