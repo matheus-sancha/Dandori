@@ -31,7 +31,17 @@
     padding: 0 16px;
   }
 
+  /* Tabs that don't fit beside the title go under it, which leaves it a line of its own. */
+  .header h1 {
+    padding: 10px 0;
+  }
+
   .content {
     padding: 12px;
+  }
+
+  /* For what keeps its height there, such as the Gantt. */
+  .fill {
+    overflow-y: auto;
   }
 }

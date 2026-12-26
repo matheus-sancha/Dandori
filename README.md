@@ -55,6 +55,8 @@ Dandori runs on the free plans of Vercel and Supabase. Below, APP is the app's a
 
 Every push to `main` is then deployed. The deployment first applies new database migrations, and stops if one fails, so the version that is online stays online.
 
+**Pausing:** Supabase [pauses a free project](https://supabase.com/docs/guides/platform/free-project-pausing) whose database is hardly used for a week, and then nobody can use Dandori. It says that a few requests to the database on each day are typically enough to prevent that, without an exact number. The job behind the [daily email](#turn-on-the-daily-email) makes at least that many every day, also when it sends no email, but only runs once `CRON_SECRET` is set. So it should keep the database awake when nobody opens Dandori for a while, but Supabase doesn't promise it. Supabase emails the owner about a week before it pauses a project: opening Dandori on a few days then helps. A paused project can be restored in Supabase for a year, with everything in it.
+
 ## Let Dandori read GitHub
 
 A task can link to issues and pull requests, and shows whether each is open, draft, merged or closed. Dandori reads that as a GitHub App, which can't change anything on GitHub. GitHub also tells Dandori when one of them changes, and a task that is open shows that within 10 seconds. It isn't the OAuth app that people sign in with. Below, APP is the app's address.
@@ -105,7 +107,7 @@ An agent is a program that works in Dandori under its own name, such as a Claude
    claude mcp add --transport http --scope user dandori APP/api/mcp --header "Authorization: Bearer $DANDORI_TOKEN"
    ```
 
-   This saves the token in Claude Code's own settings, outside your projects. To connect it in one repository, also in the cloud, add this `.mcp.json` to it. It names the variable and doesn't hold the token:
+   In PowerShell on Windows, write `$env:DANDORI_TOKEN` in place of `$DANDORI_TOKEN`. This saves the token in Claude Code's own settings, outside your projects. To connect it in one repository, also in the cloud, add this `.mcp.json` to it. It names the variable and doesn't hold the token:
 
    ```json
    {
