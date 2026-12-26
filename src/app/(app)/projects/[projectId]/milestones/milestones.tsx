@@ -2,124 +2,107 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { Flag } from "@/flags";
+import { useState } from "react";
+import { findLate, type Flag } from "@/flags";
 import { isMilestone, type Milestone } from "@/model";
 import { may } from "@/rights";
 import type { TaskDates } from "@/schedule";
 import { Button } from "@/ui/button";
 import { formatDay } from "@/ui/day";
 import { EmptyState } from "@/ui/empty-state";
-import { Field } from "@/ui/field";
 import { FlagLabel } from "@/ui/flag-label";
 import { MilestoneIcon } from "@/ui/icons";
 import { TaskIcon } from "@/ui/status-icon";
-import { createMilestone } from "../../actions";
-import { attempt } from "../../attempt";
-import { useSave } from "../../use-save";
 import { OpenTask } from "../open-task";
 import { openInPage, writeViewAddress } from "../task-address";
 import { useProjectTasks, type ProjectView } from "../use-project-tasks";
 import { Goals } from "./goals";
+import { NewMilestone } from "./new-milestone";
 import styles from "./milestones.module.css";
 
-/** A milestone with what is worked out about it. */
-export type PlannedMilestone = {
-  milestone: Milestone;
-  /** When it falls, in words. */
-  day: string;
-  flags: Flag[];
-  /** This screen with the milestone open. */
-  address: string;
-};
-
-/** What a project works toward: its goals, and the milestones that reach them. Its Lead can change that here. */
+/** What a project works toward: its milestones, each with the goals that it reaches. Its Lead can change that here. */
 export function Milestones(view: ProjectView) {
-  const { project, goals, viewer } = view;
+  const { project, dependencies, goals, viewer } = view;
   const projectTasks = useProjectTasks(view);
   const { tasks, dates, flagsOf } = projectTasks;
   const pathname = usePathname();
+  const [isAdding, setIsAdding] = useState(false);
   const canChange = may(viewer, "change the plan");
-  // The Cancelled ones, which have no date, come last.
-  const dayOf = ({ id }: Milestone) => dates.get(id)?.finish ?? "~";
-  const planned = tasks
-    .filter(isMilestone)
-    .sort((a, b) => (dayOf(a) < dayOf(b) ? -1 : Number(dayOf(a) > dayOf(b))))
-    .map((milestone): PlannedMilestone => ({
-      milestone,
-      day: describeDay(milestone, dates.get(milestone.id)),
-      flags: flagsOf(milestone),
-      address: writeViewAddress(pathname, { task: milestone.id }),
-    }));
+  const add = canChange && (
+    <Button primary type="button" onClick={() => setIsAdding(true)}>
+      Add a milestone
+    </Button>
+  );
+  const isLedTo = ({ id }: Milestone) => dependencies.some(({ successor }) => successor === id);
+  // Those without a date come last, such as the Cancelled ones.
+  const dayOf = (milestone: Milestone) => {
+    const isDated = milestone.status === "Completed" || milestone.deadline !== null || isLedTo(milestone);
+    return (isDated && dates.get(milestone.id)?.finish) || "~";
+  };
+  const milestones = tasks.filter(isMilestone).sort((a, b) => (dayOf(a) < dayOf(b) ? -1 : Number(dayOf(a) > dayOf(b))));
 
   return (
     <div className={styles.screen}>
       <OpenTask view={view} tasks={projectTasks} writeAddress={(open) => writeViewAddress(pathname, open)} />
-      {planned.length === 0 ? (
-        <EmptyState icon={<MilestoneIcon />} title="Nothing to work toward yet">
+      {milestones.length === 0 ? (
+        <EmptyState icon={<MilestoneIcon />} title="Nothing to work toward yet" action={add}>
           {canChange
-            ? "Add a milestone below. It is a moment that matters, such as an opening day, and completes by itself once the tasks before it are done."
+            ? "A milestone is a moment that matters, such as an opening day, with the goals you reach on it. It completes by itself once the tasks before it are done."
             : "The project’s Lead adds the milestones and goals."}
         </EmptyState>
       ) : (
         <>
-          <Goals projectId={project.id} goals={goals} planned={planned} canChange={canChange} />
-          <section className={styles.card} aria-label="Milestones">
-            <h2>Milestones</h2>
-            <ul>
-              {planned.map(({ milestone, day, flags, address }) => (
-                <li key={milestone.id}>
+          <header className={styles.header}>
+            <h2>Milestones and goals</h2>
+            <p>Each milestone reaches the goals under it.</p>
+            {add}
+          </header>
+          {milestones.map((milestone) => {
+            const address = writeViewAddress(pathname, { task: milestone.id });
+            const flags = flagsOf(milestone);
+            const { day, note } = describeDay(milestone, dates.get(milestone.id), isLedTo(milestone), flags);
+            return (
+              <section key={milestone.id} className={styles.card} aria-label={milestone.title}>
+                <div className={styles.milestone}>
                   <TaskIcon task={milestone} />
                   <div className={styles.words}>
-                    <Link href={address} prefetch={false} onNavigate={openInPage(address)}>
-                      {milestone.title}
-                    </Link>
+                    <h3>
+                      <Link href={address} prefetch={false} onNavigate={openInPage(address)}>
+                        {milestone.title}
+                      </Link>
+                    </h3>
                     {flags.map((flag) => (
                       <FlagLabel key={flag.name} flag={flag} />
                     ))}
                   </div>
-                  <span className={styles.day}>{day}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
+                  <p className={styles.day}>
+                    <strong>{day}</strong>
+                    {note && <span>{note}</span>}
+                  </p>
+                </div>
+                <Goals
+                  projectId={project.id}
+                  milestone={milestone}
+                  goals={goals.filter((goal) => goal.milestone === milestone.id)}
+                  milestones={milestones}
+                  canChange={canChange}
+                />
+              </section>
+            );
+          })}
         </>
       )}
-      {canChange && <NewMilestone projectId={project.id} />}
+      {isAdding && <NewMilestone projectId={project.id} onClose={() => setIsAdding(false)} />}
     </div>
   );
 }
 
-function describeDay({ status }: Milestone, dates: TaskDates | undefined): string {
-  if (!dates) return "Cancelled";
-  return status === "Completed" ? `Reached ${formatDay(dates.finish)}` : formatDay(dates.finish);
-}
-
-function NewMilestone({ projectId }: { projectId: string }) {
-  const { isSaving, refusal, save, clearRefusal } = useSave();
-  return (
-    <section className={styles.card} aria-label="Add a milestone">
-      <h2>Add a milestone</h2>
-      <form
-        className={styles.form}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const form = event.currentTarget;
-          const fields = new FormData(form);
-          const deadline = String(fields.get("deadline")) || undefined;
-          save(() => attempt(createMilestone(projectId, { title: String(fields.get("title")), deadline })), () => form.reset());
-        }}
-      >
-        <Field label="Title" refusal={{ reason: refusal, onClose: clearRefusal }}>
-          <input name="title" autoComplete="off" required />
-        </Field>
-        <Field label="Deadline, if it has one">
-          <input type="date" name="deadline" />
-        </Field>
-        <Button primary disabled={isSaving}>
-          Add milestone
-        </Button>
-      </form>
-      <p>Then open it, to choose what it waits on. It falls on the day the last of those finishes.</p>
-    </section>
-  );
+/** When a milestone falls, and what else there is to know about that. */
+function describeDay({ status, deadline }: Milestone, dates: TaskDates | undefined, isLedTo: boolean, flags: Flag[]): { day: string; note?: string } {
+  if (!dates) return { day: "Cancelled" };
+  if (status === "Completed") return { day: `Reached ${formatDay(dates.finish)}` };
+  // Without anything before it, no day is planned.
+  if (!isLedTo) return { day: deadline ? `Deadline ${formatDay(deadline)}` : "No date yet", note: "No task leads to it yet" };
+  // The flag of a late one says its deadline.
+  return { day: `Planned for ${formatDay(dates.finish)}`, note: deadline && !findLate(flags) ? `Deadline ${formatDay(deadline)}` : undefined };
 }

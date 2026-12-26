@@ -3,7 +3,7 @@ import { isInPlan, isMilestone, type BaselineTask, type Dependency, type Project
 /** What decides a task's dates, apart from its links. */
 export type ScheduledTask = Pick<
   Task,
-  "id" | "status" | "duration" | "earliestStart" | "sprint" | "actualStart" | "actualFinish" | "pauses" | "repeat"
+  "id" | "status" | "duration" | "earliestStart" | "deadline" | "sprint" | "actualStart" | "actualFinish" | "pauses" | "repeat"
 >;
 
 /** A task's first and last day, which are the same for a milestone. What really happened replaces what was planned. */
@@ -34,13 +34,17 @@ export function scheduleTasks(
 
   function planDates(planned: ScheduledTask): TaskDates {
     const { id, duration, earliestStart } = planned;
+    const links = linksInto.get(id) ?? [];
     const findDatesOf = (id: string) => {
       const task = scheduled.get(id);
       return task && findDates(task);
     };
-    const { day } = findFirstStart({ startDate }, planned, linksInto.get(id) ?? [], findDatesOf, today);
+    const { day } = findFirstStart({ startDate }, planned, links, findDatesOf, today);
     const start = latest(day, earliestStart ?? day);
-    return { start, finish: isMilestone(planned) ? start : addDays(start, duration - 1) };
+    if (!isMilestone(planned)) return { start, finish: addDays(start, duration - 1) };
+    // The deadline is all that is known about a milestone until something leads to it.
+    const fallsOn = links.length === 0 ? latest(start, planned.deadline ?? start) : start;
+    return { start: fallsOn, finish: fallsOn };
   }
 
   scheduled.forEach(findDates);

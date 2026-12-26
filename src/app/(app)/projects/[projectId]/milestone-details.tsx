@@ -11,6 +11,8 @@ type MilestoneFieldsProps = {
   milestone: Milestone;
   /** A Cancelled milestone has none. */
   dates?: TaskDates;
+  /** Whether it waits on anything yet. Without that, all that is known is its deadline. */
+  isLedTo: boolean;
   canChange: boolean;
   onMove: (status: TaskStatus) => void;
   /** Each answers why it was refused, or null when it was saved. */
@@ -19,8 +21,9 @@ type MilestoneFieldsProps = {
 };
 
 /** When a milestone falls and has to, in place of what a task has for the work on it. */
-export function MilestoneFields({ milestone, dates, canChange, onMove, setDeadline, correctDay }: MilestoneFieldsProps) {
+export function MilestoneFields({ milestone, dates, isLedTo, canChange, onMove, setDeadline, correctDay }: MilestoneFieldsProps) {
   const { status, deadline, actualFinish } = milestone;
+  const fallsOnDeadline = !isLedTo && dates?.finish === deadline;
   return (
     <>
       <div className={styles.fields}>
@@ -40,11 +43,15 @@ export function MilestoneFields({ milestone, dates, canChange, onMove, setDeadli
           {!canChange && <Fact name="Status">{status}</Fact>}
           {!canChange && deadline && <Fact name="Deadline">{formatDay(deadline)}</Fact>}
           {!canChange && actualFinish && <Fact name="Reached">{formatDay(actualFinish)}</Fact>}
-          {dates && !actualFinish && <Fact name="Falls on">{formatDay(dates.finish)}</Fact>}
+          {dates && !actualFinish && (isLedTo || fallsOnDeadline) && <Fact name="Falls on">{formatDay(dates.finish)}</Fact>}
         </dl>
       </div>
       {status === "Not Started" && (
-        <p className={styles.explanation}>A milestone completes by itself, once everything it waits on is done.</p>
+        <p className={styles.explanation}>
+          {isLedTo
+            ? "A milestone completes by itself, once everything it waits on is done."
+            : `No task leads to it yet${fallsOnDeadline ? ", so it falls on its deadline" : ""}. Once it waits on tasks, it falls on the day the last of them finishes.`}
+        </p>
       )}
     </>
   );

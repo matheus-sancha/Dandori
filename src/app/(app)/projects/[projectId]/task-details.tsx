@@ -270,6 +270,7 @@ export function TaskDetails({
             <MilestoneFields
               milestone={task}
               dates={dates}
+              isLedTo={dependencies.some(({ successor }) => successor === task.id)}
               canChange={canPlan}
               onMove={onMove}
               setDeadline={(deadline) => save({ deadline })}

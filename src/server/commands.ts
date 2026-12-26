@@ -194,7 +194,7 @@ export const updateTaskInput = z.object({
   unlinkGithub: z.array(z.uuid("There is no such GitHub link on this task.")).optional().describe("The ids of GitHub links"),
 });
 export const undoChangeInput = z.object({ entryId: z.string(noSuchChange).regex(/^\d{1,18}$/, noSuchChange) });
-export const createMilestoneInput = z.object({ projectId, title: milestoneTitle, ...z.object({ notes, deadline }).partial().shape });
+export const createMilestoneInput = z.object({ projectId, title: milestoneTitle, ...z.object({ notes, deadline, goals: z.array(statement) }).partial().shape });
 export const createGoalInput = z.object({ projectId, statement, milestone: milestoneId.describe("The milestone that reaches it") });
 export const updateGoalInput = z.object({ goalId, statement: statement.optional(), milestone: milestoneId.optional() });
 export const removeGoalInput = z.object({ goalId });
@@ -590,9 +590,9 @@ async function refuseChangedByOthers(db: PoolClient, author: Participant, entryI
   if (rows[0]) throw new Refusal(`${rows[0].name} has changed this task since, so that can't be undone any more.`);
 }
 
-/** Adds a milestone. It completes by itself, once tasks are linked to it and all of them are done. */
+/** Adds a milestone, with the goals it reaches. It completes by itself, once tasks are linked to it and all of them are done. */
 export function createMilestone(author: Participant, input: z.input<typeof createMilestoneInput>): Promise<Outcome<Milestone>> {
-  return change(author, createMilestoneInput, input, async (db, { projectId, title, notes, deadline }) => {
+  return change(author, createMilestoneInput, input, async (db, { projectId, title, notes, deadline, goals = [] }) => {
     await enterProject(db, author, projectId, "change the plan");
     const { rows } = await db.query<Milestone>(
       `insert into dandori.tasks (project_id, title, notes, duration, deadline) values ($1, $2, coalesce($3, ''), 0, $4) returning ${taskColumns}`,
@@ -600,7 +600,9 @@ export function createMilestone(author: Participant, input: z.input<typeof creat
     );
     const milestone = rows[0]!;
     const changes = differences({}, { title, ...(notes && { notes }), ...(deadline && { deadline }) });
-    return { value: milestone, entries: [{ projectId, taskId: milestone.id, action: "added the milestone", changes }] };
+    const entries: NewEntry[] = [{ projectId, taskId: milestone.id, action: "added the milestone", changes }];
+    for (const statement of goals) entries.push(...describeGoalChange(projectId, null, await insertGoal(db, projectId, milestone.id, statement)));
+    return { value: milestone, entries };
   });
 }
 
@@ -609,11 +611,7 @@ export function createGoal(author: Participant, input: z.input<typeof createGoal
   return change(author, createGoalInput, input, async (db, { projectId, statement, milestone }) => {
     await enterProject(db, author, projectId, "change the plan");
     await findMilestone(db, projectId, milestone);
-    const { rows } = await db.query<Goal>(
-      `insert into dandori.goals (project_id, milestone_id, statement) values ($1, $2, $3) returning ${goalColumns}`,
-      [projectId, milestone, statement],
-    );
-    const goal = rows[0]!;
+    const goal = await insertGoal(db, projectId, milestone, statement);
     return { value: goal, entries: describeGoalChange(projectId, null, goal) };
   });
 }
@@ -1172,6 +1170,14 @@ async function describeDependencyChange(
     waitsOn: link && ({ id: predecessor, title, type: link.type, delay: link.delay } satisfies WrittenLink),
   });
   return { projectId, taskId: successor, action, changes: differences(write(before), write(after)) };
+}
+
+async function insertGoal(db: PoolClient, projectId: string, milestone: string, statement: string): Promise<Goal> {
+  const { rows } = await db.query<Goal>(
+    `insert into dandori.goals (project_id, milestone_id, statement) values ($1, $2, $3) returning ${goalColumns}`,
+    [projectId, milestone, statement],
+  );
+  return rows[0]!;
 }
 
 /** A goal's entries are on its milestone, and on both when it moves from one to another. */

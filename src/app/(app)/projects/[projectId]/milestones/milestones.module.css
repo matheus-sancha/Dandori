@@ -4,37 +4,45 @@
   flex-direction: column;
   gap: 16px;
   width: 100%;
-  max-width: 760px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 16px;
+  padding-top: 12px;
+}
+
+.header h2 {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.header p {
+  grid-column: 1;
+  color: var(--text-soft);
+}
+
+.header button {
+  grid-row: 1 / 3;
+  grid-column: 2;
 }
 
 .card {
-  padding: 16px 20px 20px;
+  padding: 16px 20px;
   border-radius: var(--corner-large);
   background: var(--surface);
   box-shadow: var(--shadow-low);
 }
 
-.card li {
+.milestone {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: start;
-  gap: 8px 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.card > ul:last-child > li:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.card li > :first-child {
-  height: 20px;
-}
-
-.card p {
-  margin-top: 12px;
-  color: var(--text-soft);
+  gap: 4px 12px;
 }
 
 .words {
@@ -42,18 +50,49 @@
   gap: 2px;
 }
 
+.words h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
 .words a {
-  justify-self: start;
-  color: var(--accent);
+  color: inherit;
+  text-decoration: none;
+}
+
+.words a:hover {
+  text-decoration: underline;
 }
 
 .day {
+  display: grid;
+  text-align: right;
+}
+
+.day span {
   color: var(--text-soft);
 }
 
-/* Where no pencil follows it. */
-.day:last-child {
-  grid-column: 3 / -1;
+/* The line starts under the milestone's icon, and holds what belongs to it together. */
+.goals {
+  margin: 12px 0 0 9px;
+  padding-left: 11px;
+  border-left: 2px solid var(--line-strong);
+}
+
+.goal {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 0 4px 12px;
+}
+
+.goal > svg {
+  color: var(--text-soft);
 }
 
 .edit {
@@ -61,7 +100,7 @@
   place-items: center;
   width: 32px;
   height: 32px;
-  margin: -6px -6px -6px 0;
+  margin: -2px 0;
   padding: 0;
   border: 0;
   border-radius: var(--corner);
@@ -70,61 +109,117 @@
   cursor: pointer;
 }
 
-.edit:hover {
+.edit:hover,
+.add:hover {
   background: var(--surface-hover);
 }
 
+.add {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+
 .form {
-  display: grid;
-  grid-template-columns: 2fr 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: start;
   gap: 12px;
-  margin-top: 12px;
+  padding: 8px 0 8px 12px;
 }
 
-/* Under the row that it changes. */
-.card li .form {
-  grid-column: 1 / -1;
-  grid-template-columns: 2fr 1fr;
-  margin: 4px 0;
-}
-
-.card li .buttons {
-  grid-column: 1 / -1;
+.form > :first-child {
+  flex: 1 1 320px;
 }
 
 .buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-/* Beside the fields, and not beside their labels. */
-.form > :is(button, .buttons) {
+  /* Beside the fields, and not beside their labels. */
   margin-top: 24px;
 }
 
-.card li .form > .buttons {
-  margin-top: 0;
+.dialog {
+  width: min(480px, calc(100vw - 32px));
+}
+
+.dialog form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.dialog p {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.newGoals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.newGoals legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--text-soft);
+}
+
+.newGoals .add {
+  margin-left: -12px;
 }
 
 @media (max-width: 700px) {
+  .screen {
+    gap: 12px;
+  }
+
+  .header {
+    padding: 4px 4px 0;
+  }
+
   .card {
     padding: 16px;
   }
 
-  .form,
-  .card li .form {
-    grid-template-columns: minmax(0, 1fr);
+  /* The day goes under the title. */
+  .milestone {
+    grid-template-columns: 20px minmax(0, 1fr);
   }
 
-  .form > :is(button, .buttons) {
+  .day {
+    grid-column: 2;
+    text-align: left;
+  }
+
+  .form > * {
+    flex: 1 1 100%;
+  }
+
+  .buttons {
     margin-top: 0;
+  }
+
+  .add,
+  .edit {
+    min-height: 40px;
   }
 
   .edit {
     width: 40px;
-    height: 40px;
-    margin: -10px -10px -10px 0;
   }
 }
