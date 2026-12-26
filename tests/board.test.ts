@@ -1,5 +1,5 @@
 import type { Browser, Locator, Page } from "playwright-core";
-import { afterAll, beforeAll, beforeEach, expect, inject, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, inject, onTestFinished, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
 import { taskStatuses } from "../src/model.ts";
 import { startApp } from "./support/app.ts";
@@ -384,8 +384,20 @@ test("a change that can't reach Dandori says so, and the card goes back", async 
   expect(await details().getByRole("alert").count()).toBe(1);
 });
 
-test("a save that fails late doesn't bring older text back", async () => {
+test.for(Array.from({ length: 40 }, () => 1))("x%i a save that fails late doesn't bring older text back", async (rate) => {
+  const log: string[] = []; const t0 = Date.now(); const L = (t: string) => log.push(`${Date.now() - t0} ${t}`);
+  let done = false; onTestFinished(() => { clearTimeout(snapshot); if (!done) console.log(`LOG x${rate}\n${log.join("\n")}`); });
+  page.on("request", (r) => r.url().includes("/projects") && L(`> ${r.method()} ${r.url().slice(21)}`));
+  page.on("response", (r) => r.url().includes("/projects") && L(`< ${r.status()} ${r.request().method()}`));
+  page.on("framenavigated", (r) => L(`nav ${r.url().slice(21)}`));
+  page.on("requestfailed", (r) => L(`x ${r.method()} ${r.url().slice(21)}`));
+  const snapshot = setTimeout(async () => {
+    L(`STUCK at ${page.url()}`);
+    L(await page.evaluate(() => JSON.stringify({ dialogs: [...document.querySelectorAll("dialog")].map((d) => [d.open, d.innerText.slice(0, 200)]), focus: document.activeElement?.outerHTML.slice(0, 200), notes: [...document.querySelectorAll("textarea")].map((t) => t.value), alerts: [...document.querySelectorAll("[role=alert]")].map((t) => t.textContent), body: document.body.innerText.slice(0, 400) })).catch(String));
+  }, 9_000);
+  L("step 1");
   await addTask("Book the hall");
+  L("step 2");
   await card("Book the hall").click();
   const notes = details().getByLabel("Notes");
   await page.route("**/board*", async (route) => {
@@ -393,19 +405,29 @@ test("a save that fails late doesn't bring older text back", async () => {
     await route.abort();
   }, { times: 1 });
 
+  L("step 3");
   await notes.fill("Older text");
+  L("step 4");
   await details().getByLabel("Title").focus();
+  L("step 5");
   await saved(async () => {
     await notes.fill("Newer text");
     await details().getByLabel("Title").focus();
   });
+  L("step 6");
   await details().getByRole("button", { name: "Close" }).click();
+  L("step 7");
   await details().waitFor({ state: "detached" });
   // Were the older text sent now, it would arrive before this task.
+  L("step 8");
   await addTask("Print the posters");
+  L("step 9");
   await page.reload();
+  L("step 10");
   await card("Book the hall").click();
+  L("step 11");
   expect(await notes.inputValue()).toBe("Newer text");
+  done = true;
 });
 
 test("Completed tasks are folded away", async () => {
