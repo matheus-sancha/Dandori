@@ -146,6 +146,10 @@ export async function createMilestone(projectId: string, fields: Omit<Parameters
   return show(await commands.createMilestone(await requireMilestonesUser(projectId), { projectId, ...fields }));
 }
 
+export async function createMilestoneTask(projectId: string, fields: Omit<Parameters<typeof commands.createMilestoneTask>[1], "projectId">) {
+  return show(await commands.createMilestoneTask(await requireMilestonesUser(projectId), { projectId, ...fields }));
+}
+
 export async function createGoal(projectId: string, fields: Omit<Parameters<typeof commands.createGoal>[1], "projectId">) {
   return show(await commands.createGoal(await requireMilestonesUser(projectId), { projectId, ...fields }));
 }

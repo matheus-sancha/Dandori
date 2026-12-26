@@ -195,6 +195,7 @@ export const updateTaskInput = z.object({
 });
 export const undoChangeInput = z.object({ entryId: z.string(noSuchChange).regex(/^\d{1,18}$/, noSuchChange) });
 export const createMilestoneInput = z.object({ projectId, title: milestoneTitle, ...z.object({ notes, deadline, goals: z.array(statement) }).partial().shape });
+export const createMilestoneTaskInput = z.object({ projectId, milestone: milestoneId, title, ...z.object({ duration, assignees }).partial().shape });
 export const createGoalInput = z.object({ projectId, statement, milestone: milestoneId.describe("The milestone that reaches it") });
 export const updateGoalInput = z.object({ goalId, statement: statement.optional(), milestone: milestoneId.optional() });
 export const removeGoalInput = z.object({ goalId });
@@ -454,25 +455,32 @@ export function updateTag(author: Participant, input: z.input<typeof updateTagIn
 /** Adds a task. Whoever adds it may fill it in at once, also when it isn't theirs to change afterwards. */
 export function createTask(author: Participant, input: z.input<typeof createTaskInput>): Promise<Outcome<Task>> {
   return change(author, createTaskInput, input, async (db, { projectId, ...fields }) => {
-    const { title, notes, duration, earliestStart, deadline, priority, assignees = [], bucket, sprint, tags = [] } = fields;
-    const { attachments = [], githubLinks = [] } = fields;
     await enterProject(db, author, projectId, "add tasks");
-    const { rows } = await db.query<{ id: string }>(
-      `insert into dandori.tasks (project_id, title, notes, duration, priority, earliest_start, deadline)
-       values ($1, $2, coalesce($3, ''), coalesce($4, 1), coalesce($5, 'Medium'), $6, $7) returning id`,
-      [projectId, title, notes, duration, priority, earliestStart, deadline],
-    );
-    const { id } = rows[0]!;
-    await setAssignees(db, author, "task", { id, projectId, assignees: [] }, assignees);
-    if (bucket) await setBucket(db, author, { id, projectId }, bucket);
-    if (sprint) await setSprint(db, author, { id, projectId }, sprint);
-    await addTags(db, author, id, tags);
-    await addAttachments(db, id, attachments);
-    await addGitHubLinks(db, id, githubLinks);
-    const task = await readTask(db, id);
-    const given = Object.fromEntries(Object.entries(task).filter(([field]) => fields[field as keyof typeof fields] !== undefined));
-    return { value: task, entries: [{ projectId, taskId: id, action: "added the task", changes: differences({}, given) }] };
+    const { task, entry } = await insertTask(db, author, projectId, fields);
+    return { value: task, entries: [entry] };
   });
+}
+
+/** Writes a new task, and answers it with the entry about it. */
+async function insertTask(db: PoolClient, author: Participant, projectId: string, fields: Omit<z.output<typeof createTaskInput>, "projectId">) {
+  const { title, notes, duration, earliestStart, deadline, priority, assignees = [], bucket, sprint, tags = [] } = fields;
+  const { attachments = [], githubLinks = [] } = fields;
+  const { rows } = await db.query<{ id: string }>(
+    `insert into dandori.tasks (project_id, title, notes, duration, priority, earliest_start, deadline)
+     values ($1, $2, coalesce($3, ''), coalesce($4, 1), coalesce($5, 'Medium'), $6, $7) returning id`,
+    [projectId, title, notes, duration, priority, earliestStart, deadline],
+  );
+  const { id } = rows[0]!;
+  await setAssignees(db, author, "task", { id, projectId, assignees: [] }, assignees);
+  if (bucket) await setBucket(db, author, { id, projectId }, bucket);
+  if (sprint) await setSprint(db, author, { id, projectId }, sprint);
+  await addTags(db, author, id, tags);
+  await addAttachments(db, id, attachments);
+  await addGitHubLinks(db, id, githubLinks);
+  const task = await readTask(db, id);
+  const given = Object.fromEntries(Object.entries(task).filter(([field]) => fields[field as keyof typeof fields] !== undefined));
+  const entry: NewEntry = { projectId, taskId: id, action: "added the task", changes: differences({}, given) };
+  return { task, entry };
 }
 
 /**
@@ -603,6 +611,17 @@ export function createMilestone(author: Participant, input: z.input<typeof creat
     const entries: NewEntry[] = [{ projectId, taskId: milestone.id, action: "added the milestone", changes }];
     for (const statement of goals) entries.push(...describeGoalChange(projectId, null, await insertGoal(db, projectId, milestone.id, statement)));
     return { value: milestone, entries };
+  });
+}
+
+/** Adds a task that a milestone waits on, which opens the milestone again when it was reached. */
+export function createMilestoneTask(author: Participant, input: z.input<typeof createMilestoneTaskInput>): Promise<Outcome<Task>> {
+  return change(author, createMilestoneTaskInput, input, async (db, { projectId, milestone, ...fields }) => {
+    await enterProject(db, author, projectId, "change the plan");
+    await findMilestone(db, projectId, milestone);
+    const { task, entry } = await insertTask(db, author, projectId, fields);
+    const link = await insertLink(db, author, projectId, { predecessor: task.id, successor: milestone, type: "Finish to Start", delay: 0 });
+    return { value: task, entries: [entry, link.entry, ...(await settleMilestones(db, author, projectId))] };
   });
 }
 

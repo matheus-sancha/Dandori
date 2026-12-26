@@ -66,7 +66,9 @@ async function addReachableMilestone() {
 
 /** A milestone with its goals. */
 const card = (page: Page, title: string) => page.getByRole("region", { name: title, exact: true });
-const goal = (page: Page, milestone: string, statement: string) => card(page, milestone).getByRole("listitem").filter({ hasText: statement });
+const list = (page: Page, name: string) => page.getByRole("list", { name, exact: true }).getByRole("listitem");
+const goal = (page: Page, milestone: string, statement: string) => list(page, `Goals of ${milestone}`).filter({ hasText: statement });
+const task = (page: Page, milestone: string, title: string) => list(page, `Tasks of ${milestone}`).filter({ hasText: title });
 const openMilestone = (page: Page, title: string) => card(page, title).getByRole("link", { name: title }).click();
 const details = (page: Page, title = "") => page.getByRole("dialog", { name: title });
 const section = (page: Page, name: string) => details(page).getByRole("region", { name });
@@ -129,6 +131,37 @@ test("a milestone that nothing leads to yet shows its deadline, and never today"
   await card(ada, "Doors open").getByText("Deadline 07/07/98").waitFor();
 });
 
+test("the Lead adds tasks on a milestone's card and links one that exists, and it is reached when they are done", async () => {
+  await run("insert into dandori.tasks (project_id, title, duration) values ($1, 'Doors open', 0)", [project]);
+  await ada.goto(screen);
+  await card(ada, "Doors open").getByText("No date yet").waitFor();
+  await ada.getByRole("button", { name: "Add a task to Doors open" }).click();
+  const form = ada.getByRole("form", { name: "Add a task to Doors open" });
+  await form.getByRole("button", { name: "Add task" }).click();
+  await form.getByRole("alert").waitFor();
+  await form.getByLabel("Task", { exact: true }).fill("Print the posters");
+  await form.getByLabel("Days").fill("5");
+  await form.getByLabel("Assign to").selectOption("Grace Hopper");
+  await form.getByRole("button", { name: "Add task" }).click();
+  await task(ada, "Doors open", "Print the posters").getByText("05/06/98").waitFor();
+  await task(ada, "Doors open", "Print the posters").getByRole("img", { name: "Assigned to Grace Hopper" }).waitFor();
+  await card(ada, "Doors open").getByText("Planned for 05/06/98").waitFor();
+  // Open and empty, for the next one.
+  await expect.poll(() => form.getByLabel("Task", { exact: true }).inputValue()).toBe("");
+
+  await form.getByLabel("Link a task that exists").selectOption("Book the hall");
+  await task(ada, "Doors open", "Book the hall").waitFor();
+  await form.getByRole("button", { name: "Close" }).click();
+  await card(ada, "Doors open").getByText("0 of 2 done").waitFor();
+  await ada.getByRole("button", { name: "Complete Print the posters" }).click();
+  await card(ada, "Doors open").getByText("1 of 2 done").waitFor();
+  await ada.getByRole("button", { name: "Complete Book the hall" }).click();
+  await card(ada, "Doors open").getByText("Reached").waitFor();
+
+  await task(ada, "Doors open", "Book the hall").getByRole("link").click();
+  await details(ada, "Book the hall").waitFor();
+});
+
 test("the Lead adds a goal to a milestone, moves it to another one and removes it, and its milestone stays", async () => {
   await addReachableMilestone();
   await run("insert into dandori.tasks (project_id, title, duration, deadline) values ($1, 'Lights out', 0, '2098-06-20')", [project]);
@@ -166,6 +199,7 @@ test("a Member reads the milestones and goals and can't change them", async () =
   await addReachableMilestone();
   await grace.reload();
   await goal(grace, "Doors open", "Raise enough for the playground").waitFor();
+  await task(grace, "Doors open", "Book the hall").waitFor();
   await card(grace, "Doors open").getByText("Planned for 03/06/98").waitFor();
   expect(await grace.locator("main").getByRole("button").count()).toBe(0);
   await openMilestone(grace, "Doors open");
@@ -224,6 +258,8 @@ test("on a phone nothing scrolls sideways, and each goal has its pencil beside i
   expect(y).toBeLessThan(statement.y + statement.height);
   await pencil.click();
   await ada.getByRole("form", { name: "Change the goal" }).waitFor();
+  await ada.getByRole("button", { name: "Add a task" }).click();
+  await ada.getByRole("form", { name: "Add a task" }).waitFor();
   expect(await findSidewaysScrolling(ada)).toEqual([]);
   await ada.getByRole("button", { name: "Add a milestone" }).click();
   await details(ada, "Add a milestone").waitFor();

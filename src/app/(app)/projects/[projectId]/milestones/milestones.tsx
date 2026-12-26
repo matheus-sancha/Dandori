@@ -17,10 +17,11 @@ import { OpenTask } from "../open-task";
 import { openInPage, writeViewAddress } from "../task-address";
 import { useProjectTasks, type ProjectView } from "../use-project-tasks";
 import { Goals } from "./goals";
+import { MilestoneTasks } from "./milestone-tasks";
 import { NewMilestone } from "./new-milestone";
 import styles from "./milestones.module.css";
 
-/** What a project works toward: its milestones, each with the goals that it reaches. Its Lead can change that here. */
+/** What a project works toward: its milestones, each with its goals and the tasks that lead to it. Its Lead can change that here. */
 export function Milestones(view: ProjectView) {
   const { project, dependencies, goals, viewer } = view;
   const projectTasks = useProjectTasks(view);
@@ -54,7 +55,7 @@ export function Milestones(view: ProjectView) {
         <>
           <header className={styles.header}>
             <h2>Milestones and goals</h2>
-            <p>Each milestone reaches the goals under it.</p>
+            <p>A milestone is reached once its tasks are done. Its goals say what it is for.</p>
             {add}
           </header>
           {milestones.map((milestone) => {
@@ -86,6 +87,13 @@ export function Milestones(view: ProjectView) {
                   goals={goals.filter((goal) => goal.milestone === milestone.id)}
                   milestones={milestones}
                   canChange={canChange}
+                />
+                <MilestoneTasks
+                  view={view}
+                  projectTasks={projectTasks}
+                  milestone={milestone}
+                  canChange={canChange}
+                  addressOf={(task) => writeViewAddress(pathname, { task })}
                 />
               </section>
             );
