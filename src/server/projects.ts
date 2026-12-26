@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import type { Baseline, Bucket, Dependency, Goal, Member, Participant, Project, Sprint, Task } from "@/model";
+import type { Baseline, Bucket, Dependency, FoundTasks, Goal, Member, Participant, Project, Sprint, Task } from "@/model";
 import type { ProjectPlan } from "@/project-status";
 import { isAllowed } from "./config";
 import { database } from "./database";
@@ -106,6 +106,31 @@ export async function listTasks(person: Participant, projectId: string | null, d
     [projectId, person.id],
   );
   return rows;
+}
+
+/** A title as it is compared in a search: without accents, which are marks of their own once a letter is taken apart, or capitals. */
+const plain = (text: string) => String.raw`regexp_replace(lower(normalize(${text}, nfd)), '[\u0300-\u036f]', '', 'g')`;
+const mostFound = 20;
+
+/**
+ * The tasks with this text in their title, in all this person's projects: the open ones first, and of those the ones that
+ * start with it.
+ */
+export async function findTasks(person: Participant, text: string): Promise<FoundTasks> {
+  if (!text.trim()) return { tasks: [], hasMore: false };
+  await addDueRepeats(person, null);
+  const place = `strpos(${plain("tasks.title")}, ${plain("$2")})`;
+  const { rows } = await database().query<FoundTasks["tasks"][number]>(
+    `select tasks.id, tasks.title, tasks.status, tasks.duration, json_build_object('id', projects.id, 'name', projects.name) as project
+     from dandori.tasks
+     join dandori.projects on projects.id = tasks.project_id
+     join dandori.memberships on memberships.project_id = tasks.project_id
+     where memberships.person_id = $1 and ${place} > 0
+     order by tasks.status in ('Completed', 'Cancelled'), ${place} > 1, ${plain("tasks.title")}, tasks.created_at desc, tasks.id
+     limit $3`,
+    [person.id, text.trim(), mostFound + 1],
+  );
+  return { tasks: rows.slice(0, mostFound), hasMore: rows.length > mostFound };
 }
 
 /** The id of the project a task is in, which never changes, or null when there is no such task for this person. */

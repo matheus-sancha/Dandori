@@ -7,6 +7,7 @@ import { FollowAddress } from "./follow-address";
 import styles from "./frame.module.css";
 import { Navigation } from "./navigation";
 import { NeedsYouCount } from "./needs-you-count";
+import { TaskSearch } from "./task-search";
 
 /** The frame every screen sits in. */
 export default async function Frame({ children }: { children: ReactNode }) {
@@ -21,6 +22,7 @@ export default async function Frame({ children }: { children: ReactNode }) {
       <div className={styles.frame}>
         <header className={styles.title}>
           <Logo height={22} />
+          <TaskSearch />
           <AccountMenu person={visitor.person} />
         </header>
         <Navigation />
