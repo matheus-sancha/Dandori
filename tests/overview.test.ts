@@ -244,6 +244,13 @@ test("on a phone everything is in one column and nothing scrolls sideways", asyn
   const boxes = await Promise.all(names.map(async (name) => (await card(ada, name).boundingBox())!));
   expect(new Set(boxes.map(({ x, width }) => `${x} ${width}`)).size).toBe(1);
   expect(boxes.map(({ y }) => y)).toEqual(boxes.map(({ y }) => y).toSorted((a, b) => a - b));
+  // The title has a line of its own here, which doesn't touch the bar above it.
+  const space = await ada.getByRole("heading", { level: 1 }).evaluate((title) => {
+    const words = document.createRange();
+    words.selectNodeContents(title);
+    return words.getBoundingClientRect().top - title.parentElement!.getBoundingClientRect().top;
+  });
+  expect(space).toBeGreaterThanOrEqual(8);
   expect(await findSidewaysScrolling(ada)).toEqual([]);
 });
 

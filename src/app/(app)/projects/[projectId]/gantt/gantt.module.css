@@ -412,9 +412,12 @@
     pointer-events: none;
   }
 
+  /* The tools and the legend leave it a few rows at most, so it keeps half of the screen and they scroll away. */
   .chart {
     --names: 128px;
 
+    flex: none;
+    max-height: 50dvh;
     margin: 0 12px;
   }
 

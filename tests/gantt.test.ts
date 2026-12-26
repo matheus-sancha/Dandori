@@ -261,6 +261,19 @@ test("on a phone only the Gantt scrolls sideways, and the names stay in sight", 
   expect((await measure(page.getByText("Book the hall"))).x).toBeLessThan(phone.width / 2);
 });
 
+test("a long plan keeps half of a small phone's screen", async () => {
+  await run("insert into dandori.tasks (project_id, title) select $1, 'Put up stall ' || place from generate_series(1, 20) as place", [project]);
+  await page.setViewportSize({ width: phone.width, height: 640 });
+  await page.goto(gantt);
+  const chart = page.locator("[class*=chart]").filter({ has: bar("Book the hall") });
+  expect((await chart.boundingBox())!.height).toBe(320);
+  // What is under it can be scrolled to.
+  await page.getByText("Milestone", { exact: true }).scrollIntoViewIfNeeded();
+  const { y, height } = (await chart.boundingBox())!;
+  const bottomBar = (await page.getByRole("navigation", { name: "Main" }).boundingBox())!;
+  expect(y + height).toBeLessThan(bottomBar.y);
+});
+
 const end = (title: string) => row(title).getByTitle("Drag to change the duration");
 const undoButton = () => page.getByRole("button", { name: "Undo" });
 const datesOf = (title: string) => bar(title).getAttribute("title").then((text) => text!.split(",")[0]);
