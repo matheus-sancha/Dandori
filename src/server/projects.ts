@@ -6,7 +6,11 @@ import { isAllowed } from "./config";
 import { database } from "./database";
 import { addDueRepeats, repeatColumn } from "./repeats";
 
-export const projectColumns = `projects.id, projects.name, projects.start_date::text as "startDate", projects.quiet_days as "quietDays"`;
+export const projectColumns = `projects.id, projects.name, projects.start_date::text as "startDate", projects.quiet_days as "quietDays", projects.repos`;
+
+/** A row of `github_links` as the model has it. */
+export const githubLinkObject = `json_build_object('id', github_links.id, 'repo', github_links.repo, 'number', github_links.number,
+  'title', github_links.title, 'state', github_links.state, 'checkedAt', to_char(github_links.checked_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))`;
 
 const subtaskProgress = "case when subtasks.status = 'Completed' then 100 else subtasks.progress end";
 
@@ -24,6 +28,7 @@ export const taskColumns = `
    from dandori.task_tags join dandori.tags on tags.id = task_tags.tag_id where task_tags.task_id = tasks.id) as tags,
   (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'url', url) order by added_at), '[]')
    from dandori.attachments where task_id = tasks.id) as attachments,
+  (select coalesce(json_agg(${githubLinkObject} order by added_at), '[]') from dandori.github_links where task_id = tasks.id) as "githubLinks",
   (select coalesce(json_agg(json_build_object('id', id, 'title', title, 'status', status, 'progress', ${subtaskProgress},
      'assignees', array(select person_id from dandori.subtask_assignees where subtask_id = subtasks.id order by assigned_at, person_id),
      'dueDate', due_date, 'actualFinish', actual_finish) order by created_at, id), '[]')

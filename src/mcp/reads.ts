@@ -4,6 +4,7 @@ import { workOutTasks } from "@/project-tasks";
 import { listActivity, summarizeActivity } from "@/server/activity";
 import { noSuchProject, noSuchTask } from "@/server/commands";
 import { today } from "@/server/config";
+import { refreshGitHubLinks } from "@/server/github-links";
 import { findProjectId, listBuckets, listGoals, listMembers, listPlans, listSprints } from "@/server/projects";
 import { nameAuthor } from "@/ui/author-words";
 import { describeRecurrence } from "@/ui/recurrence-words";
@@ -27,11 +28,12 @@ export async function getProject(caller: Participant, projectId: string) {
     listSprints(caller, projectId),
     listGoals(caller, projectId),
   ]);
-  const { quietDays } = plan.project;
+  const { quietDays, repos } = plan.project;
   const you = members.find(({ id }) => id === caller.id);
   return {
     ...describeProject(plan),
     quietDays,
+    repos,
     you: you && { id: you.id, role: you.role },
     members: members.map((member) => ({
       ...name(member),
@@ -67,7 +69,7 @@ export async function readTask(caller: Participant, taskId: string) {
   if (!plan || !task) return noSuchTask;
   const { describeTask, nameMembers } = await openPlan(caller, plan);
   const { tasks, dependencies } = plan;
-  const { notes, attachments, subtasks, earliestStart, actualStart, actualFinish } = task;
+  const { notes, attachments, githubLinks, subtasks, earliestStart, actualStart, actualFinish } = task;
   return {
     ...describeTask(task),
     notes,
@@ -75,6 +77,7 @@ export async function readTask(caller: Participant, taskId: string) {
     actualStart,
     actualFinish,
     attachments,
+    githubLinks,
     subtasks: subtasks.map((subtask) => ({ ...subtask, assignees: nameMembers(subtask.assignees) })),
     waitsOn: dependencies
       .filter(({ successor }) => successor === taskId)
@@ -86,6 +89,7 @@ export async function readTask(caller: Participant, taskId: string) {
 }
 
 export async function getTask(caller: Participant, taskId: string) {
+  await refreshGitHubLinks(caller, taskId);
   const [task, { entries, hasOlder }] = await Promise.all([
     readTask(caller, taskId),
     listActivity(caller, { taskId, limit: latestEntries }),

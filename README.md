@@ -31,6 +31,8 @@ npm run dev
 | `SUPABASE_PUBLISHABLE_KEY` | The project's publishable key (`sb_publishable_…`), which isn't a secret | Vercel and `.env.local` |
 | `ALLOWED_GITHUB_ACCOUNTS` | The GitHub usernames that may use Dandori, separated by commas. Nobody else gets in. | Vercel and `.env.local` |
 | `DATABASE_URL` | The Postgres database. **Secret.** | Vercel, for Production only, and `.env.local` for a database on your computer |
+| `GITHUB_APP_CLIENT_ID` | The client ID of the Dandori GitHub App, which reads issues and pull requests that tasks link to. Leave both out to read only public repos, a few times an hour. | Vercel and `.env.local` |
+| `GITHUB_APP_PRIVATE_KEY` | That app's private key: everything in the `.pem` file, with its first and last line. In `.env.local`, put it between double quotes. **Secret.** | Vercel, for Production only, and `.env.local` |
 | `APP_URL` | The app's address. Set it only when the app has its own domain or runs outside Vercel at an address other than `http://localhost:3000`. | Vercel or `.env.local` |
 | `TIME_ZONE` | The [time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) that decides what day it is, for example when a task starts. One for everybody. Leave it out for `America/Sao_Paulo`. | Vercel or `.env.local` |
 
@@ -48,6 +50,17 @@ Dandori runs on the free plans of Vercel and Supabase. Below, APP is the app's a
 6. **Vercel:** add the settings above, then redeploy. `DATABASE_URL` is the **transaction pooler** address that Supabase shows under **Connect**, with the database password filled in. Choose a password with only letters and numbers: a `/`, `#` or `?` in it breaks the address.
 
 Every push to `main` is then deployed. The deployment first applies new database migrations, and stops if one fails, so the version that is online stays online.
+
+## Let Dandori read GitHub
+
+A task can link to issues and pull requests, and shows whether each is open, draft, merged or closed. Dandori reads that as a GitHub App, which can't change anything on GitHub. It isn't the OAuth app that people sign in with. Below, APP is the app's address.
+
+1. **Create the app:** fill in APP in this address and open it: `https://github.com/settings/apps/new?url=APP&public=false&webhook_active=false&issues=read&pull_requests=read`. Give the app a name that nobody else on GitHub has, check that its repository permissions are **Issues: Read-only** and **Pull requests: Read-only**, and create it.
+2. **Get its settings:** copy the client ID from the app's page, and generate a private key there, which downloads a `.pem` file.
+3. **Vercel:** add both as `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_PRIVATE_KEY`, redeploy, and delete the file.
+4. **Install it:** on the app's page, choose **Install App** and pick the repos that Dandori may read.
+
+Everyone in a project sees the titles of the issues and pull requests that its tasks link to, and anyone who may use Dandori can link to any repo where the app is installed. So install it only for repos whose titles all of them may see.
 
 ## Connect the Claude app
 

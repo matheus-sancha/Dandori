@@ -23,7 +23,7 @@ const subtask = (title: string, status: Subtask["status"]): Subtask => ({ id: ti
 /** A project whose tasks take a day, and are Not Started unless they say otherwise. */
 function makeProject(viewer: Member, plan: Plan, links: Links = [], name = "Spring fair"): BriefProject {
   return {
-    project: { id: name, name, startDate: "2026-03-01", quietDays: 3 },
+    project: { id: name, name, startDate: "2026-03-01", quietDays: 3, repos: [] },
     members: [ada, grace, scout].map((member) => (member.id === viewer.id ? viewer : member)),
     viewer,
     dependencies: links.map(([predecessor, successor, link], place) => ({ id: String(place), predecessor, successor, type: "Finish to Start", delay: 0, ...link })),
@@ -44,6 +44,7 @@ function makeProject(viewer: Member, plan: Plan, links: Links = [], name = "Spri
       sprint: null,
       tags: [],
       attachments: [],
+      githubLinks: [],
       subtasks: [],
       actualStart: null,
       actualFinish: null,

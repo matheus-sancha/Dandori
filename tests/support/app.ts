@@ -7,6 +7,10 @@ export type AppSettings = {
   SUPABASE_URL: string;
   DATABASE_URL: string;
   ALLOWED_GITHUB_ACCOUNTS: string;
+  /** Where the app reads issues and pull requests, and the GitHub App that it does that as. */
+  GITHUB_API_URL?: string;
+  GITHUB_APP_CLIENT_ID?: string;
+  GITHUB_APP_PRIVATE_KEY?: string;
 };
 
 /** Runs the app that `npm run build` made, with these settings. */

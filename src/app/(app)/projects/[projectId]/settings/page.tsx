@@ -10,6 +10,7 @@ import { updateProject } from "../../actions";
 import { ProjectForm } from "../../project-form";
 import { ProjectPage } from "../project-page";
 import { Baselines } from "./baselines";
+import { Repos } from "./repos";
 import { Sprints } from "./sprints";
 
 export const metadata: Metadata = { title: "Project settings" };
@@ -26,6 +27,7 @@ export default async function ProjectSettings({ params }: PageProps<"/projects/[
         <>
           <ProjectForm project={project} save={updateProject.bind(null, projectId)} saveLabel="Save" />
           <Sprints projectId={projectId} sprints={await listSprints(person, projectId)} />
+          <Repos projectId={projectId} repos={project.repos} />
           <Baselines projectId={projectId} baselines={await measureBaselines(person, project)} />
         </>
       ) : (

@@ -1,0 +1,46 @@
+.links {
+  display: grid;
+  gap: 8px;
+}
+
+.links > li > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.links small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.state {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--tag-light-gray);
+  color: var(--on-tag-light-gray);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.state[data-state="open"] {
+  background: var(--tag-light-green);
+  color: var(--on-tag-light-green);
+}
+
+.state[data-state="merged"] {
+  background: var(--tag-lavender);
+  color: var(--on-tag-lavender);
+}
+
+.state[data-state="closed"] {
+  background: var(--tag-gray);
+  color: var(--on-tag-gray);
+}
