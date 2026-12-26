@@ -6,10 +6,10 @@
 }
 
 .title {
-  display: flex;
+  display: grid;
   grid-column: 1 / -1;
+  grid-template-columns: minmax(max-content, 1fr) min(468px, 40vw) minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
   padding: 0 12px 0 20px;
 }
@@ -81,7 +81,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  justify-self: end;
   min-width: 0;
+  max-width: 100%;
   padding: 4px 8px;
   border: 0;
   border-radius: var(--corner);
@@ -131,6 +133,8 @@
   }
 
   .title {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 4px;
     padding: 0 8px 0 16px;
     font-size: 16px;
   }

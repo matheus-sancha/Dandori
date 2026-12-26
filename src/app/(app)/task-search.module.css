@@ -1,0 +1,163 @@
+.search {
+  min-width: 0;
+}
+
+.panel {
+  position: relative;
+}
+
+.box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.box > svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-soft);
+  pointer-events: none;
+}
+
+.box input {
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 10px 5px 38px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--corner);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.box input::placeholder {
+  color: var(--text-soft);
+}
+
+.box input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.opener,
+.back {
+  display: none;
+}
+
+/* Above whatever a view keeps in place while it scrolls. */
+.results {
+  position: absolute;
+  z-index: 6;
+  inset: calc(100% + 4px) 0 auto;
+  max-height: min(480px, calc(100dvh - 72px));
+  padding: 4px;
+  border-radius: var(--corner-large);
+  background: var(--surface);
+  box-shadow: var(--shadow-high);
+  overflow-y: auto;
+}
+
+.results > p {
+  padding: 10px 12px;
+  color: var(--text-soft);
+}
+
+.result {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 0 10px;
+  padding: 8px 12px;
+  border-radius: var(--corner);
+  color: inherit;
+  text-decoration: none;
+}
+
+.result:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+}
+
+/* The whole result is inside a box that would clip an outline around it. */
+.result:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The icon stands beside both lines. */
+.result > :first-child {
+  grid-row: 1 / span 2;
+}
+
+.name,
+.place {
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place {
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.result:is([data-status="Completed"], [data-status="Cancelled"]) .name {
+  color: var(--text-soft);
+}
+
+.result[data-status="Cancelled"] .name {
+  text-decoration: line-through;
+}
+
+@media (max-width: 700px) {
+  .opener,
+  .back {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--corner);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .panel {
+    position: fixed;
+    z-index: 6;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--surface);
+  }
+
+  .panel[data-open="true"] {
+    display: flex;
+  }
+
+  .box {
+    gap: 4px;
+    padding: 6px 12px 6px 4px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .box > svg {
+    left: 58px;
+  }
+
+  .box input {
+    min-height: 40px;
+    /* Anything smaller makes an iPhone zoom in on the field. */
+    font-size: 16px;
+  }
+
+  .results {
+    position: static;
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}

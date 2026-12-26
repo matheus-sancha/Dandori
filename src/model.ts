@@ -150,6 +150,13 @@ export type Milestone = Task & { duration: 0 };
 
 export const isMilestone = <T extends Pick<Task, "duration">>(task: T): task is T & { duration: 0 } => task.duration === 0;
 
+/** What a search for tasks answers. */
+export type FoundTasks = {
+  tasks: (Pick<Task, "id" | "title" | "status" | "duration"> & { project: Pick<Project, "id" | "name"> })[];
+  /** Whether more tasks match than these. */
+  hasMore: boolean;
+};
+
 /** In the order of a week. */
 export const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
 export type Weekday = (typeof weekdays)[number];
