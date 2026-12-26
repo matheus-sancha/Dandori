@@ -53,7 +53,7 @@ export function NewMilestone({ projectId, onClose }: NewMilestoneProps) {
             Another goal
           </button>
         </fieldset>
-        <p>Open it afterwards to choose the tasks it waits on.</p>
+        <p>You add its tasks afterwards, on its card.</p>
         <Refusal reason={refusal} onClose={clearRefusal} />
         <div className={dialogStyles.actions}>
           <Button type="button" onClick={close}>

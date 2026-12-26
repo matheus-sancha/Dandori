@@ -13,6 +13,7 @@ import {
   correctActualDates,
   createGoal,
   createMilestone,
+  createMilestoneTask,
   createProject,
   createSprint,
   createTask,
@@ -1526,6 +1527,25 @@ test("the Lead corrects the day a milestone was reached", async () => {
   await move(task, "Completed");
   expect(await correctActualDates(ada, { taskId, actualStart: "2026-03-02" })).toEqual(refused);
   expect(done(await correctActualDates(ada, { taskId, actualFinish: "2026-03-02" }))).toMatchObject({ actualFinish: "2026-03-02" });
+});
+
+test("a task added to a milestone leads to it, and opens it again when it was reached", async () => {
+  await add(grace);
+  const milestone = await addMilestone();
+  await linkTasks(task, milestone);
+  await move(task, "Completed");
+  expect(await readStatus(milestone)).toBe("Completed");
+  const input = { projectId: project.id, milestone: milestone.id, title: "Print the posters", duration: 2, assignees: [grace.id] };
+  const added = done(await createMilestoneTask(ada, input));
+  expect(added).toMatchObject({ title: "Print the posters", duration: 2, assignees: [grace.id] });
+  expect(await readStatus(milestone)).toBe("Not Started");
+  expect(await readWords(milestone)).toContain('linked it to "Print the posters" (Finish to Start)');
+  await move(added, "Completed");
+  expect(await readStatus(milestone)).toBe("Completed");
+
+  expect((await createMilestoneTask(grace, input)).ok).toBe(false);
+  expect(await createMilestoneTask(ada, { ...input, milestone: task.id })).toEqual({ ok: false, reason: "There is no such milestone in this project." });
+  expect((await listTasks(ada, project.id)).filter(({ title }) => title === "Print the posters")).toHaveLength(1);
 });
 
 test("a milestone can be added together with its goals, and isn't when one of them is refused", async () => {

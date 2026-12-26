@@ -27,7 +27,8 @@ export function Goals({ projectId, milestone, goals, milestones, canChange }: Go
   const stopEditing = () => setEditedId(null);
   const stopAdding = () => setIsAdding(false);
   return (
-    <div className={styles.goals}>
+    <div className={styles.part}>
+      <h4>Goals</h4>
       {goals.length > 0 && (
         <ul aria-label={`Goals of ${milestone.title}`}>
           {goals.map((goal) =>
@@ -43,7 +44,7 @@ export function Goals({ projectId, milestone, goals, milestones, canChange }: Go
                 />
               </li>
             ) : (
-              <li key={goal.id} className={styles.goal}>
+              <li key={goal.id} className={styles.row}>
                 <GoalIcon />
                 <span>{goal.statement}</span>
                 {canChange && (

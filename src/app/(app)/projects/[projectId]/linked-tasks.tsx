@@ -32,13 +32,19 @@ type LinkedTasksProps = LinkChanges & {
   addressOf: (task: string) => string;
 };
 
+/** The tasks that can still be linked to a task. */
+export function findFree(task: Task, tasks: Task[], dependencies: Dependency[]): Task[] {
+  const linked = dependencies.filter(({ predecessor, successor }) => predecessor === task.id || successor === task.id);
+  const taken = new Set([task.id, ...linked.flatMap(({ predecessor, successor }) => [predecessor, successor])]);
+  return isInPlan(task) ? tasks.filter((other) => !taken.has(other.id) && isInPlan(other)) : [];
+}
+
 /** The tasks that a task waits on, and those that wait on it. */
 export function LinkedTasks({ task, tasks, dependencies, canChange, add, ...others }: LinkedTasksProps) {
   const linksIn = dependencies.filter(({ successor }) => successor === task.id);
   const linksOut = dependencies.filter(({ predecessor }) => predecessor === task.id);
-  const linked = new Set([...linksIn, ...linksOut].flatMap(({ predecessor, successor }) => [predecessor, successor]));
-  const free = isInPlan(task) ? tasks.filter((other) => other.id !== task.id && !linked.has(other.id) && isInPlan(other)) : [];
-  if (linked.size === 0 && (!canChange || free.length === 0)) return null;
+  const free = findFree(task, tasks, dependencies);
+  if (linksIn.length + linksOut.length === 0 && (!canChange || free.length === 0)) return null;
   const shared = { task, tasks, free, canChange, ...others };
   return (
     <div className={styles.sides}>
