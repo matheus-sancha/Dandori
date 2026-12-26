@@ -123,6 +123,15 @@ test("the daily email is about reviews, blocked tasks and agents without a revie
   expect(email(grace)).toEqual(["Spring fair, blocked for others: Blocked: Which hall?", "Spring fair, review: Blocked: Which hall?"]);
 });
 
+test("the email says why each task is there and whether it is late", () => {
+  const review = { ...inReview, assignees: ["grace"], reviewer: "ada", deadline: "2026-03-09" };
+  const plan = { blocked: { assignees: ["grace"], activity: { blockedBy: "Which hall?" } }, review };
+  expect(listWaiting([makeProject(ada, plan)], today)).toMatchObject([
+    { task: { title: "review" }, need: "In Review", finish: today, late: "Late, deadline 09/03/26" },
+    { task: { title: "blocked" }, need: "Blocked for others", finish: today, late: null },
+  ]);
+});
+
 test("a task is in one group only, the first that fits", () => {
   const all = { ...running, assignees: ["ada", "scout"], activity: { blockedBy: "Which hall?", lastDay: "2026-03-01" } };
   expect(brief(makeProject(ada, { all }))).toEqual(["Needs you: all, Blocked: Which hall?"]);

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import type { Browser as Chrome } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, expect, inject, onTestFinished, test, vi } from "vitest";
 import { migrate } from "../db/migrate.ts";
 import type { Outcome, Person, Project } from "../src/model.ts";
@@ -7,8 +9,10 @@ import { sendDailyEmails } from "../src/server/daily-email.ts";
 import { database } from "../src/server/database.ts";
 import { startApp } from "./support/app.ts";
 import { Browser } from "./support/browser.ts";
+import { launchChrome } from "./support/chrome.ts";
 import { createDatabase, query } from "./support/database.ts";
 import { startFakeEmail } from "./support/fake-email.ts";
+import { findSidewaysScrolling, phone } from "./support/screens.ts";
 
 /* The email that people get once a day when something waits for them, with a stand-in for Resend. */
 
@@ -16,11 +20,13 @@ const secret = "a-secret-of-the-tests";
 let testDatabase: Awaited<ReturnType<typeof createDatabase>>;
 let app: Awaited<ReturnType<typeof startApp>>;
 let email: Awaited<ReturnType<typeof startFakeEmail>>;
+let chrome: Chrome;
 let ada: Person;
 let grace: Person;
 let project: Project;
 
 beforeAll(async () => {
+  chrome = await launchChrome();
   email = await startFakeEmail();
   testDatabase = await createDatabase();
   await migrate(testDatabase.url);
@@ -34,6 +40,7 @@ beforeAll(async () => {
 }, 30_000);
 
 afterAll(async () => {
+  await chrome.close();
   app.stop();
   email.stop();
   await database().end();
@@ -97,11 +104,60 @@ test("a review is emailed to the reviewer, with its project and a link", async (
       to: "ada-l@example.com",
       subject: "1 task waits for you in Dandori",
       text: `Paint <b>& hang</b> the sign\nSpring fair: Grace Hopper is waiting for your review\n${linkTo(taskId)}\n\n${footer}`,
-      html:
-        `<ul><li><p><a href="${linkTo(taskId)}">Paint &lt;b&gt;&amp; hang&lt;/b&gt; the sign</a>` +
-        `<br>Spring fair: Grace Hopper is waiting for your review</p></li></ul><p>${footer}</p>`,
+      html: expect.stringContaining("Paint &lt;b&gt;&amp; hang&lt;/b&gt; the sign</a>"),
     },
   ]);
+});
+
+/** Opens an email as an app would that shows no pictures. */
+async function openEmail(html: string, options: Parameters<Chrome["newPage"]>[0] = {}) {
+  const page = await chrome.newPage(options);
+  onTestFinished(() => page.close());
+  await page.route("**", (route) => route.abort());
+  await page.setContent(html);
+  return page;
+}
+
+test("the email greets someone and shows a card for each task, in a group for each reason", async () => {
+  const agent = await addAgent();
+  const compare = await addTask("Compare printers");
+  done(await updateTask(grace, { taskId: compare, assign: [agent.id], duration: 5, deadline: "2090-03-02" }));
+  const hall = await addBlockedTask("Book the hall", "Which <hall>?");
+  const tent = await addBlockedTask("Rent a tent", "How big?");
+  await run();
+  const page = await openEmail(email.sent.find(({ to }) => to === "grace-h@example.com")!.html);
+  const lines = (await page.locator("body").innerText()).split(/\s*\n\s*/).filter(Boolean);
+  expect(lines.map((line) => line.trim())).toEqual([
+    "Dandori",
+    "Hi Grace. 3 tasks wait for you.",
+    "!\t2 tasks are blocked",
+    ...["Book the hall", "In Spring fair", "Ada Lovelace is blocked: Which <hall>?", "Planned finish 01/03/90"],
+    ...["Rent a tent", "In Spring fair", "Ada Lovelace is blocked: How big?", "Planned finish 01/03/90"],
+    "?\t1 task needs a reviewer",
+    ...["Compare printers", "In Spring fair", "Pick a reviewer for the work of Scout", "Planned finish 05/03/90 Late, deadline 02/03/90"],
+    "Open My brief",
+    footer,
+  ]);
+  const links = await page.getByRole("link").evaluateAll((all) => all.map((link) => (link as HTMLAnchorElement).href));
+  expect(links).toEqual([linkTo(hall), linkTo(tent), linkTo(compare), `${app.url}/brief`]);
+});
+
+test("the email fits on a phone, follows its dark mode and has only colours of the theme", async () => {
+  await addTaskToReview(`Paint the ${"very ".repeat(18)}long sign for ${"x".repeat(75)}`);
+  await run();
+  const { html } = email.sent[0]!;
+  const page = await openEmail(html, { viewport: phone, colorScheme: "dark" });
+  expect(await findSidewaysScrolling(page)).toEqual([]);
+  const title = page.getByRole("link").first();
+  expect(await title.evaluate((link) => getComputedStyle(link).color)).toBe("rgb(255, 255, 255)");
+  await page.emulateMedia({ colorScheme: "light" });
+  expect(await title.evaluate((link) => getComputedStyle(link).color)).toBe("rgb(36, 36, 36)");
+
+  // An email can't read the theme, so each of its pairs of colours has to be the same as there.
+  const theme = await readFile("src/ui/theme.css", "utf8");
+  const pairs = [...html.matchAll(/\.[bc]-([a-z-]+)\{(?:background-)?color:(#\w+)!important\}/g)];
+  expect(pairs.length).toBeGreaterThan(0);
+  for (const [, name, dark] of pairs) expect(theme).toMatch(new RegExp(`--${name}: (light-dark\\(#\\w+, ${dark}\\)|${dark});`));
 });
 
 test("a blocked task is emailed to who holds it and who leads the project, with the start of a long note", async () => {
