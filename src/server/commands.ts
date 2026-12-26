@@ -216,7 +216,7 @@ export const reviewInput = z.object({ taskId });
 export const correctActualDatesInput = z.object({ taskId, ...z.object({ actualStart: actualDate, actualFinish: actualDate }).partial().shape });
 export const addDependencyInput = z.object({
   predecessor: taskId.describe("The task that comes first"),
-  successor: taskId.describe("The task that waits on it"),
+  successor: taskId.describe("The task or milestone that waits on it"),
   type: dependencyType.default("Finish to Start"),
   delay: delay.default(0),
 });
@@ -485,7 +485,7 @@ async function insertTask(db: PoolClient, author: Participant, projectId: string
 
 /**
  * Changes a task's fields. With a status it also moves the task, by the rules of setTaskStatus. A reviewer who may not
- * change the task gives a verdict with `approve` or `sendBack` instead. The Lead's app can't change a milestone this way.
+ * change the task gives a verdict with `approve` or `sendBack` instead.
  */
 export function updateTask(author: Participant, input: z.input<typeof updateTaskInput>): Promise<Outcome<Task>> {
   return change(author, updateTaskInput, input, async (db, { taskId, status, ...fields }) => {
@@ -494,9 +494,6 @@ export function updateTask(author: Participant, input: z.input<typeof updateTask
     const move = status && (await enterMove(db, author, taskId));
     const moved = move && (await moveByHand(db, author, move.role, move.task, status));
     const before = await enterTask(db, author, taskId, "change a task");
-    if (isMilestone(before) && author.kind === "person" && author.app) {
-      throw new Refusal(`A milestone is part of the plan, which can't be changed through ${author.app}. Open Dandori to change it.`);
-    }
     const { earliestStart = before.earliestStart, deadline = before.deadline } = fields;
     if ([duration, progress, fields.earliestStart, sprint, fields.assign].some((given) => given !== undefined)) refuseMilestone(before);
     if (before.repeat && [fields.earliestStart, fields.deadline, sprint].some(Boolean)) throw new Refusal(onFixedDates);
@@ -1226,7 +1223,7 @@ const describeSprintChange = (projectId: string, action: string, before: Sprint 
   changes: differences({ sprint: before }, { sprint: after }),
 });
 
-const refusals: Record<Action, string> = {
+export const refusals: Record<Action, string> = {
   "manage the project": "Only the project's Lead can change its settings, members and buckets.",
   "change the plan": "Only the project's Lead can change its links, sprints, milestones, goals and baselines, and correct the days that tasks started and finished.",
   "pick a reviewer": "Only the project's Lead can pick a task's reviewer.",

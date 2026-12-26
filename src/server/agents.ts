@@ -16,7 +16,7 @@ const look = {
   name: z.string().trim().min(1, "Give the agent a name.").max(100, "Keep the agent's name under 100 characters."),
   icon: z.enum(agentIcons, "There is no such icon for an agent."),
 };
-const createAgentInput = z.object(look);
+export const createAgentInput = z.object(look);
 const updateAgentInput = z.object({ agentId, ...look });
 
 /** The start of every agent's token. It tells one from a person's sign-in, and lets tools that look for leaked secrets find it. */

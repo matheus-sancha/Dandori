@@ -83,14 +83,18 @@ The email goes out within 15 minutes after the time in `vercel.json`, in the tim
 
 ## Connect the Claude app
 
-With this connector you can ask Claude in a chat to list, add or change your tasks, hand them over, approve them or post notes. Below, APP is the app's address.
+With this connector you can ask Claude in a chat to list, add or change your tasks, hand them over, approve them or post notes. It can also set up a project, its members, your agents and the plan. Below, APP is the app's address.
 
 1. **Sign in once at APP** in your browser, so that Dandori knows you.
 2. **Add the connector:** in Claude, open **Customize → Connectors**, choose **+ Add** and then **Add custom connector**. Name it Dandori, with `APP/api/mcp` as its address, and choose to sign in now.
 3. **Allow it:** Claude sends you to Dandori, which asks whether Claude may use it as you. Choose **Allow**.
 4. **Check it:** turn the connector on in a chat, and ask Claude to list your Dandori projects.
 
-Claude works as you, with your rights, and the activity shows what it did as "Your Name via Claude". It can't change links, sprints, milestones or baselines, nor make a task repeat.
+Claude works as you, with your rights, and the activity shows what it did as "Your Name via Claude". In the projects that you lead, it can add members, milestones and goals, link tasks, pick reviewers and take baselines. When it creates an agent, it doesn't see the agent's token.
+
+Some things are only done in Dandori itself: buckets, sprints, repeating tasks, the project's settings and GitHub repos, roles, removing a member, renaming or deleting a baseline, and correcting the days a task really started or finished.
+
+After an update of Dandori, Claude may not see new tools yet. Open Dandori under **Customize → Connectors**, and choose **Refresh tools list** in its menu. If a chat still doesn't see them, start a new one.
 
 If Claude says that it has to connect to Dandori again, do that under **Customize → Connectors**. A connection from before Dandori kept the names of apps needs that once.
 
@@ -98,7 +102,7 @@ If Claude says that it has to connect to Dandori again, do that under **Customiz
 
 An agent is a program that works in Dandori under its own name, such as a Claude Code session. Below, APP is the app's address.
 
-1. **Create it:** open the menu under your name, choose **Settings**, and create an agent. Copy its token, which is shown only once.
+1. **Create it:** open the menu under your name, choose **Settings**, and create an agent. Copy its token, which is shown only once. For an agent that Claude created for you, choose **New token** there.
 2. **Add it to a project:** a project's Lead does that under **Members**, as for a person. An agent sees only the projects it is in.
 3. **Keep the token out of files:** put it in an environment variable where the agent runs, for example `DANDORI_TOKEN`. Whoever has the token can work as the agent.
 4. **Connect Claude Code,** in one of two ways. To connect it on one computer, run:
