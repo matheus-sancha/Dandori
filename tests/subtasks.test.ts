@@ -78,6 +78,21 @@ test("a card names three open subtasks and says how many more there are", async 
   for (const title of ["Choose the cake", "Print the menu"]) expect(await card(ada).getByText(title).count()).toBe(0);
 });
 
+test("the circle of a completed subtask reopens it, unless its task is Completed", async () => {
+  await split("Choose the soup");
+  await details(ada).getByRole("button", { name: "Complete Choose the soup" }).click();
+  await details(ada).getByRole("button", { name: "Reopen Choose the soup" }).click();
+  await subtask(ada, "Choose the soup").locator("summary").getByText("Not Started").waitFor();
+  await details(ada).getByRole("button", { name: "Complete Choose the soup" }).click();
+  await expect.poll(() => progress(ada).textContent()).toBe("100%");
+  await details(ada).getByRole("button", { name: "Complete this task" }).click();
+  await details(ada).getByText("Finished", { exact: true }).waitFor();
+  await details(ada).getByRole("button", { name: "Reopen Choose the soup" }).click();
+  await details(ada).getByText("A task that is Completed can't have open subtasks.").waitFor();
+  await details(ada).getByRole("button", { name: "Reopen this task" }).click();
+  await expect.poll(() => taskStatus().inputValue()).toBe("Not Started");
+});
+
 test("a subtask changes in the details, and its task follows", async () => {
   await details(ada).getByRole("spinbutton", { name: "Progress in %" }).waitFor();
   await split("Choose the soup", "Choose the cake");

@@ -21,6 +21,9 @@ export type ProjectView = {
   today: string;
 };
 
+/** Shows a change to a task at once, and takes it back when it is refused. */
+export type TaskMove = (task: Task, fields: Partial<Task>, save: (task: Task) => Promise<Outcome<unknown>>) => void;
+
 export type ProjectTasks = ReturnType<typeof useProjectTasks>;
 
 /** A project's tasks with everything that is worked out from them, and with a change that is still being saved. */
@@ -37,8 +40,7 @@ export function useTaskMoves(savedTasks: Task[]) {
   /** Why the last change to a task wasn't made, unless the task's own field says it. */
   const [refusal, setRefusal] = useState<{ task: Task; reason: string } | null>(null);
 
-  /** Shows a change to a task at once, and takes it back when it is refused. */
-  const move = (task: Task, fields: Partial<Task>, save: (task: Task) => Promise<Outcome<unknown>>) =>
+  const move: TaskMove = (task, fields, save) =>
     startTransition(async () => {
       showMove({ id: task.id, ...fields });
       const reason = await attempt(save(task));

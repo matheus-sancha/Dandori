@@ -179,6 +179,18 @@ test("a click anywhere on a row opens its task, and what changes there shows in 
   await table().waitFor();
 });
 
+test("the circle in a row completes and reopens its task, and only where that works", async () => {
+  await planFair();
+  await page.goto(`${grid}?sort=title`);
+  await row("Order the food").getByRole("button", { name: "Complete Order the food" }).click();
+  await expect.poll(async () => (await cells("Order the food"))[0]).toBe("Completed");
+  await row("Order the food").getByRole("button", { name: "Reopen Order the food" }).click();
+  await expect.poll(async () => (await cells("Order the food"))[0]).toBe("Not Started");
+  expect(await page.getByRole("dialog").count()).toBe(0);
+  // One was approved by its reviewer, one is Cancelled and one is a milestone.
+  for (const title of ["Book the hall", "Hire a clown", "Doors open"]) expect(await row(title).getByRole("button").count()).toBe(0);
+});
+
 test("on a phone only the Grid scrolls sideways, and the titles stay in sight", async () => {
   await planFair();
   await page.setViewportSize(phone);

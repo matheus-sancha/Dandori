@@ -85,9 +85,10 @@
   box-shadow: var(--shadow-low);
 }
 
-/* The icon stands beside all of its lines. */
+/* The icon stands beside all of its lines, at the first one. */
 .row > :first-child {
   grid-row: 1 / span 3;
+  align-self: start;
 }
 
 .row strong,
