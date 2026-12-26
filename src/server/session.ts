@@ -6,6 +6,7 @@ import { createCookieClient } from "./supabase";
 export type GithubAccount = {
   login: string;
   name: string;
+  email: string | null;
 };
 
 /** Sign-in couldn't be checked, which says nothing about whether it is valid. */
@@ -44,7 +45,7 @@ export function readGithubAccount(user: User): GithubAccount | null {
   // `user_metadata` also holds the login, but people can edit it themselves.
   const github = user.identities?.find((identity) => identity.provider === "github")?.identity_data;
   if (!github?.user_name) return null;
-  return { login: github.user_name, name: github.full_name || github.user_name };
+  return { login: github.user_name, name: github.full_name || github.user_name, email: github.email || null };
 }
 
 function throwIfUnavailable(error: AuthError | null) {

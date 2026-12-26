@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { listBrief, type BriefProject } from "../src/brief.ts";
+import { listBrief, listWaiting, type BriefProject } from "../src/brief.ts";
 import type { ActivitySummary, Dependency, Member, Subtask, Task } from "../src/model.ts";
 
 /* What is in someone's brief, on March 10, 2026, from the tasks of their projects. */
@@ -93,6 +93,34 @@ test("what only the Lead can solve doesn't need anyone else, and neither does wh
     review: { ...inReview, assignees: ["scout"], reviewer: "ada" },
   };
   expect(brief(makeProject(grace, plan))).toEqual([]);
+});
+
+test("the daily email is about reviews, blocked tasks and agents without a reviewer, and not about Quiet or Unplaced tasks", () => {
+  const blockedBy = "Which hall?";
+  const plan: Plan = {
+    unlinked: { assignees: ["ada"] },
+    "no reviewer": { assignees: ["scout"] },
+    quiet: { ...running, assignees: ["ada"], activity: { lastDay: "2026-03-01" } },
+    "quiet, no reviewer": { ...running, assignees: ["ada", "scout"], activity: { lastDay: "2026-03-01" } },
+    "nobody's": { activity: { blockedBy } },
+    "blocked for others": { ...running, assignees: ["grace", "scout"], reviewer: "ada", activity: { blockedBy } },
+    blocked: { ...running, assignees: ["ada"], activity: { blockedBy } },
+    review: { ...inReview, assignees: ["grace"], reviewer: "ada", activity: { blockedBy } },
+    done: { ...finishedOn(today), assignees: ["ada"], activity: { blockedBy } },
+    dropped: { status: "Cancelled", assignees: ["ada"], activity: { blockedBy } },
+    end: { duration: 0, activity: { blockedBy } },
+  };
+  const email = (viewer: Member) => listWaiting([makeProject(viewer, plan)], today).map(({ task, project, why }) => `${project.name}, ${task.title}: ${why}`);
+  expect(email(ada)).toEqual([
+    "Spring fair, review: Grace Hopper is waiting for your review",
+    "Spring fair, blocked: Blocked: Which hall?",
+    "Spring fair, nobody's: Blocked: Which hall?",
+    "Spring fair, blocked for others: Grace Hopper and Scout are blocked: Which hall?",
+    "Spring fair, no reviewer: Pick a reviewer for the work of Scout",
+    "Spring fair, quiet, no reviewer: Pick a reviewer for the work of Scout",
+  ]);
+  // Someone who doesn't lead the project only hears about their own tasks.
+  expect(email(grace)).toEqual(["Spring fair, blocked for others: Blocked: Which hall?", "Spring fair, review: Blocked: Which hall?"]);
 });
 
 test("a task is in one group only, the first that fits", () => {

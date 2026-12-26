@@ -72,6 +72,30 @@ test("pauses from before they were kept come from the activity, on the day it wa
   ]);
 });
 
+test("someone who signed in before the daily email gets it at the address that Supabase has from GitHub", async () => {
+  const migrations = new URL("../db/migrations/", import.meta.url);
+  await cp(migrations, folder, { recursive: true });
+  await rm(new URL("0018_daily_email.sql", folder));
+  await migrate(database.url, folder);
+  const [ada, grace] = [crypto.randomUUID(), crypto.randomUUID()];
+  await query(database.url, "insert into dandori.people (id, github_login, name) values ($1, 'ada-l', 'Ada'), ($2, 'grace-h', 'Grace')", [ada, grace]);
+  await query(database.url, "create schema auth");
+  await query(database.url, "create table auth.identities (user_id uuid, provider text, identity_data jsonb)");
+  await query(database.url, "insert into auth.identities values ($1, 'github', $2), ($1, 'google', $3), ($4, 'github', $5)", [
+    ada,
+    { email: "ada-l@example.com" },
+    { email: "other@example.com" },
+    grace,
+    { email: "" },
+  ]);
+
+  expect(await migrate(database.url, migrations)).toContain("0018_daily_email.sql");
+  expect(await query(database.url, "select name, email from dandori.people order by name")).toEqual([
+    { name: "Ada", email: "ada-l@example.com" },
+    { name: "Grace", email: null },
+  ]);
+});
+
 test("a Supabase database has to prove who it is, and one on your computer doesn't", () => {
   const address = "postgres://postgres.abc:pw@aws-0-sa-east-1.pooler.supabase.com:6543/postgres";
   for (const url of [address, `${address}?sslmode=no-verify`, `${address}?ssl=false`, `${address}?sslrootcert=other.crt`]) {

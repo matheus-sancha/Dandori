@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { isNeed, listBrief, type BriefItem, type BriefProject } from "@/brief";
+import { isNeed, listBrief, listWaiting, type BriefItem, type BriefProject } from "@/brief";
 import type { Person } from "@/model";
 import { summarizeActivity } from "./activity";
 import { today } from "./config";
@@ -33,6 +33,9 @@ export const loadBriefProjects = cache(async (person: Person): Promise<BriefProj
     };
   });
 });
+
+/** What the daily email tells this person about, in all their projects, the most pressing first. */
+export const waitsFor = async (person: Person) => listWaiting(await loadBriefProjects(person), today());
 
 /** What waits for this person in all their projects, the most pressing first, each with the reason why. */
 export const needsYou = async (person: Person): Promise<BriefItem[]> => listBrief(await loadBriefProjects(person), today()).filter(isNeed);
