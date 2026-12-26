@@ -15,6 +15,7 @@ import { Refusal } from "@/ui/refusal";
 import type { updateSubtask } from "../actions";
 import { useSave } from "../use-save";
 import { AssigneePicker, findAssignable, findAssignees } from "./assignees";
+import type { CircleClick } from "./complete";
 import { EditableField, parseNumber } from "./editable-field";
 import { StatusCircle } from "./status-circle";
 import { TaskSection } from "./task-section";
@@ -110,12 +111,18 @@ function SubtaskItem({ subtask, isOpen, isOutside, members, canChange, change }:
       showStatus(status);
       return change({ status });
     });
+  const click: CircleClick | null = isOpen
+    ? { does: "Complete", run: () => move("Completed") }
+    : subtask.status === "Completed"
+      ? { does: "Reopen", run: () => move("Not Started") }
+      : null;
   const summary = <Summary subtask={{ ...subtask, status }} isOutside={isOutside} assignees={findAssignees(subtask, members)} />;
   return (
     <li className={styles.subtask} data-status={status}>
       <StatusCircle
         status={status}
-        complete={canChange && isOpen ? { label: `Complete ${subtask.title}`, run: () => move("Completed") } : null}
+        name={subtask.title}
+        click={canChange ? click : null}
       />
       {canChange ? (
         <details>

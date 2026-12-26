@@ -101,6 +101,11 @@
   gap: 8px;
 }
 
+/* The circle is larger than its icon, which is what lines up with the title. */
+.circle {
+  margin: -6px;
+}
+
 .title a {
   color: inherit;
   text-decoration: none;
@@ -172,6 +177,10 @@
 
   .grid thead button {
     min-height: 40px;
+  }
+
+  .circle {
+    margin: -10px;
   }
 
   .grid {

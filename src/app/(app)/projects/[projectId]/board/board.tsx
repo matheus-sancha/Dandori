@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { describeWait, findLate, type Flag } from "@/flags";
-import { isMilestone, type Member, type Task } from "@/model";
+import { isMilestone, type Member, type Subtask, type Task } from "@/model";
 import { may, mayReview, mayTake } from "@/rights";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { Avatar } from "@/ui/avatar";
@@ -21,13 +21,14 @@ import {
 import { Picker } from "@/ui/picker";
 import { PriorityIcon } from "@/ui/priority-icon";
 import { RepeatMark } from "@/ui/repeat-mark";
-import { StatusIcon } from "@/ui/status-icon";
 import { tagColor } from "@/ui/tag-color";
 import { findAssignees } from "../assignees";
+import { clickOpenSubtask, clickTask, type CircleClick } from "../complete";
 import { listHeldBy, readHeldBy } from "../held-by";
 import { NothingHeld } from "../nothing-held";
 import { OpenTask } from "../open-task";
 import { People } from "../people";
+import { CircleOverLink, circleScope, CircleSpot } from "../status-circle";
 import { openInPage } from "../task-address";
 import { useProjectTasks, type ProjectView } from "../use-project-tasks";
 import { BucketDialog, NewBucket } from "./buckets";
@@ -125,6 +126,8 @@ export function Board(view: ProjectView) {
                   notes={activityOf(task).notes}
                   wait={task.status === "In Review" ? describeWait(activityOf(task).inReviewSince, view.today) : null}
                   flags={flagsOf(task)}
+                  click={clickTask(task, view, move)}
+                  clickSubtask={(subtask) => clickOpenSubtask(task, subtask, viewer, move)}
                   canMove={canMove(task, grouping, viewer)}
                   onDrag={(isDragged) => setDragged(isDragged ? { task, from: column.key } : null)}
                 />
@@ -236,91 +239,95 @@ type CardProps = {
   wait: string | null;
   /** Most pressing first. The card shows that one, and is also red at the date when the task is late. */
   flags: Flag[];
+  /** What a click on its circle does, and on that of one of its open subtasks. */
+  click: CircleClick | null;
+  clickSubtask: (subtask: Subtask) => CircleClick | null;
   canMove: boolean;
   /** The card is being dragged, or no longer is. */
   onDrag: (isDragged: boolean) => void;
 };
 
-function Card({ task, address, dueDate, assignees, notes, wait, flags, canMove, onDrag }: CardProps) {
-  const [flag] = flags;
-  const dateName = task.actualFinish ? "Finished" : "Due";
-  return (
-    <Link
-      href={address}
-      prefetch={false}
-      className={styles.card}
-      data-status={task.status}
-      // A link can be dragged unless it says otherwise.
-      draggable={canMove}
-      onDragStart={() => onDrag(true)}
-      onDragEnd={() => onDrag(false)}
-      onNavigate={openInPage(address)}
-    >
-      {task.tags.length > 0 && (
-        <span className={styles.tags}>
-          {task.tags.map(({ id, name, color }) => (
-            <span key={id} style={tagColor(color)}>{name}</span>
-          ))}
-        </span>
-      )}
-      <span className={styles.body}>
-        <StatusIcon status={task.status} />
-        <span>
-          <span className={styles.title}>{task.title}</span>
-          {flag && (
-            <span className={styles.flag}>
-              <FlagLabel flag={flag} />
-            </span>
-          )}
-          {wait && <span className={styles.wait}>{wait}</span>}
-          <span className={styles.facts}>
-            <span>{task.duration === 1 ? "1 day" : `${task.duration} days`}</span>
-            {task.status !== "Completed" && task.progress > 0 && <span>{task.progress}%</span>}
-            {task.repeat && <RepeatMark repeat={task.repeat} />}
-            <SubtaskCount task={task} />
-            <FileCount count={task.attachments.length} />
-            <NoteCount count={notes} />
-          </span>
-          <OpenSubtasks task={task} />
-        </span>
-      </span>
-      <span className={styles.footer}>
-        {(task.priority === "Urgent" || task.priority === "Important") && (
-          <span role="img" aria-label={task.priority} title={task.priority}>
-            <PriorityIcon priority={task.priority} />
-          </span>
-        )}
-        {dueDate && (
-          <span className={styles.date} data-late={findLate(flags) !== undefined}>
-            <span role="img" aria-label={dateName} title={dateName}>
-              <CalendarIcon />
-            </span>
-            {formatDay(dueDate)}
-          </span>
-        )}
-        <People assignees={assignees} />
-      </span>
-    </Link>
-  );
-}
-
 /** How many subtasks a card names. */
 const mostSubtasks = 3;
 
-function OpenSubtasks({ task }: { task: Task }) {
+function Card({ task, address, dueDate, assignees, notes, wait, flags, click, clickSubtask, canMove, onDrag }: CardProps) {
+  const [flag] = flags;
   const open = listOpenSubtasks(task);
+  const named = open.slice(0, mostSubtasks).map((subtask) => ({ subtask, click: clickSubtask(subtask) }));
+  const dateName = task.actualFinish ? "Finished" : "Due";
   return (
-    open.length > 0 && (
-      <span className={styles.subtasks}>
-        {open.slice(0, mostSubtasks).map(({ id, title, status }) => (
-          <span key={id}>
-            <StatusIcon status={status} />
-            {title}
+    <div className={circleScope}>
+      <Link
+        href={address}
+        prefetch={false}
+        className={styles.card}
+        data-status={task.status}
+        // A link can be dragged unless it says otherwise.
+        draggable={canMove}
+        onDragStart={() => onDrag(true)}
+        onDragEnd={() => onDrag(false)}
+        onNavigate={openInPage(address)}
+      >
+        {task.tags.length > 0 && (
+          <span className={styles.tags}>
+            {task.tags.map(({ id, name, color }) => (
+              <span key={id} style={tagColor(color)}>{name}</span>
+            ))}
           </span>
-        ))}
-        {open.length > mostSubtasks && <span>+{open.length - mostSubtasks} more</span>}
-      </span>
-    )
+        )}
+        <span className={styles.body}>
+          <CircleSpot id={task.id} status={task.status} click={click} />
+          <span>
+            <span className={styles.title}>{task.title}</span>
+            {flag && (
+              <span className={styles.flag}>
+                <FlagLabel flag={flag} />
+              </span>
+            )}
+            {wait && <span className={styles.wait}>{wait}</span>}
+            <span className={styles.facts}>
+              <span>{task.duration === 1 ? "1 day" : `${task.duration} days`}</span>
+              {task.status !== "Completed" && task.progress > 0 && <span>{task.progress}%</span>}
+              {task.repeat && <RepeatMark repeat={task.repeat} />}
+              <SubtaskCount task={task} />
+              <FileCount count={task.attachments.length} />
+              <NoteCount count={notes} />
+            </span>
+            {open.length > 0 && (
+              <span className={styles.subtasks}>
+                {named.map(({ subtask, click }) => (
+                  <span key={subtask.id}>
+                    <CircleSpot id={subtask.id} status={subtask.status} click={click} />
+                    {subtask.title}
+                  </span>
+                ))}
+                {open.length > mostSubtasks && <span>+{open.length - mostSubtasks} more</span>}
+              </span>
+            )}
+          </span>
+        </span>
+        <span className={styles.footer}>
+          {(task.priority === "Urgent" || task.priority === "Important") && (
+            <span role="img" aria-label={task.priority} title={task.priority}>
+              <PriorityIcon priority={task.priority} />
+            </span>
+          )}
+          {dueDate && (
+            <span className={styles.date} data-late={findLate(flags) !== undefined}>
+              <span role="img" aria-label={dateName} title={dateName}>
+                <CalendarIcon />
+              </span>
+              {formatDay(dueDate)}
+            </span>
+          )}
+          <People assignees={assignees} />
+        </span>
+      </Link>
+      <CircleOverLink id={task.id} status={task.status} name={task.title} click={click} />
+      {named.map(({ subtask, click }) => (
+        <CircleOverLink key={subtask.id} id={subtask.id} status={subtask.status} name={subtask.title} click={click} small />
+      ))}
+    </div>
   );
 }
 
