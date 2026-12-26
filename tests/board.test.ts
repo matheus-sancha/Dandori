@@ -388,10 +388,14 @@ test("a save that fails late doesn't bring older text back", async () => {
   await addTask("Book the hall");
   await card("Book the hall").click();
   const notes = details().getByLabel("Notes");
+  let isFirst = true;
+  // This stays on for the later saves. Playwright can miss a request that is sent just as it stops catching them.
   await page.route("**/board*", async (route) => {
+    if (!isFirst) return route.continue();
+    isFirst = false;
     await new Promise((resolve) => setTimeout(resolve, 300));
     await route.abort();
-  }, { times: 1 });
+  });
 
   await notes.fill("Older text");
   await details().getByLabel("Title").focus();

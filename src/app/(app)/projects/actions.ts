@@ -26,6 +26,14 @@ export async function updateProject(projectId: string, _: ProjectFormState, form
   return { ...fields, isSaved: true };
 }
 
+export async function addRepo(projectId: string, repo: string) {
+  return show(await commands.addRepo(await requireSettingsUser(projectId), { projectId, repo }));
+}
+
+export async function removeRepo(projectId: string, repo: string) {
+  return show(await commands.removeRepo(await requireSettingsUser(projectId), { projectId, repo }));
+}
+
 export async function addMember(projectId: string, memberId: string, role: Role) {
   return show(await commands.addMember(await requireMembersUser(projectId), { projectId, memberId, role }));
 }

@@ -13,7 +13,7 @@ const running = { status: "On Going", actualStart: "2026-06-01" } as const;
 const completed = { status: "Completed", progress: 100, actualStart: "2026-06-01", actualFinish: "2026-06-01" } as const;
 const cancelled = { status: "Cancelled" } as const;
 
-const project = { id: "fair", name: "Spring fair", startDate: "2026-06-01", quietDays: 3 };
+const project = { id: "fair", name: "Spring fair", startDate: "2026-06-01", quietDays: 3, repos: [] };
 
 /** Tasks that take a day and are Not Started unless they say otherwise. Their titles are their ids. */
 const listTasks = (plan: Plan) =>
@@ -35,6 +35,7 @@ const listTasks = (plan: Plan) =>
       sprint: null,
       tags: [],
       attachments: [],
+      githubLinks: [],
       subtasks: [],
       actualStart: null,
       actualFinish: null,

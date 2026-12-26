@@ -36,6 +36,7 @@ export function OpenTask({ view, tasks: { tasks, dates, activityOf, flagsOf, mov
       key={task.id}
       task={task}
       projectName={view.project.name}
+      repos={view.project.repos}
       dates={dates.get(task.id)}
       tasks={tasks}
       dependencies={view.dependencies}

@@ -35,6 +35,11 @@
   color: var(--text-soft);
 }
 
+.card li a {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
 .card strong {
   color: var(--text);
 }

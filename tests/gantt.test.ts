@@ -371,6 +371,8 @@ test("while a change is being saved, the one before it can't be undone in its pl
   answer();
   await undoButton().click();
   await expect.poll(() => readPlan("Print the posters")).toEqual({ duration: 4, earliestStart: null });
+  // The undo is saved before its answer is here, and closing the page while the route still reads that fails the run.
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("undo is refused when someone else has changed the task since", async () => {

@@ -51,6 +51,7 @@ import { Assignees, findAssignable } from "./assignees";
 import { Attachments } from "./attachments";
 import { EditableField, parseNumber } from "./editable-field";
 import { Fact } from "./fact";
+import { GitHubLinks } from "./github-links";
 import { LinkedTasks } from "./linked-tasks";
 import { MilestoneFields, MilestoneGoals } from "./milestone-details";
 import { Repeats } from "./repeats";
@@ -65,6 +66,8 @@ import styles from "./task-details.module.css";
 type TaskDetailsProps = {
   task: Task;
   projectName: string;
+  /** The GitHub repos that the project is about. */
+  repos: string[];
   /** When it starts and finishes. A Cancelled task has no dates. */
   dates?: TaskDates;
   /** Every task of the project and the links between them. */
@@ -116,6 +119,7 @@ type TaskDetailsProps = {
 export function TaskDetails({
   task,
   projectName,
+  repos,
   dates,
   tasks,
   dependencies,
@@ -452,6 +456,13 @@ export function TaskDetails({
             canChange={canChange}
             attach={(file) => save({ attach: [file] })}
             detach={(attachment) => save({ detach: [attachment] })}
+          />
+          <GitHubLinks
+            task={task}
+            canChange={canChange}
+            repos={repos}
+            add={(address) => save({ linkGithub: [address] })}
+            remove={(link) => save({ unlinkGithub: [link] })}
           />
         </div>
         {tab === "activity" && (

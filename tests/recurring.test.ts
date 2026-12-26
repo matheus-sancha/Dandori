@@ -162,6 +162,7 @@ test("a new repeat is a copy of the last one, with its subtasks open again and w
     bucket: bucket!.id,
     tags: ["money", "weekly"],
     attachments: [{ name: "Budget", url: "https://example.com/budget" }],
+    githubLinks: ["ada-l/budget#7"],
   };
   const sprint = done(await createSprint(ada, { projectId: project.id, name: "Sprint 1", start: "2026-06-01", end: "2026-06-14" }));
   const task = await add("Check the budget", { ...fields, sprint: sprint.id, deadline: "2026-06-05", earliestStart: "2026-06-02" });
@@ -191,6 +192,7 @@ test("a new repeat is a copy of the last one, with its subtasks open again and w
     actualStart: null,
     actualFinish: null,
     attachments: [{ ...fields.attachments[0], id: expect.any(String) }],
+    githubLinks: [{ ...first.githubLinks[0], id: expect.any(String) }],
     subtasks: [
       // It is due as long after the start as the last one was.
       { ...subtask, title: "Add up the bills", assignees: [alan.id, grace.id], dueDate: "2026-06-09" },
@@ -198,8 +200,13 @@ test("a new repeat is a copy of the last one, with its subtasks open again and w
     ],
     repeat: { ...first.repeat, date: "2026-06-08" },
   });
-  expect(copy).toMatchObject({ ...fields, attachments: [{}], bucket, tags: [{ name: "money" }, { name: "weekly" }], reviewer: ada.id, sprint: null });
-  expect([copy.id, copy.subtasks[0]!.id, copy.attachments[0]!.id]).not.toEqual([first.id, first.subtasks[0]!.id, first.attachments[0]!.id]);
+  expect(copy).toMatchObject({ ...fields, attachments: [{}], githubLinks: [{ repo: "ada-l/budget", number: 7 }], bucket, tags: [{ name: "money" }, { name: "weekly" }], reviewer: ada.id, sprint: null });
+  expect([copy.id, copy.subtasks[0]!.id, copy.attachments[0]!.id, copy.githubLinks[0]!.id]).not.toEqual([
+    first.id,
+    first.subtasks[0]!.id,
+    first.attachments[0]!.id,
+    first.githubLinks[0]!.id,
+  ]);
 });
 
 test("a recurring task can't be linked, and a linked task or a milestone can't be made recurring", async () => {

@@ -87,6 +87,11 @@ async function addRepeat(db: PoolClient, series: string, date: string) {
     copied,
   );
   await db.query(
+    `insert into dandori.github_links (task_id, repo, number, title, state, checked_at, added_at)
+     select $2, repo, number, title, state, checked_at, added_at from dandori.github_links where task_id = $1`,
+    copied,
+  );
+  await db.query(
     `with copies as (select *, gen_random_uuid() as copy_id from dandori.subtasks where task_id = $1),
      added as (
        insert into dandori.subtasks (id, task_id, project_id, title, due_date, created_at)

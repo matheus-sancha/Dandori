@@ -233,6 +233,7 @@ test("an agent reads a project and a task in full, with the dates and flags that
     nextMilestone: { title: "Hall booked", day: "2090-03-05", isLate: false },
     finish: "2090-03-05",
     quietDays: 3,
+    repos: [],
     you: { id: engineer.id, role: "Member" },
     members: [
       { id: ada.id, name: "Ada Lovelace", kind: "person", role: "Lead" },
@@ -271,6 +272,7 @@ test("an agent reads a project and a task in full, with the dates and flags that
     actualStart: null,
     actualFinish: null,
     attachments: [{ id: expect.any(String), name: "Offer", url: "https://example.com/offer" }],
+    githubLinks: [],
     subtasks: [
       { id: expect.any(String), title: "Sign", status: "Not Started", progress: 0, assignees: [you], dueDate: null, actualFinish: null },
     ],
