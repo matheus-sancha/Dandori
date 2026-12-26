@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Refusal } from "@/ui/refusal";
 import { approve, sendBack, setReviewer, setTaskStatus, submitForReview, updateTask } from "../actions";
+import { clickTask } from "./complete";
 import { readTaskTab, type OpenTaskAddress } from "./task-address";
 import { TaskDetails } from "./task-details";
 import type { ProjectTasks, ProjectView } from "./use-project-tasks";
@@ -54,6 +55,7 @@ export function OpenTask({ view, tasks: { tasks, dates, activityOf, flagsOf, mov
       viewer={view.viewer}
       moveRefusal={refusal?.task.id === task.id ? refusal.reason : null}
       onCloseMoveRefusal={() => setRefusal((latest) => (latest === refusal && latest?.task.id === task.id ? null : latest))}
+      click={clickTask(task, view, move)}
       onMove={(status) => move(task, { status }, (task) => setTaskStatus(task, status))}
       onHandOver={() => move(task, { status: "In Review" }, submitForReview)}
       onApprove={() => move(task, { status: "Completed" }, approve)}

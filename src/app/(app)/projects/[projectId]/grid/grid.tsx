@@ -12,9 +12,11 @@ import { RepeatMark } from "@/ui/repeat-mark";
 import { Switch } from "@/ui/switch";
 import { findAssignees } from "../assignees";
 import { NewTask } from "../board/new-task";
+import { clickTask } from "../complete";
 import { listHeldBy } from "../held-by";
 import { NothingHeld } from "../nothing-held";
 import { OpenTask } from "../open-task";
+import { StatusCircle } from "../status-circle";
 import { openInPage } from "../task-address";
 import { useProjectTasks, type ProjectView } from "../use-project-tasks";
 import { columns, type Row } from "./columns";
@@ -26,7 +28,7 @@ import styles from "./grid.module.css";
 export function Grid(view: ProjectView) {
   const { project, members, viewer } = view;
   const projectTasks = useProjectTasks(view);
-  const { tasks, dates, flagsOf } = projectTasks;
+  const { tasks, dates, flagsOf, move } = projectTasks;
   // What it shows is in the address, so that a link can open it the same way and Back closes the task.
   const pathname = usePathname();
   const shown = readShown(Object.fromEntries(useSearchParams()));
@@ -107,14 +109,20 @@ export function Grid(view: ProjectView) {
                 <tr
                   key={task.id}
                   data-status={task.status}
-                  // The link in it does this by itself, also for the keyboard.
+                  // The link in it does this by itself, also for the keyboard, and the circle does something else.
                   onClick={(event) => {
-                    if (!(event.target as Element).closest("a")) open(event);
+                    if (!(event.target as Element).closest("a, button")) open(event);
                   }}
                 >
                   <th scope="row">
                     <span className={styles.title}>
-                      <TaskIcon task={task} />
+                      {isMilestone(task) ? (
+                        <TaskIcon task={task} />
+                      ) : (
+                        <span className={styles.circle}>
+                          <StatusCircle status={task.status} name={task.title} click={clickTask(task, view, move)} />
+                        </span>
+                      )}
                       <span>
                         <Link href={address} data-milestone={isMilestone(task)} prefetch={false} onNavigate={open}>
                           {task.title}

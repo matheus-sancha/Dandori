@@ -9,10 +9,11 @@ import { formatDay } from "@/ui/day";
 import { EmptyState } from "@/ui/empty-state";
 import { BriefIcon, ChevronRightIcon } from "@/ui/icons";
 import { Page } from "@/ui/page";
-import { StatusIcon } from "@/ui/status-icon";
 import { useReportNeedsYou } from "../needs-you-count";
 import { ProjectFilter } from "../project-filter";
+import { clickTask, type CircleClick } from "../projects/[projectId]/complete";
 import { OpenTask } from "../projects/[projectId]/open-task";
+import { CircleOverLink, circleScope, CircleSpot } from "../projects/[projectId]/status-circle";
 import { openInPage, writeViewAddress, type OpenTaskAddress } from "../projects/[projectId]/task-address";
 import { useTaskMoves, type ProjectView } from "../projects/[projectId]/use-project-tasks";
 import styles from "./brief.module.css";
@@ -99,6 +100,7 @@ function ListAndTask({ items, views, moves, filter, namesProjects }: ListAndTask
                 <Row
                   key={item.task.id}
                   item={item}
+                  click={clickTask(item.task, views.find(({ project }) => project.id === item.project.id)!, moves.move)}
                   address={writeAddress({ task: item.task.id })}
                   isOpen={item.task.id === open}
                   namesProject={namesProjects}
@@ -148,18 +150,19 @@ function ListAndTask({ items, views, moves, filter, namesProjects }: ListAndTask
   );
 }
 
-type RowProps = { item: BriefItem; address: string; isOpen: boolean; namesProject: boolean };
+type RowProps = { item: BriefItem; click: CircleClick | null; address: string; isOpen: boolean; namesProject: boolean };
 
-function Row({ item: { task, project, why, finish }, address, isOpen, namesProject }: RowProps) {
+function Row({ item: { task, project, why, finish }, click, address, isOpen, namesProject }: RowProps) {
   return (
-    <li>
+    <li className={circleScope}>
       <Link href={address} className={styles.row} aria-current={isOpen || undefined} prefetch={false} onNavigate={openInPage(address)}>
-        <StatusIcon status={task.status} />
+        <CircleSpot id={task.id} status={task.status} click={click} />
         <strong>{task.title}</strong>
         <span className={styles.day}>{formatDay(finish)}</span>
         <span className={styles.why}>{why}</span>
         {namesProject && <span className={styles.project}>{project.name}</span>}
       </Link>
+      <CircleOverLink id={task.id} status={task.status} name={task.title} click={click} />
     </li>
   );
 }

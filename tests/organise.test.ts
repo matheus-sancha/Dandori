@@ -384,6 +384,54 @@ test("the circle beside the title completes the task, unless a subtask is open",
   await details(ada).getByRole("button", { name: "Complete this task" }).waitFor({ state: "detached" });
 });
 
+test("the circles on a card complete the task and its subtasks, and reopen the task, without opening it", async () => {
+  await addTask("Not Started", "Plan the menu");
+  await cardIn(ada, "Not Started", "Plan the menu").click();
+  await details(ada).getByLabel("New subtask").fill("Ask the cook");
+  await ada.keyboard.press("Enter");
+  await details(ada).getByRole("button", { name: "Complete Ask the cook" }).waitFor();
+  await details(ada).getByRole("button", { name: "Close" }).click();
+
+  const circle = (name: string) => ada.getByRole("button", { name, exact: true });
+  await circle("Complete Plan the menu").click();
+  await ada.getByText('Plan the menu: Complete or cancel what is still open first: "Ask the cook".').waitFor();
+  await cardIn(ada, "Not Started", "Plan the menu").waitFor();
+  await saved(ada, () => circle("Complete Ask the cook").click());
+  await cardIn(ada, "Not Started", "Plan the menu").getByRole("img", { name: "1 of 1 subtasks completed" }).waitFor();
+  await saved(ada, () => circle("Complete Plan the menu").click());
+  await column(ada, "Completed").getByText("Completed tasks").click();
+  await cardIn(ada, "Completed", "Plan the menu").waitFor();
+  expect(await details(ada).count()).toBe(0);
+
+  // It never started, so that is what it goes back to.
+  await saved(ada, () => circle("Reopen Plan the menu").click());
+  await ada.reload();
+  await cardIn(ada, "Not Started", "Plan the menu").waitFor();
+  // Grace may not change it, so for her the circle is part of the card.
+  await grace.goto(board);
+  await cardIn(grace, "Not Started", "Plan the menu").waitFor();
+  expect(await grace.getByRole("button", { name: "Complete Plan the menu" }).count()).toBe(0);
+});
+
+test.each([["a computer", null], ["a phone", phone]] as const)("the circles lie where the card shows them on %s", async (_, size) => {
+  await addTask("Not Started", "Plan the menu");
+  await cardIn(ada, "Not Started", "Plan the menu").click();
+  await addTags("Catering");
+  await details(ada).getByLabel("New subtask").fill("Ask the cook");
+  await ada.keyboard.press("Enter");
+  await details(ada).getByRole("button", { name: "Complete Ask the cook" }).waitFor();
+  await details(ada).getByRole("button", { name: "Close" }).click();
+  if (size) await ada.setViewportSize(size);
+  const middle = async (place: Locator) => {
+    const { x, y, width, height } = (await place.boundingBox())!;
+    return [x + width / 2, y + height / 2].map(Math.round);
+  };
+  const card = cardIn(ada, "Not Started", "Plan the menu");
+  const circle = (title: string) => middle(ada.getByRole("button", { name: `Complete ${title}` }));
+  expect(await circle("Plan the menu")).toEqual(await middle(card.locator("[data-status] svg").first()));
+  expect(await circle("Ask the cook")).toEqual(await middle(card.getByText("Ask the cook", { exact: true }).locator("svg")));
+});
+
 test("on a phone the task fills the screen, and the list of tags fits in it", async () => {
   await addTask("Not Started", "Plan the menu");
   await ada.setViewportSize(phone);

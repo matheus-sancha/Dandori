@@ -19,7 +19,7 @@ import {
   type Task,
   type TaskStatus,
 } from "@/model";
-import { may, needsReviewer } from "@/rights";
+import { may } from "@/rights";
 import { hasStarted, type TaskDates } from "@/schedule";
 import { listCountedSubtasks } from "@/subtasks";
 import { Avatar, nameWithOwner } from "@/ui/avatar";
@@ -49,6 +49,7 @@ import {
 import { attempt } from "../attempt";
 import { Assignees, findAssignable } from "./assignees";
 import { Attachments } from "./attachments";
+import type { CircleClick } from "./complete";
 import { EditableField, parseNumber } from "./editable-field";
 import { Fact } from "./fact";
 import { LinkedTasks } from "./linked-tasks";
@@ -91,6 +92,8 @@ type TaskDetailsProps = {
   moveRefusal: string | null;
   /** Forgets that refusal, and not one that came after it. */
   onCloseMoveRefusal: () => void;
+  /** What a click on its circle does. */
+  click: CircleClick | null;
   onMove: (status: TaskStatus) => void;
   onHandOver: () => void;
   onApprove: () => void;
@@ -134,6 +137,7 @@ export function TaskDetails({
   viewer,
   moveRefusal,
   onCloseMoveRefusal,
+  click,
   onMove,
   onHandOver,
   onApprove,
@@ -167,8 +171,6 @@ export function TaskDetails({
   const reviewer = members.find(({ id }) => id === task.reviewer);
   const canCorrect = canPlan && task.status !== "Not Started";
   const isStarted = hasStarted(task);
-  // With a reviewer, or while it needs one, a click would complete nothing. The reviewer has a button to approve it.
-  const canComplete = canChange && !task.reviewer && !needsReviewer(task, members) && !isCompleted && task.status !== "Cancelled";
   const canSetProgress = canChange && !isCompleted && listCountedSubtasks(task).length === 0;
   const settle = async (change: Promise<Outcome<unknown>>) => {
     const reason = await attempt(change);
@@ -207,7 +209,8 @@ export function TaskDetails({
           ) : (
             <StatusCircle
               status={task.status}
-              complete={canComplete ? { label: "Complete this task", run: () => onMove("Completed") } : null}
+              name="this task"
+              click={click}
             />
           )}
           {canChange ? (

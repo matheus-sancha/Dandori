@@ -17,9 +17,65 @@ button.circle:hover {
   background: var(--surface-hover);
 }
 
+/* The check mark that a click would put there, in place of the status. */
+.preview {
+  display: none;
+  color: var(--text-soft);
+}
+
+@media (hover: hover) {
+  button.circle:hover > .preview {
+    display: block;
+  }
+
+  button.circle:hover > :not(:last-child) {
+    display: none;
+  }
+}
+
+.scope {
+  position: relative;
+  anchor-scope: all;
+}
+
+.over {
+  display: none;
+}
+
+@supports (anchor-scope: all) {
+  /* With `visibility: hidden` the browser would hide the circle over it too. */
+  .spot {
+    opacity: 0;
+  }
+
+  .over {
+    display: block;
+    position: absolute;
+    top: anchor(center);
+    left: anchor(center);
+    translate: -50% -50%;
+  }
+}
+
+/* In a list with less room, where each line has the height of its circle. */
+.over[data-small="true"] .circle {
+  width: 24px;
+  height: 24px;
+}
+
+.over[data-small="true"] svg {
+  width: 16px;
+  height: 16px;
+}
+
 @media (max-width: 700px) {
   .circle {
     width: 40px;
     height: 40px;
+  }
+
+  .over[data-small="true"] .circle {
+    width: 32px;
+    height: 32px;
   }
 }

@@ -160,6 +160,20 @@ test("a task is approved, unblocked, given a reviewer and finished beside the li
   await task("Order the food").waitFor();
 });
 
+test("the circle in the list finishes a task, which leaves the open one as it is", async () => {
+  await planBoth();
+  await ada.goto("/brief");
+  await task("Book the hall").waitFor();
+  await group("In progress").getByRole("button", { name: "Complete Mow the lawn" }).click();
+  await expect.poll(() => titles("Finished lately")).toContain("Mow the lawn");
+  await task("Book the hall").waitFor();
+  // Someone else reviews this one, so a click can't complete it.
+  expect(await group("Waiting on others").getByRole("button").count()).toBe(0);
+  // It did start, so it goes on.
+  await group("Finished lately").getByRole("button", { name: "Reopen Mow the lawn" }).click();
+  await expect.poll(() => titles("In progress")).toContain("Mow the lawn");
+});
+
 test("taking a free task makes it the person's own", async () => {
   await planBoth();
   await ada.goto("/brief");
