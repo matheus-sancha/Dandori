@@ -25,6 +25,10 @@ export async function revokeToken(agentId: string) {
   return show(await agents.revokeToken(await requireOwner(), agentId));
 }
 
+export async function deleteAgent(agentId: string) {
+  return show(await agents.deleteAgent(await requireOwner(), agentId));
+}
+
 const requireOwner = () => requirePerson("/settings");
 
 /** Shows the page as it is after a change that was made. */

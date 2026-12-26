@@ -16,8 +16,17 @@
   margin: 8px 0 20px;
 }
 
+.typed {
+  margin-bottom: 20px;
+}
+
 .actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

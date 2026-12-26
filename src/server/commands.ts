@@ -193,6 +193,8 @@ export const updateTaskInput = z.object({
   linkGithub: githubAddresses.optional(),
   unlinkGithub: z.array(z.uuid("There is no such GitHub link on this task.")).optional().describe("The ids of GitHub links"),
 });
+export const deleteTaskInput = z.object({ taskId });
+export const deleteProjectInput = z.object({ projectId });
 export const undoChangeInput = z.object({ entryId: z.string(noSuchChange).regex(/^\d{1,18}$/, noSuchChange) });
 export const createMilestoneInput = z.object({ projectId, title: milestoneTitle, ...z.object({ notes, deadline, goals: z.array(statement) }).partial().shape });
 export const createMilestoneTaskInput = z.object({ projectId, milestone: milestoneId, title, ...z.object({ duration, assignees }).partial().shape });
@@ -270,6 +272,22 @@ export function updateProject(author: Participant, input: z.input<typeof updateP
     const project = rows[0]!;
     const changes = differences(before, project);
     return { value: project, entries: [{ projectId, action: "changed the project", changes }] };
+  });
+}
+
+/** Deletes a project for good, with everything in it and all that is written about it, and answers what it was. */
+export function deleteProject(author: Participant, input: z.input<typeof deleteProjectInput>): Promise<Outcome<Project>> {
+  return change(author, deleteProjectInput, input, async (db, { projectId }) => {
+    const project = await enterProject(db, author, projectId, "manage the project");
+    await db.query("update dandori.projects set picked_baseline_id = null where id = $1", [projectId]);
+    const { rows: tasks } = await db.query<Pick<Task, "id">>("select id from dandori.tasks where project_id = $1", [projectId]);
+    await db.query("delete from dandori.activity_entries where project_id = $1", [projectId]);
+    await deleteTasks(db, tasks.map(({ id }) => id));
+    for (const table of ["recurrences", "baselines", "sprints", "buckets", "memberships"]) {
+      await db.query(`delete from dandori.${table} where project_id = $1`, [projectId]);
+    }
+    await db.query("delete from dandori.projects where id = $1", [projectId]);
+    return { value: project, entries: [] };
   });
 }
 
@@ -528,6 +546,48 @@ export function updateTask(author: Participant, input: z.input<typeof updateTask
   });
 }
 
+/**
+ * Deletes a task or a milestone for good, with all that is written about it, and answers what it was. What waited on it
+ * stops waiting. A recurring task doesn't come back once its latest repeat is deleted.
+ */
+export function deleteTask(author: Participant, input: z.input<typeof deleteTaskInput>): Promise<Outcome<Task>> {
+  return change(author, deleteTaskInput, input, async (db, { taskId }) => {
+    const { task, role } = await enterMove(db, author, taskId);
+    if (!may({ id: author.id, role }, "delete tasks")) throw new Refusal(refusals["delete tasks"]);
+    const { projectId, title, repeat } = task;
+    const entries: NewEntry[] = [{ projectId, action: "deleted the task", changes: { task: { from: title, to: null } } }];
+    for (const link of await listDependencies(author, projectId, db)) {
+      if (link.predecessor === taskId) entries.push((await deleteLink(db, projectId, link)).entry);
+    }
+    if (repeat) {
+      await db.query(
+        `update dandori.recurrences set next_on = null
+         where id = $1 and not exists (select from dandori.tasks where recurrence_id = $1 and repeats_on > $2)`,
+        [repeat.series, repeat.date],
+      );
+    }
+    await deleteTasks(db, [taskId]);
+    if (repeat) {
+      await db.query("delete from dandori.recurrences where id = $1 and not exists (select from dandori.tasks where recurrence_id = $1)", [
+        repeat.series,
+      ]);
+    }
+    return { value: task, entries: [...entries, ...(await settleMilestones(db, author, projectId))] };
+  });
+}
+
+/** Deletes tasks with everything that hangs on them. */
+async function deleteTasks(db: PoolClient, ids: string[]) {
+  await db.query("delete from dandori.activity_entries where task_id = any ($1)", [ids]);
+  await db.query("delete from dandori.subtask_assignees where subtask_id in (select id from dandori.subtasks where task_id = any ($1))", [ids]);
+  await db.query("delete from dandori.dependencies where predecessor_id = any ($1) or successor_id = any ($1)", [ids]);
+  await db.query("delete from dandori.goals where milestone_id = any ($1)", [ids]);
+  for (const table of ["subtasks", "task_assignees", "task_tags", "attachments", "github_links", "pauses", "baseline_tasks"]) {
+    await db.query(`delete from dandori.${table} where task_id = any ($1)`, [ids]);
+  }
+  await db.query("delete from dandori.tasks where id = any ($1)", [ids]);
+}
+
 /** What dragging a bar on the Gantt changes. */
 const draggedFields = ["duration", "earliestStart"] as const;
 
@@ -573,6 +633,7 @@ async function undoLink(db: PoolClient, author: Participant, entryId: string, su
   // An entry from before undo existed doesn't say which task the link came from.
   const predecessor = (from ?? to)!.id;
   if (!predecessor) throw new Refusal(noSuchChange);
+  if (!(await findProjectId(author, predecessor, db))) throw new Refusal("The task that it was linked to is deleted, so that can't be undone any more.");
   const link = (await listDependencies(author, projectId, db)).find((link) => link.predecessor === predecessor && link.successor === successor);
   if (link?.type !== to?.type || link?.delay !== to?.delay) {
     throw new Refusal("The link has changed again since, so that can't be undone any more.");
@@ -1230,6 +1291,7 @@ export const refusals: Record<Action, string> = {
   "change tags": "The Sponsor can see a project but not change tags.",
   "add tasks": "The Sponsor can see a project but not add tasks to it.",
   "post notes": "The Sponsor can see a project but not post notes on its tasks.",
+  "delete tasks": "Only the project's Lead can delete a task.",
   "take a task": "The Sponsor can see a project but not take its tasks.",
   "change a task": "Only the Lead and whoever a task is assigned to can change it.",
 };

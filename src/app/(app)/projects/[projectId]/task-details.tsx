@@ -37,6 +37,7 @@ import {
   changeRecurrence,
   claimTask,
   correctActualDates,
+  deleteTask,
   makeRecurring,
   postNote,
   removeDependency,
@@ -50,6 +51,7 @@ import { attempt } from "../attempt";
 import { Assignees, findAssignable } from "./assignees";
 import { Attachments } from "./attachments";
 import type { CircleClick } from "./complete";
+import { DeleteTask } from "./delete-task";
 import { EditableField, parseNumber } from "./editable-field";
 import { Fact } from "./fact";
 import { GitHubLinks } from "./github-links";
@@ -184,6 +186,12 @@ export function TaskDetails({
     return reason;
   };
   const save = (fields: Parameters<typeof updateTask>[1]) => settle(updateTask(task, fields));
+  const remove = async () => {
+    const reason = await settle(deleteTask(task));
+    // Someone can have opened another task by then.
+    if (!reason && isOpen()) onClose();
+    return reason;
+  };
   const correct = (dates: Parameters<typeof correctActualDates>[1]) => settle(correctActualDates(task, dates));
   return (
     <Surround
@@ -468,6 +476,7 @@ export function TaskDetails({
             add={(address) => save({ linkGithub: [address] })}
             remove={(link) => save({ unlinkGithub: [link] })}
           />
+          {may(viewer, "delete tasks") && <DeleteTask task={task} tasks={tasks} remove={remove} />}
         </div>
         {tab === "activity" && (
           <TaskActivity
