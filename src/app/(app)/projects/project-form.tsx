@@ -34,14 +34,16 @@ export function ProjectForm({ project, save, saveLabel }: ProjectFormProps) {
       <Field label="Name">
         <input name="name" defaultValue={name} required autoComplete="off" />
       </Field>
-      <Field label="Start date">
-        <input name="startDate" type="date" defaultValue={startDate} required />
-      </Field>
-      {quietDays !== undefined && (
-        <Field label="Days without activity until a running task shows Quiet">
-          <input name="quietDays" type="number" min={1} max={365} defaultValue={quietDays} required />
+      <div className={styles.short}>
+        <Field label="Start date">
+          <input name="startDate" type="date" defaultValue={startDate} required />
         </Field>
-      )}
+        {quietDays !== undefined && (
+          <Field label="Days without activity until a running task shows Quiet">
+            <input name="quietDays" type="number" min={1} max={365} defaultValue={quietDays} required />
+          </Field>
+        )}
+      </div>
       <Refusal reason={state === closed ? null : reason} onClose={() => setClosed(state)} />
       <div className={styles.save}>
         <Button primary disabled={isSaving}>

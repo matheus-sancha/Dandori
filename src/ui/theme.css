@@ -101,6 +101,9 @@
 
   --corner: 4px;
   --corner-large: 8px;
+
+  /* How wide the sections of a settings page get, in the middle of the screen. */
+  --column: 900px;
 }
 
 * {
