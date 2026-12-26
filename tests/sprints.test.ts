@@ -153,6 +153,7 @@ test("a task's details say in which sprint it is, and whoever may change the tas
   await planSprints();
   await ada.goto(board);
   await cardIn(ada, "No sprint", "Book the hall").click();
+  await sprintOf(ada).waitFor();
   expect(await sprintOf(ada).locator("option").allTextContents()).toEqual(["No sprint", "Sprint 1", "Sprint 2"]);
   await saved(ada, () => sprintOf(ada).selectOption("Sprint 2"));
   await details(ada).getByText("15/06/98", { exact: true }).waitFor();

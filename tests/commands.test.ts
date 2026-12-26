@@ -17,6 +17,7 @@ import {
   createSprint,
   createTask,
   deleteBaseline,
+  makeRecurring,
   pickBaseline,
   postNote,
   removeBucket,
@@ -1340,6 +1341,39 @@ test("every pause is kept, with the day it began and the day the task went on", 
   expect(await move("On Going")).toEqual([{ from: before, to: today }]);
   expect(await move("In Review")).toEqual([{ from: before, to: today }]);
   expect(await move("Paused")).toEqual([{ from: before, to: today }, { from: today, to: null }]);
+});
+
+test("a pause that is still open although the task went on counts for no days, also when the task moves again", async () => {
+  const move = async (status: Task["status"]) => done(await setTaskStatus(ada, { taskId: task.id, status })).pauses;
+  const [today, before] = [await daysAgo(0), await daysAgo(5)];
+  await move("On Going");
+  // A version from before pauses were kept moved the task on without ending this one.
+  await database().query("insert into dandori.pauses (task_id, began_on) values ($1, $2)", [task.id, before]);
+  expect(await move("Paused")).toEqual([{ from: before, to: before }, { from: today, to: null }]);
+  expect(await move("On Going")).toEqual([{ from: before, to: before }, { from: today, to: today }]);
+});
+
+test("a day that is too far away to plan with is refused wherever one can be given", async () => {
+  const far = "3000-01-01";
+  const [projectId, taskId] = [project.id, task.id];
+  const [subtask] = done(await addSubtask(ada, { taskId, title: "Ask for the key" })).subtasks;
+  const outcomes = await Promise.all([
+    createProject(ada, { name: "Moon fair", startDate: far }),
+    updateProject(ada, { projectId, startDate: far }),
+    createTask(ada, { projectId, title: "Fly there", earliestStart: far }),
+    updateTask(ada, { taskId, earliestStart: far }),
+    updateTask(ada, { taskId, deadline: far }),
+    updateSubtask(ada, { subtaskId: subtask!.id, dueDate: far }),
+    correctActualDates(ada, { taskId, actualStart: far }),
+    createSprint(ada, { projectId, name: "Launch", start: "2999-12-31", end: far }),
+    makeRecurring(ada, { taskId, every: 1, unit: "day", start: far }),
+  ]);
+  expect(outcomes).toEqual(outcomes.map(() => ({ ok: false, reason: "Pick a day before the year 3000." })));
+
+  // The last day that is allowed leaves room for the plan that follows from it.
+  done(await updateTask(ada, { taskId, earliestStart: "2999-12-31", duration: 10_000 }));
+  const [planned] = await listTasks(ada, projectId);
+  expect(scheduleTasks(project, [planned!], [], "2026-03-01").get(taskId)).toEqual({ start: "2999-12-31", finish: "3027-05-18" });
 });
 
 test("changes to links and dates read as sentences on the task that they move", async () => {

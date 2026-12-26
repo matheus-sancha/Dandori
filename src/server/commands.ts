@@ -58,8 +58,10 @@ import { addDueRepeatsIn, skipMissedDates } from "./repeats";
  * rules, then writes the change and its activity entry together, or writes nothing and says why.
  */
 
+/** A day to plan with. Dates only have four digits for the year, and a plan can go on for long after this one. */
+const day = (missing: string) => z.iso.date(missing).refine((value) => value < "3000", "Pick a day before the year 3000.");
 const projectName = z.string().trim().min(1, "Give the project a name.").max(200, "Keep the name under 200 characters.");
-const startDate = z.iso.date("Give the start date as a day, such as 2026-01-31.").describe("The day the project starts, YYYY-MM-DD");
+const startDate = day("Give the start date as a day, such as 2026-01-31.").describe("The day the project starts, YYYY-MM-DD");
 const title = z.string().trim().min(1, "Give the task a title.").max(200, "Keep the title under 200 characters.");
 const quietLimit = "The quiet limit has to be a whole number of days, from 1 to 365.";
 const quietDays = z
@@ -76,9 +78,9 @@ const duration = z
   .min(1, wholeDays)
   .max(10_000, "The duration can't be more than 10,000 days.")
   .describe("Whole calendar days");
-const earliestStart = z.iso.date("Give the earliest start as a day, such as 2026-01-31.").describe("YYYY-MM-DD");
-const deadline = z.iso.date("Give the deadline as a day, such as 2026-01-31.").describe("The day it has to be finished, YYYY-MM-DD");
-const actualDate = z.iso.date("Give the day as a date, such as 2026-01-31.").describe("YYYY-MM-DD");
+const earliestStart = day("Give the earliest start as a day, such as 2026-01-31.").describe("YYYY-MM-DD");
+const deadline = day("Give the deadline as a day, such as 2026-01-31.").describe("The day it has to be finished, YYYY-MM-DD");
+const actualDate = day("Give the day as a date, such as 2026-01-31.").describe("YYYY-MM-DD");
 const noSuchDependency = "There is no such link, or you aren't a member of its project.";
 const dependencyId = z.uuid(noSuchDependency);
 const dependencyType = z.enum(dependencyTypes, `A link can be ${dependencyTypes.join(" or ")}.`);
@@ -99,7 +101,7 @@ export const noSuchTask = "There is no such task, or you aren't a member of its 
 export const taskId = z.uuid(noSuchTask);
 const noSuchSubtask = "There is no such subtask, or you aren't a member of its project.";
 const subtaskTitle = z.string().trim().min(1, "Give the subtask a title.").max(200, "Keep the title under 200 characters.");
-const dueDate = z.iso.date("Give the due date as a day, such as 2026-01-31.").describe("YYYY-MM-DD");
+const dueDate = day("Give the due date as a day, such as 2026-01-31.").describe("YYYY-MM-DD");
 const noSuchMember = "There is no such member in this project.";
 const memberId = z.uuid(noSuchMember);
 const role = z.enum(roles, "There is no such role.");
@@ -122,8 +124,8 @@ const bucketName = z.string().trim().min(1, "Give the bucket a name.").max(100, 
 const noSuchSprint = "There is no such sprint in this project.";
 const sprint = z.uuid(noSuchSprint).describe("A sprint's id. The task isn't planned to start before the sprint does, and is Late when it is planned to finish after it ends");
 const sprintName = z.string().trim().min(1, "Give the sprint a name.").max(100, "Keep the sprint's name under 100 characters.");
-const sprintStart = z.iso.date("Give the day the sprint starts, such as 2026-01-31.").describe("YYYY-MM-DD");
-const sprintEnd = z.iso.date("Give the day the sprint ends, such as 2026-01-31.").describe("Its last day, YYYY-MM-DD");
+const sprintStart = day("Give the day the sprint starts, such as 2026-01-31.").describe("YYYY-MM-DD");
+const sprintEnd = day("Give the day the sprint ends, such as 2026-01-31.").describe("Its last day, YYYY-MM-DD");
 const unknownSprint = "There is no such sprint, or you aren't a member of its project.";
 const sprintId = z.uuid(unknownSprint);
 const wholeEvery = "How often it repeats has to be a whole number, 1 or more.";
@@ -132,8 +134,8 @@ const recurrence = z.object({
   unit: z.enum(recurrenceUnits, `A task can repeat every ${recurrenceUnits.join(", ")}.`),
   /** Only used for weeks. */
   weekdays: z.array(z.enum(weekdays, "There is no such weekday.")),
-  start: z.iso.date("Give the day it repeats from, such as 2026-01-31."),
-  end: z.iso.date("Give the last day it can repeat on, such as 2026-01-31.").nullable(),
+  start: day("Give the day it repeats from, such as 2026-01-31."),
+  end: day("Give the last day it can repeat on, such as 2026-01-31.").nullable(),
 });
 const tagName = z.string().trim().min(1, "Give the tag a name.").max(50, "Keep the tag under 50 characters.");
 const tags = z.array(tagName).describe("Their names. An agent can only use tags that exist");
@@ -1405,11 +1407,16 @@ async function listTasksOf(db: PoolClient, projectId: string, memberId: string):
 async function moveTask(db: PoolClient, before: Task, status: TaskStatus): Promise<Task> {
   const actualStart = before.actualStart ?? (status === "On Going" ? today() : null);
   const actualFinish = status === "Completed" ? (before.actualFinish ?? today()) : null;
-  if (status === "Paused" && before.status !== "Paused") {
-    await db.query("insert into dandori.pauses (task_id, began_on) values ($1, $2)", [before.id, today()]);
+  const wasPaused = before.status === "Paused";
+  if (!wasPaused || status !== "Paused") {
+    // Nobody knows when a pause ended that is still open although the task isn't Paused, so it counts for no days.
+    await db.query("update dandori.pauses set ended_on = coalesce($2, began_on) where task_id = $1 and ended_on is null", [
+      before.id,
+      wasPaused ? today() : null,
+    ]);
   }
-  if (status !== "Paused") {
-    await db.query("update dandori.pauses set ended_on = $2 where task_id = $1 and ended_on is null", [before.id, today()]);
+  if (!wasPaused && status === "Paused") {
+    await db.query("insert into dandori.pauses (task_id, began_on) values ($1, $2)", [before.id, today()]);
   }
   const { rows } = await db.query<Task>(
     `update dandori.tasks set status = $2, actual_start = $3, actual_finish = $4 where id = $1 returning ${taskColumns}`,

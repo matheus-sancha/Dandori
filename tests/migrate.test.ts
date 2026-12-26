@@ -48,20 +48,34 @@ test("pauses from before they were kept come from the activity, on the day it wa
   await cp(migrations, folder, { recursive: true });
   await rm(new URL("0008_dependencies.sql", folder));
   await migrate(database.url, folder);
-  const ids = { person: crypto.randomUUID(), project: crypto.randomUUID(), task: crypto.randomUUID() };
+  const ids = { person: crypto.randomUUID(), project: crypto.randomUUID(), task: crypto.randomUUID(), subtask: crypto.randomUUID() };
   await query(database.url, "insert into dandori.people (id, github_login, name) values ($1, 'ada-l', 'Ada')", [ids.person]);
   await query(database.url, "insert into dandori.projects (id, name, start_date) values ($1, 'Spring fair', '2026-12-01')", [ids.project]);
   await query(database.url, "insert into dandori.tasks (id, project_id, title, status) values ($1, $2, 'Book the hall', 'Paused')", [
     ids.task,
     ids.project,
   ]);
+  await query(database.url, "insert into dandori.subtasks (id, task_id, project_id, title) values ($1, $2, $3, 'Ask for the key')", [
+    ids.subtask,
+    ids.task,
+    ids.project,
+  ]);
   // The first and the last one are late in the evening in São Paulo, when it is already the next day in UTC.
-  for (const [at, status] of [["2026-12-11T01:30Z", "Paused"], ["2026-12-13T15:00Z", "On Going"], ["2026-12-21T01:30Z", "Paused"]]) {
+  const entries: [at: string, changes: object, subtask?: string][] = [
+    ["2026-12-11T01:30Z", { status: { from: "", to: "Paused" } }],
+    // Another change of the task doesn't end its pause.
+    ["2026-12-12T15:00Z", { title: { from: "", to: "Book the hall" } }],
+    ["2026-12-13T15:00Z", { status: { from: "", to: "On Going" } }],
+    // Neither does a subtask that is paused pause its task.
+    ["2026-12-15T15:00Z", { status: { from: "", to: "Paused" } }, ids.subtask],
+    ["2026-12-21T01:30Z", { status: { from: "", to: "Paused" } }],
+  ];
+  for (const [at, changes, subtask] of entries) {
     await query(
       database.url,
-      `insert into dandori.activity_entries (project_id, task_id, author_id, at, action, changes)
-       values ($1, $2, $3, $4, 'moved the task', $5)`,
-      [ids.project, ids.task, ids.person, at, { status: { from: "", to: status } }],
+      `insert into dandori.activity_entries (project_id, task_id, author_id, at, action, changes, subtask_id)
+       values ($1, $2, $3, $4, 'moved the task', $5, $6)`,
+      [ids.project, ids.task, ids.person, at, changes, subtask],
     );
   }
 

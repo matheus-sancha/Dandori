@@ -102,10 +102,11 @@ function findActualDates(task: ScheduledTask, today: string): TaskDates | null {
 const findFixedDates = ({ repeat, duration }: ScheduledTask): TaskDates | null =>
   repeat && { start: repeat.date, finish: addDays(repeat.date, duration - 1) };
 
-/** For how many days a task was Paused since it started. */
+/** For how many days a task was Paused since it started. A pause that nobody ended goes on only while the task is Paused. */
 function countDaysPaused(task: ScheduledTask, today: string): number {
   if (!hasStarted(task)) return 0;
-  const pausedDays = task.pauses.map(({ from, to }) => Math.max(0, countDays(latest(from, task.actualStart), to ?? today)));
+  const pauses = task.status === "Paused" ? task.pauses : task.pauses.filter(({ to }) => to !== null);
+  const pausedDays = pauses.map(({ from, to }) => Math.max(0, countDays(latest(from, task.actualStart), to ?? today)));
   return pausedDays.reduce((sum, days) => sum + days, 0);
 }
 
