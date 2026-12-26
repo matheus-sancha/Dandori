@@ -1528,6 +1528,23 @@ test("the Lead corrects the day a milestone was reached", async () => {
   expect(done(await correctActualDates(ada, { taskId, actualFinish: "2026-03-02" }))).toMatchObject({ actualFinish: "2026-03-02" });
 });
 
+test("a milestone can be added together with its goals, and isn't when one of them is refused", async () => {
+  const goals = [" Raise enough for a playground ", "Meet the neighbours"];
+  const milestone = done(await createMilestone(ada, { projectId: project.id, title: "Doors open", goals }));
+  expect(await listGoals(ada, project.id)).toEqual([
+    { id: expect.any(String), statement: "Raise enough for a playground", milestone: milestone.id },
+    { id: expect.any(String), statement: "Meet the neighbours", milestone: milestone.id },
+  ]);
+  expect(await readWords(milestone)).toEqual([
+    "added the milestone",
+    'added the goal "Raise enough for a playground"',
+    'added the goal "Meet the neighbours"',
+  ]);
+  const refused = await createMilestone(ada, { projectId: project.id, title: "Lights out", goals: ["Tidy up", " "] });
+  expect(refused).toEqual({ ok: false, reason: "Say what the goal is." });
+  expect((await listTasks(ada, project.id)).map(({ title }) => title)).not.toContain("Lights out");
+});
+
 test("a goal is tied to one milestone of its project, and can get other words or another milestone", async () => {
   const [hall, doors] = [await addMilestone("Hall ready"), await addMilestone()];
   const goal = done(await createGoal(ada, { projectId: project.id, statement: " Raise enough for a playground ", milestone: hall.id }));

@@ -30,6 +30,7 @@ const unstarted = {
   status: "Not Started",
   duration: 1,
   earliestStart: null,
+  deadline: null,
   sprint: null,
   actualStart: null,
   actualFinish: null,
@@ -206,6 +207,13 @@ test("an open milestone is never planned before today, and a reached one keeps i
   });
   const reached = { ...milestone, status: "Completed", actualFinish: "2026-06-04" } as const;
   expect(schedule({ M: reached, B: {} }, [["M", "B"]], { today: "2026-06-04" })).toEqual({ M: "06-04 to 06-04", B: "06-05 to 06-05" });
+});
+
+test("a milestone that nothing leads to yet falls on its deadline, which moves nothing once something does", () => {
+  const M = { ...milestone, deadline: "2026-06-20" };
+  expect(schedule({ M, B: {}, C: { deadline: "2026-06-20" } }, [["M", "B"]])).toEqual({ M: "06-20 to 06-20", B: "06-21 to 06-21", C: "06-01 to 06-01" });
+  expect(schedule({ A: { duration: 3 }, M }, [["A", "M"]])).toMatchObject({ M: "06-03 to 06-03" });
+  expect(schedule({ M }, [], { today: "2026-06-25" })).toEqual({ M: "06-25 to 06-25" });
 });
 
 test("work is missed when it finishes after the earliest day it has to be finished by", () => {
