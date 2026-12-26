@@ -26,6 +26,13 @@ export async function updateProject(projectId: string, _: ProjectFormState, form
   return { ...fields, isSaved: true };
 }
 
+/** Leads to the other projects, because this one has no page any more. */
+export async function deleteProject(projectId: string) {
+  const outcome = await commands.deleteProject(await requireSettingsUser(projectId), { projectId });
+  if (outcome.ok) redirect("/projects");
+  return outcome;
+}
+
 export async function addRepo(projectId: string, repo: string) {
   return show(await commands.addRepo(await requireSettingsUser(projectId), { projectId, repo }));
 }
@@ -71,6 +78,10 @@ export async function updateTask(
   fields: Omit<Parameters<typeof commands.updateTask>[1], "taskId">,
 ) {
   return show(await commands.updateTask(await requireBoardUser(projectId), { taskId: id, ...fields }));
+}
+
+export async function deleteTask({ projectId, id }: TaskAddress) {
+  return show(await commands.deleteTask(await requireBoardUser(projectId), { taskId: id }));
 }
 
 /** Undoes a change of a task's duration, earliest start or links, given the id of its activity entry. */

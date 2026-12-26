@@ -14,6 +14,8 @@ export type Action =
   /** Their names and colours, which all projects share. */
   | "change tags"
   | "take a task"
+  /** And milestones, for good. */
+  | "delete tasks"
   | "change a task";
 
 /**
@@ -24,7 +26,7 @@ export function may(member: Pick<Member, "id" | "role">, action: Action, task?: 
   if (member.role === "Lead") return true;
   if (member.role === "Sponsor") return false;
   if (action === "change a task") return task !== undefined && task.assignees.includes(member.id);
-  return action !== "manage the project" && action !== "change the plan" && action !== "pick a reviewer";
+  return !["manage the project", "change the plan", "pick a reviewer", "delete tasks"].includes(action);
 }
 
 /** Whether a member can take a task for themselves, which works while nobody holds it. Its reviewer can't be an assignee too. */

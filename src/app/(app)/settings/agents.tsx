@@ -10,7 +10,7 @@ import { Field } from "@/ui/field";
 import { Refusal } from "@/ui/refusal";
 import { attempt } from "../projects/attempt";
 import { useSave } from "../projects/use-save";
-import { createAgent, replaceToken, revokeToken, updateAgent } from "./actions";
+import { createAgent, deleteAgent, replaceToken, revokeToken, updateAgent } from "./actions";
 import styles from "./agents.module.css";
 
 /** An agent's new token, for as long as this page shows it. */
@@ -31,6 +31,9 @@ export function Agents({ agents }: { agents: OwnedAgent[] }) {
       }),
     );
 
+  /** Another agent's token stays, because it can't be shown again. */
+  const forgetToken = (agentId: string) => setNewToken((shown) => (shown?.agentId === agentId ? null : shown));
+
   return (
     <section className={styles.card} aria-label="Agents">
       <h2>Agents</h2>
@@ -50,6 +53,8 @@ export function Agents({ agents }: { agents: OwnedAgent[] }) {
                 <AgentForm
                   agent={agent}
                   save={(look) => attempt(updateAgent(agent.id, look))}
+                  remove={() => attempt(deleteAgent(agent.id))}
+                  onRemoved={() => forgetToken(agent.id)}
                   onDone={() => setEditedId(null)}
                 />
               ) : (
@@ -77,8 +82,7 @@ export function Agents({ agents }: { agents: OwnedAgent[] }) {
                       onConfirm={() =>
                         save(
                           () => attempt(revokeToken(agent.id)),
-                          // Another agent's token stays, because it can't be shown again.
-                          () => setNewToken((shown) => (shown?.agentId === agent.id ? null : shown)),
+                          () => forgetToken(agent.id),
                         )
                       }
                     />
@@ -134,11 +138,14 @@ type AgentFormProps = {
   agent?: Agent;
   /** Answers why it was refused, or null when it was saved. */
   save: (look: Look) => Promise<string | null>;
+  /** Deletes it, and answers in the same way. */
+  remove?: () => Promise<string | null>;
+  onRemoved?: () => void;
   onDone?: () => void;
 };
 
 /** An agent's name and icon, for a new agent or one that exists. */
-function AgentForm({ agent, save: saveAgent, onDone }: AgentFormProps) {
+function AgentForm({ agent, save: saveAgent, remove, onRemoved, onDone }: AgentFormProps) {
   const { isSaving, refusal, save, clearRefusal } = useSave();
   return (
     <form
@@ -175,6 +182,15 @@ function AgentForm({ agent, save: saveAgent, onDone }: AgentFormProps) {
           <Button type="button" onClick={onDone}>
             Cancel
           </Button>
+        )}
+        {agent && remove && (
+          <ConfirmButton
+            action="Delete"
+            fullAction={`Delete ${agent.name}`}
+            consequence="Its token stops working at once, and it is gone from this list for good. Its name stays on what it did."
+            disabled={isSaving}
+            onConfirm={() => save(remove, onRemoved)}
+          />
         )}
       </div>
     </form>

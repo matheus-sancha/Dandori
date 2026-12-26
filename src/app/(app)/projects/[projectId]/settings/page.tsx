@@ -10,6 +10,7 @@ import { updateProject } from "../../actions";
 import { ProjectForm } from "../../project-form";
 import { ProjectPage } from "../project-page";
 import { Baselines } from "./baselines";
+import { DeleteProject } from "./delete-project";
 import { Repos } from "./repos";
 import { Sprints } from "./sprints";
 
@@ -20,7 +21,7 @@ export default async function ProjectSettings({ params }: PageProps<"/projects/[
   const person = await requirePerson(`/projects/${projectId}/settings`);
   const opened = await openProject(person, projectId);
   if (!opened) notFound();
-  const { project, viewer } = opened;
+  const { project, members, viewer } = opened;
   return (
     <ProjectPage project={project} viewer={viewer}>
       {may(viewer, "manage the project") ? (
@@ -29,6 +30,7 @@ export default async function ProjectSettings({ params }: PageProps<"/projects/[
           <Sprints projectId={projectId} sprints={await listSprints(person, projectId)} />
           <Repos projectId={projectId} repos={project.repos} />
           <Baselines projectId={projectId} baselines={await measureBaselines(person, project)} />
+          <DeleteProject project={project} tasks={(await listTasks(person, projectId)).length} members={members.length} />
         </>
       ) : (
         <p>Only the project’s Lead can change its settings.</p>

@@ -43,7 +43,7 @@ export type OwnedAgent = Agent & { isRevoked: boolean };
 export async function listAgents(owner: Person): Promise<OwnedAgent[]> {
   const { rows } = await database().query<{ agent: OwnedAgent }>(
     `select ${participant} || jsonb_build_object('isRevoked', token_hash is null) as agent from dandori.people
-     where owner_id = $1 order by name, id`,
+     where owner_id = $1 and deleted_at is null order by name, id`,
     [owner.id],
   );
   return rows.map(({ agent }) => agent);
@@ -80,9 +80,32 @@ export async function replaceToken(owner: Person, agentId: string): Promise<Outc
 /** Stops an agent's token. The agent stays in its projects, with its tasks and its name on what it did. */
 export const revokeToken = (owner: Person, agentId: string): Promise<Outcome<null>> => changeOwn(owner, agentId, "token_hash = null");
 
-async function changeOwn(owner: Person, id: string, fields: string, values: string[] = []): Promise<Outcome<null>> {
+/** Deletes an agent that is in no project any more. Its name stays on what it did. */
+export async function deleteAgent(owner: Person, agentId: string): Promise<Outcome<null>> {
+  const outcome = await changeOwn(
+    owner,
+    agentId,
+    "token_hash = null, deleted_at = now()",
+    [],
+    "not exists (select from dandori.memberships where person_id = people.id)",
+  );
+  if (outcome.ok) return outcome;
+  const agent = (await listAgents(owner)).find(({ id }) => id === agentId);
+  if (!agent) return outcome;
+  const { rows } = await database().query<{ name: string }>(
+    "select name from dandori.projects join dandori.memberships on project_id = projects.id where person_id = $1 order by name, projects.id",
+    [agentId],
+  );
+  const projects = new Intl.ListFormat("en").format(rows.map(({ name }) => name));
+  return refuse(`${agent.name} is still in ${projects}. Remove it there under Members first.`);
+}
+
+async function changeOwn(owner: Person, id: string, fields: string, values: string[] = [], condition = "true"): Promise<Outcome<null>> {
   if (!agentId.safeParse(id).success) return refuse(noSuchAgent);
-  const { rowCount } = await database().query(`update dandori.people set ${fields} where id = $1 and owner_id = $2`, [id, owner.id, ...values]);
+  const { rowCount } = await database().query(
+    `update dandori.people set ${fields} where id = $1 and owner_id = $2 and deleted_at is null and ${condition}`,
+    [id, owner.id, ...values],
+  );
   return rowCount === 1 ? { ok: true, value: null } : refuse(noSuchAgent);
 }
 
