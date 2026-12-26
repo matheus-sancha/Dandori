@@ -1,9 +1,9 @@
-import { isMilestone, type BaselineTask, type Dependency, type Project, type Task } from "@/model";
+import { isInPlan, isMilestone, type BaselineTask, type Dependency, type Project, type Task } from "@/model";
 
 /** What decides a task's dates, apart from its links. */
 export type ScheduledTask = Pick<
   Task,
-  "id" | "status" | "duration" | "earliestStart" | "sprint" | "actualStart" | "actualFinish" | "pauses"
+  "id" | "status" | "duration" | "earliestStart" | "sprint" | "actualStart" | "actualFinish" | "pauses" | "repeat"
 >;
 
 /** A task's first and last day, which are the same for a milestone. What really happened replaces what was planned. */
@@ -11,7 +11,7 @@ export type TaskDates = { start: string; finish: string };
 
 /**
  * Works out the dates of a project's tasks, by the task's id. Nobody types them, and a slip moves everything after it.
- * A Cancelled task has none, and nothing waits for it. The links have no loops, because the command that adds one
+ * A Cancelled task has none, and nothing waits for it. A repeat has the dates it came for. The links have no loops, because the command that adds one
  * refuses that.
  */
 export function scheduleTasks(
@@ -27,7 +27,7 @@ export function scheduleTasks(
   function findDates(task: ScheduledTask): TaskDates {
     const known = dates.get(task.id);
     if (known) return known;
-    const found = findActualDates(task, today) ?? planDates(task);
+    const found = findActualDates(task, today) ?? findFixedDates(task) ?? planDates(task);
     dates.set(task.id, found);
     return found;
   }
@@ -93,10 +93,14 @@ function findActualDates(task: ScheduledTask, today: string): TaskDates | null {
   const { duration, actualStart, actualFinish } = task;
   // One that was completed without being On Going first started on the day it finished, as far as anyone knows.
   if (actualFinish) return { start: actualStart ?? actualFinish, finish: actualFinish };
-  if (!hasStarted(task)) return null;
+  if (!hasStarted(task) || task.repeat) return null;
   const start = task.actualStart;
   return { start, finish: latest(addDays(start, duration - 1 + countDaysPaused(task, today)), today) };
 }
+
+/** The dates of a repeat that is still open, which neither today nor working on it moves. A task that is in the plan has none. */
+const findFixedDates = ({ repeat, duration }: ScheduledTask): TaskDates | null =>
+  repeat && { start: repeat.date, finish: addDays(repeat.date, duration - 1) };
 
 /** For how many days a task was Paused since it started. */
 function countDaysPaused(task: ScheduledTask, today: string): number {
@@ -107,9 +111,14 @@ function countDaysPaused(task: ScheduledTask, today: string): number {
 
 /**
  * The duration that makes an open task finish on a day, given when it starts, and the day it then finishes. That is another
- * day when it can't be done: a task takes at least 1 day, and one that has started never finishes before today.
+ * day when it can't be done: a task takes at least 1 day, and one that has started never finishes before today, unless it
+ * is a repeat.
  */
 export function fitDuration(task: ScheduledTask, start: string, finish: string, today: string): { duration: number; finish: string } {
+  if (task.repeat) {
+    const fitted = latest(finish, start);
+    return { duration: countDays(start, fitted) + 1, finish: fitted };
+  }
   const daysPaused = countDaysPaused(task, today);
   const fitted = latest(finish, addDays(start, daysPaused), ...(hasStarted(task) ? [today] : []));
   return { duration: countDays(start, fitted) + 1 - daysPaused, finish: fitted };
@@ -123,11 +132,12 @@ export type CriticalPath = {
   links: Set<string>;
 };
 
-/** Works out how far each open task can slip, from the dates that `scheduleTasks` gave. */
-export function findCriticalPath(tasks: ScheduledTask[], dependencies: Dependency[], dates: Map<string, TaskDates>): CriticalPath {
+/** Works out how far each open task of the plan can slip, from the dates that `scheduleTasks` gave. */
+export function findCriticalPath(allTasks: ScheduledTask[], dependencies: Dependency[], dates: Map<string, TaskDates>): CriticalPath {
+  const tasks = allTasks.filter(isInPlan);
   const open = new Map(tasks.filter(({ status }) => status !== "Completed" && status !== "Cancelled").map((task) => [task.id, task]));
   const linksFrom = Map.groupBy(dependencies, ({ predecessor }) => predecessor);
-  const lastFinish = latest("", ...[...dates.values()].map(({ finish }) => finish));
+  const lastFinish = latest("", ...tasks.flatMap(({ id }) => dates.get(id)?.finish ?? []));
   const slack = new Map<string, number>();
 
   /** How many days the first task can slip before the link moves the second one, or null when the link moves nothing. */
@@ -167,10 +177,10 @@ export const findFinish = (plan: Plan): string | null => findLastDay(listMilesto
 
 const findLastDay = (tasks: BaselineTask[]): string | null => (tasks.length > 0 ? latest(...tasks.map(({ finish }) => finish)) : null);
 
-/** Today's plan in the shape that a baseline keeps. A Cancelled task has no dates, so it is left out. */
-export const copyPlan = (tasks: Pick<Task, "id" | "duration">[], dates: Map<string, TaskDates>): Plan =>
+/** Today's plan in the shape that a baseline keeps. A Cancelled task has no dates, so it is left out, and so are repeats. */
+export const copyPlan = (tasks: Pick<Task, "id" | "duration" | "repeat">[], dates: Map<string, TaskDates>): Plan =>
   Object.fromEntries(
-    tasks.flatMap(({ id, duration }) => {
+    tasks.filter(isInPlan).flatMap(({ id, duration }) => {
       const planned = dates.get(id);
       return planned ? [[id, { ...planned, duration }]] : [];
     }),

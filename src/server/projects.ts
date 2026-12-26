@@ -4,6 +4,7 @@ import type { Baseline, Bucket, Dependency, Goal, Member, Participant, Project, 
 import type { ProjectPlan } from "@/project-status";
 import { isAllowed } from "./config";
 import { database } from "./database";
+import { addDueRepeats, repeatColumn } from "./repeats";
 
 export const projectColumns = `projects.id, projects.name, projects.start_date::text as "startDate", projects.quiet_days as "quietDays"`;
 
@@ -29,7 +30,7 @@ export const taskColumns = `
    from dandori.subtasks where task_id = tasks.id) as subtasks,
   tasks.actual_start::text as "actualStart", tasks.actual_finish::text as "actualFinish",
   (select coalesce(json_agg(json_build_object('from', began_on, 'to', ended_on) order by id), '[]')
-   from dandori.pauses where task_id = tasks.id) as pauses`;
+   from dandori.pauses where task_id = tasks.id) as pauses,${repeatColumn}`;
 
 export const dependencyColumns = `
   dependencies.id, predecessor_id as predecessor, successor_id as successor, dependencies.type, dependencies.delay`;
@@ -94,10 +95,11 @@ export async function listPlans(person: Participant, projectId: string | null = 
 
 /**
  * A project's tasks, oldest first, or those of all this person's projects when it is null. There are none for someone who
- * isn't a member of it.
+ * isn't a member of it. Without a command's connection, it first adds the repeats of recurring tasks whose date has come.
  */
-export async function listTasks(person: Participant, projectId: string | null, db: Pick<PoolClient, "query"> = database()): Promise<Task[]> {
-  const { rows } = await db.query<Task>(
+export async function listTasks(person: Participant, projectId: string | null, db?: PoolClient): Promise<Task[]> {
+  if (!db) await addDueRepeats(person, projectId);
+  const { rows } = await (db ?? database()).query<Task>(
     `select ${taskColumns} from dandori.tasks
      join dandori.memberships on memberships.project_id = tasks.project_id
      where ($1::uuid is null or tasks.project_id = $1) and memberships.person_id = $2 order by tasks.created_at, tasks.id`,

@@ -1,11 +1,11 @@
-import { isMilestone, type ActivitySummary, type Subtask, type Task } from "@/model";
+import { isInPlan, isMilestone, type ActivitySummary, type Subtask, type Task } from "@/model";
 import { countDays, findMissedDay, type TaskDates } from "@/schedule";
 import { formatDay } from "@/ui/day";
 
 /** Something about a task that needs attention. */
 export type Flag = { name: "Blocked" | "Needs reviewer" | "Quiet" | "Late" | "Unplaced"; label: string };
 
-type FlaggedTask = Pick<Task, "status" | "duration" | "deadline" | "sprint"> &
+type FlaggedTask = Pick<Task, "status" | "duration" | "deadline" | "sprint" | "repeat"> &
   Pick<ActivitySummary, "blockedBy" | "lastDay"> & {
     needsReviewer: boolean;
     /** Whether a link leads into it or out of it. */
@@ -16,7 +16,7 @@ type FlaggedTask = Pick<Task, "status" | "duration" | "deadline" | "sprint"> &
 
 /** A task's flags, most pressing first. Where only one fits, it is the first. */
 export function listFlags(task: FlaggedTask, quietDays: number, today: string): Flag[] {
-  const { status, deadline, sprint, blockedBy, lastDay, needsReviewer, isLinked, dates } = task;
+  const { status, deadline, sprint, repeat, blockedBy, lastDay, needsReviewer, isLinked, dates } = task;
   const flags: Flag[] = [];
   if (blockedBy !== null) flags.push({ name: "Blocked", label: "Blocked" });
   const isOver = status === "Completed" || status === "Cancelled";
@@ -26,8 +26,10 @@ export function listFlags(task: FlaggedTask, quietDays: number, today: string): 
   if (isRunning && silence >= quietDays) flags.push({ name: "Quiet", label: silence === 1 ? "Quiet for 1 day" : `Quiet for ${silence} days` });
   const missedDay = dates && status !== "Completed" ? findMissedDay(dates, [deadline, sprint?.end ?? null]) : null;
   if (missedDay) flags.push({ name: "Late", label: `Late, ${missedDay === deadline ? "deadline" : "sprint ends"} ${formatDay(missedDay)}` });
+  // Other tasks are planned again each day that they are late, but a repeat stays due on the same day.
+  if (repeat && dates && !isOver && today > dates.finish) flags.push({ name: "Late", label: `Late, due ${formatDay(dates.finish)}` });
   // A milestone waits for tasks to lead to it, but it isn't work that someone forgot to plan.
-  if (!isLinked && status !== "Cancelled" && !isMilestone(task)) flags.push({ name: "Unplaced", label: "Unplaced" });
+  if (!isLinked && status !== "Cancelled" && !isMilestone(task) && isInPlan(task)) flags.push({ name: "Unplaced", label: "Unplaced" });
   return flags;
 }
 

@@ -48,6 +48,7 @@ function makeProject(viewer: Member, plan: Plan, links: Links = [], name = "Spri
       actualStart: null,
       actualFinish: null,
       pauses: [],
+      repeat: null,
       ...task,
     })),
     activity: Object.fromEntries(

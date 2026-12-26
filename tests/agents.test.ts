@@ -261,6 +261,7 @@ test("an agent reads a project and a task in full, with the dates and flags that
     bucket: "Venue",
     sprint: "Sprint 1",
     tags: ["urgent-call"],
+    repeats: null,
     flags: ["Blocked", "Needs reviewer", "Late, deadline 04/03/90"],
   };
   expect(task).toEqual({

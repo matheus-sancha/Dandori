@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { findLate, type Flag } from "@/flags";
-import { isMilestone, type Baseline, type BaselineTask, type Dependency, type DependencyType, type Member, type Task } from "@/model";
+import { isInPlan, isMilestone, type Baseline, type BaselineTask, type Dependency, type DependencyType, type Member, type Task } from "@/model";
 import { may } from "@/rights";
 import { copyPlan, countDays, countDrift, findCriticalPath, findFirstStart, type FirstStart, type TaskDates } from "@/schedule";
 import { Button, ButtonLink } from "@/ui/button";
@@ -13,6 +13,7 @@ import { describeShift, formatDay, formatPeriod } from "@/ui/day";
 import { EmptyState } from "@/ui/empty-state";
 import { CalendarIcon } from "@/ui/icons";
 import { Picker } from "@/ui/picker";
+import { describeRecurrence } from "@/ui/recurrence-words";
 import { Switch } from "@/ui/switch";
 import { TaskIcon } from "@/ui/status-icon";
 import { addDependency, removeDependency, undoChange, updateDependency, updateTask } from "../../actions";
@@ -207,6 +208,7 @@ function describe(task: Task, dates: TaskDates, slack: number | undefined, late:
   const facts = [describeDays(dates), isMilestone(task) ? milestoneStatus : status];
   if (status !== "Completed" && progress > 0) facts.push(`${progress}% done`);
   if (late) facts.push(late.label.toLowerCase());
+  if (task.repeat) facts.push(`repeats ${describeRecurrence(task.repeat.recurrence)}`);
   if (slack === 0) facts.push("no slack, so a delay moves the end of the project");
   else if (slack !== undefined) facts.push(slack === 1 ? "1 day of slack" : `${slack} days of slack`);
   return facts.join(", ");
@@ -312,13 +314,15 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop, onD
       // An end that can't go any further back stays where it is.
       if (moved.dates.finish !== row.dates.finish) onDrop(row.task, grip, moved);
     });
+  // A repeat can't be linked, so a link can't be dropped on one either.
+  const linkable = new Map(rows.filter(({ task }) => isInPlan(task)).map(({ task }) => [task.id, bars.get(task.id)!]));
   const holdLink = (task: string, link: DependencyType) =>
     hold({ task, link }, ({ to }) => {
-      const successor = findBarAt(bars, to);
+      const successor = findBarAt(linkable, to);
       if (successor && successor !== task) onDrawLink?.({ predecessor: task, successor, type: link });
     });
   const drawn = dragged && "link" in dragged.item ? dragged.item : null;
-  const target = drawn && findBarAt(bars, dragged!.to);
+  const target = drawn && findBarAt(linkable, dragged!.to);
   /** Where a link that is being drawn starts. */
   const findOrigin = ({ task, link }: { task: string; link: DependencyType }) => {
     const { left, right, row } = bars.get(task)!;
@@ -418,6 +422,7 @@ function Chart({ rows: savedRows, links, criticalLinks, zoom, today, onDrop, onD
                       </>
                     )}
                     {onDrawLink &&
+                      isInPlan(task) &&
                       linkEnds.map(({ link, side, hint }) => (
                         <span
                           key={link}

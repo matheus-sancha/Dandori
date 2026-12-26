@@ -138,6 +138,8 @@ export type Task = {
   actualFinish: string | null;
   /** Oldest first, and also those from before it started. */
   pauses: Pause[];
+  /** Which repeat it is of a recurring task, or null for a task that is in the plan. */
+  repeat: Repeat | null;
 };
 
 /**
@@ -147,6 +149,43 @@ export type Task = {
 export type Milestone = Task & { duration: 0 };
 
 export const isMilestone = <T extends Pick<Task, "duration">>(task: T): task is T & { duration: 0 } => task.duration === 0;
+
+/** In the order of a week. */
+export const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+export type Weekday = (typeof weekdays)[number];
+
+export const recurrenceUnits = ["day", "week", "month"] as const;
+
+/** On which fixed dates a task comes back: every so many days, weeks or months. */
+export type Recurrence = {
+  every: number;
+  unit: (typeof recurrenceUnits)[number];
+  /** The days it comes on in such a week, in the order of the week. Days and months have none. */
+  weekdays: Weekday[];
+  /** The day it is counted from, which is also the first date unless its weekday isn't chosen. */
+  start: string;
+  /** No repeat comes after this day. */
+  end: string | null;
+};
+
+/**
+ * What makes a task one of the repeats of a recurring task. It sits beside the plan: it has dates of its own, no links, no
+ * sprint, and counts in nothing. Only one repeat is open at a time.
+ */
+export type Repeat = {
+  /** An id that all repeats of the same recurring task share. */
+  series: string;
+  /** The fixed date it is for, on which it starts. */
+  date: string;
+  recurrence: Recurrence;
+  /** The id of whoever made the task recurring. */
+  createdBy: string;
+  /** The first fixed date that is still to become a repeat or to be skipped, or null when no more come. */
+  next: string | null;
+};
+
+/** Whether a task is part of the plan, which a repeat isn't. */
+export const isInPlan = (task: Pick<Task, "repeat">) => task.repeat === null;
 
 /** What a project is for, in a sentence. It is reached when its milestone completes. */
 export type Goal = {

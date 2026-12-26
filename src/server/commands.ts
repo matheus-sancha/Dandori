@@ -4,10 +4,12 @@ import {
   dependencyTypes,
   isMilestone,
   priorities,
+  recurrenceUnits,
   roles,
   subtaskStatuses,
   tagColors,
   taskStatuses,
+  weekdays,
   type Attachment,
   type Baseline,
   type Bucket,
@@ -19,13 +21,16 @@ import {
   type Participant,
   type Person,
   type Project,
+  type Recurrence,
+  type Repeat,
   type Sprint,
   type Subtask,
   type Tag,
   type Task,
   type TaskStatus,
 } from "@/model";
-import { may, mayChangeSubtask, mayReview, needsReviewer, type Action } from "@/rights";
+import { findFirstDate, findNextDate } from "@/recurrence";
+import { may, mayChangeRecurrence, mayChangeSubtask, mayReview, needsReviewer, type Action } from "@/rights";
 import { copyPlan, scheduleTasks, waitsOn } from "@/schedule";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { formatDay } from "@/ui/day";
@@ -45,6 +50,7 @@ import {
   projectColumns,
   taskColumns,
 } from "./projects";
+import { addDueRepeatsIn, skipMissedDates } from "./repeats";
 
 /*
  * Every change to a project goes through this file, whoever asks for it and from wherever. Each command checks the
@@ -119,6 +125,15 @@ const sprintStart = z.iso.date("Give the day the sprint starts, such as 2026-01-
 const sprintEnd = z.iso.date("Give the day the sprint ends, such as 2026-01-31.").describe("Its last day, YYYY-MM-DD");
 const unknownSprint = "There is no such sprint, or you aren't a member of its project.";
 const sprintId = z.uuid(unknownSprint);
+const wholeEvery = "How often it repeats has to be a whole number, 1 or more.";
+const recurrence = z.object({
+  every: z.number(wholeEvery).int(wholeEvery).min(1, wholeEvery).max(365, "A task can't repeat less often than every 365 days, weeks or months."),
+  unit: z.enum(recurrenceUnits, `A task can repeat every ${recurrenceUnits.join(", ")}.`),
+  /** Only used for weeks. */
+  weekdays: z.array(z.enum(weekdays, "There is no such weekday.")),
+  start: z.iso.date("Give the day it repeats from, such as 2026-01-31."),
+  end: z.iso.date("Give the last day it can repeat on, such as 2026-01-31.").nullable(),
+});
 const tagName = z.string().trim().min(1, "Give the tag a name.").max(50, "Keep the tag under 50 characters.");
 const tags = z.array(tagName).describe("Their names. An agent can only use tags that exist");
 const noSuchTag = "There is no such tag.";
@@ -181,6 +196,9 @@ export const pickBaselineInput = z.object({ baselineId });
 export const claimTaskInput = z.object({ taskId });
 export const setTaskStatusInput = z.object({ taskId, status });
 export const setReviewerInput = z.object({ taskId, reviewer: z.uuid("A task's reviewer has to be a member of its project.").nullable() });
+export const makeRecurringInput = z.object({ taskId, ...recurrence.shape, ...recurrence.pick({ weekdays: true, end: true }).partial().shape });
+export const changeRecurrenceInput = z.object({ taskId, ...recurrence.partial().shape });
+export const stopRecurrenceInput = z.object({ taskId });
 export const reviewInput = z.object({ taskId });
 export const correctActualDatesInput = z.object({ taskId, ...z.object({ actualStart: actualDate, actualFinish: actualDate }).partial().shape });
 export const addDependencyInput = z.object({
@@ -432,6 +450,7 @@ export function updateTask(author: Participant, input: z.input<typeof updateTask
     }
     const { earliestStart = before.earliestStart, deadline = before.deadline } = fields;
     if ([duration, progress, fields.earliestStart, sprint, fields.assign].some((given) => given !== undefined)) refuseMilestone(before);
+    if (before.repeat && [fields.earliestStart, fields.deadline, sprint].some(Boolean)) throw new Refusal(onFixedDates);
     if (progress !== undefined && before.status === "Completed") {
       throw new Refusal("A Completed task is always at 100%. Move it to another status to change its progress.");
     }
@@ -490,6 +509,7 @@ export function undoChange(author: Participant, input: z.input<typeof undoChange
     if (draggedFields.some((field) => changes[field] && changes[field].to !== before[field])) {
       throw new Refusal("The task's duration or earliest start has changed again since, so that can't be undone any more.");
     }
+    if (before.repeat && changes.earliestStart) throw new Refusal(onFixedDates);
     const { duration, earliestStart } = { ...before, ...Object.fromEntries(Object.entries(changes).map(([field, { from }]) => [field, from])) };
     await db.query("update dandori.tasks set duration = $2, earliest_start = $3 where id = $1", [taskId, duration, earliestStart]);
     const task = await readTask(db, taskId);
@@ -746,6 +766,7 @@ async function moveByHand(db: PoolClient, author: Participant, role: Member["rol
   if (before.reviewer && status === "Completed" && before.status !== "Completed" && !isVerdict) {
     throw new Refusal(`${await nameReviewer(db, author, before)} has to approve this task first. Move it to In Review to hand it over.`);
   }
+  if (before.repeat && isClosed(before.status) && !isClosed(status)) await refuseSecondOpenRepeat(db, before.id, before.repeat);
   const isReplanned = status === "Not Started" && before.status !== "Completed";
   if (isMilestone(before) && status !== "Cancelled" && !isReplanned) {
     throw new Refusal("A milestone completes by itself, once everything before it is done. By hand it can only be cancelled and planned again.");
@@ -758,6 +779,9 @@ async function moveByHand(db: PoolClient, author: Participant, role: Member["rol
   }
   const task = await moveTask(db, before, status);
   const entries = [describeTaskChange(nameMove(before, status), before, task), ...(await settleMilestones(db, author, task.projectId))];
+  if (before.repeat && isClosed(status) && !isClosed(before.status)) {
+    entries.push(describeSkippedDates(task, await skipMissedDates(db, before.repeat)));
+  }
   return { value: await readTask(db, before.id), entries };
 }
 
@@ -771,6 +795,72 @@ function nameMove({ status: from, reviewer }: Task, to: TaskStatus): string {
   if (reviewer && from === "In Review" && to === "Completed") return "approved the task";
   if (reviewer && from === "In Review" && to === "On Going") return "sent the task back";
   return "moved the task";
+}
+
+/**
+ * Makes a task the first repeat of a recurring one. From then on it sits beside the plan, on fixed dates. The next repeat
+ * is there from the first fixed date after this one is closed.
+ */
+export function makeRecurring(author: Participant, input: z.input<typeof makeRecurringInput>): Promise<Outcome<Task>> {
+  return change(author, makeRecurringInput, input, async (db, { taskId, ...rule }) => {
+    const { task: before, role } = await enterMove(db, author, taskId);
+    if (!may({ id: author.id, role }, "add tasks")) throw new Refusal(refusals["add tasks"]);
+    if (isMilestone(before)) throw new Refusal("A milestone is a moment in the plan, so it can't repeat.");
+    if (before.repeat) throw new Refusal("This task already repeats.");
+    if (isClosed(before.status)) throw new Refusal(`This task is ${before.status}. Move it to another status first.`);
+    const links = await listDependencies(author, before.projectId, db);
+    if (links.some(({ predecessor, successor }) => predecessor === taskId || successor === taskId)) {
+      throw new Refusal("A linked task moves with the plan, so it can't repeat on fixed dates. Remove its links first.");
+    }
+    const recurrence = checkRecurrence({ weekdays: [], end: null, ...rule });
+    const date = findFirstDate(recurrence);
+    if (!date) throw new Refusal(endsTooEarly);
+    const { rows } = await db.query<{ id: string }>(
+      `insert into dandori.recurrences (project_id, every, unit, weekdays, starts_on, ends_on, next_on, created_by)
+       values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+      [before.projectId, ...listRule(recurrence), findNextDate(recurrence, date), author.id],
+    );
+    await db.query(
+      `update dandori.tasks set recurrence_id = $2, repeats_on = $3, earliest_start = null, deadline = null, sprint_id = null where id = $1`,
+      [taskId, rows[0]!.id, date],
+    );
+    const task = await readTask(db, taskId);
+    return { value: task, entries: [describeTaskChange("made the task recurring", before, task)] };
+  });
+}
+
+/**
+ * Changes how often a task repeats, from tomorrow on. The repeat that is open keeps its date, unless that is still to come
+ * and nobody has started on it. A task that was stopped repeats again.
+ */
+export function changeRecurrence(author: Participant, input: z.input<typeof changeRecurrenceInput>): Promise<Outcome<Task>> {
+  return change(author, changeRecurrenceInput, input, async (db, { taskId, ...fields }) => {
+    const { task: before, repeat, open, entries } = await enterRecurrence(db, author, taskId);
+    const recurrence = checkRecurrence({ ...repeat.recurrence, ...fields });
+    let last = today();
+    if (open?.repeat && open.repeat.date > last) {
+      const date = open.status === "Not Started" ? findNextDate(recurrence, last) : open.repeat.date;
+      if (!date) throw new Refusal(endsTooEarly);
+      await db.query("update dandori.tasks set repeats_on = $2 where id = $1", [open.id, date]);
+      last = date;
+    }
+    await db.query(
+      `update dandori.recurrences set every = $2, unit = $3, weekdays = $4, starts_on = $5, ends_on = $6, next_on = $7 where id = $1`,
+      [repeat.series, ...listRule(recurrence), findNextDate(recurrence, last)],
+    );
+    const task = await readTask(db, taskId);
+    return { value: task, entries: [describeTaskChange("changed how the task repeats", before, task), ...entries] };
+  });
+}
+
+/** Lets no more repeats come. Those that are there stay beside the plan, also one that is still open. */
+export function stopRecurrence(author: Participant, input: z.input<typeof stopRecurrenceInput>): Promise<Outcome<Task>> {
+  return change(author, stopRecurrenceInput, input, async (db, { taskId }) => {
+    const { task: before, repeat, entries } = await enterRecurrence(db, author, taskId);
+    await db.query("update dandori.recurrences set next_on = null where id = $1", [repeat.series]);
+    const task = await readTask(db, taskId);
+    return { value: task, entries: [describeTaskChange("stopped the task from repeating", before, task), ...entries] };
+  });
 }
 
 /** Corrects the days a task really started and finished, when its status was changed on another day. */
@@ -814,6 +904,9 @@ export function addDependency(author: Participant, input: z.input<typeof addDepe
 async function insertLink(db: PoolClient, author: Participant, projectId: string, link: Omit<Dependency, "id">) {
   const { predecessor, successor, type, delay } = link;
   await refuseStartOfMilestone(db, successor, type);
+  for (const { title, repeat } of [await readTask(db, predecessor), await readTask(db, successor)]) {
+    if (repeat) throw new Refusal(`"${title}" repeats on fixed dates, so it can't be linked to other tasks.`);
+  }
   const dependencies = await listDependencies(author, projectId, db);
   if (dependencies.some((link) => [link.predecessor, link.successor].every((id) => id === predecessor || id === successor))) {
     throw new Refusal("These two tasks are already linked. Change that link instead.");
@@ -996,6 +1089,14 @@ const describeTaskChange = (action: string, before: Task, after: Task): NewEntry
   changes: differences(before, after),
 });
 
+/** On the repeat that was open on those dates. */
+const describeSkippedDates = ({ projectId, id }: Task, dates: string[]): NewEntry => ({
+  projectId,
+  taskId: id,
+  action: "skipped repeats",
+  changes: dates.length > 0 ? { skippedDates: { from: null, to: dates } } : {},
+});
+
 const describeSubtaskChange = (task: Task, action: string, before: Subtask, after: Subtask): NewEntry => ({
   projectId: task.projectId,
   taskId: task.id,
@@ -1112,11 +1213,35 @@ async function enterTask(
 }
 
 /**
- * A task to move to another status, with the whole project locked, because that can settle its milestones. It is for
- * `moveByHand`, which checks the rights.
+ * A task to move to another status, with the whole project locked, because that can settle its milestones and decides when
+ * a recurring one comes back. Whoever calls it checks the rights, as `moveByHand` does.
  */
-const enterMove = async (db: PoolClient, person: Participant, id: string) =>
-  lockTask(db, person, await findProjectOf(db, person, id), id, "update");
+async function enterMove(db: PoolClient, person: Participant, id: string) {
+  const projectId = await findProjectOf(db, person, id);
+  await lockProject(db, person, projectId, "update");
+  // The page that this is asked from can be from yesterday.
+  await addDueRepeatsIn(db, projectId);
+  return lockTask(db, person, projectId, id, "update");
+}
+
+/**
+ * One of the repeats of a recurring task, to change how often it comes, with the repeat that is open now. The dates that
+ * passed until now are skipped, because what comes next no longer follows from them, with an entry that says so.
+ */
+async function enterRecurrence(db: PoolClient, person: Participant, id: string) {
+  const { task, role } = await enterMove(db, person, id);
+  if (!task.repeat) throw new Refusal("This task doesn't repeat.");
+  if (!mayChangeRecurrence({ id: person.id, role }, task.repeat)) {
+    throw new Refusal("Only the project's Lead and whoever made this task repeat can change or stop that.");
+  }
+  const { rows } = await db.query<Task>(
+    `select ${taskColumns} from dandori.tasks where recurrence_id = $1 and status not in ('Completed', 'Cancelled')`,
+    [task.repeat.series],
+  );
+  const open = rows[0];
+  const entries = open ? [describeSkippedDates(open, await skipMissedDates(db, task.repeat))] : [];
+  return { task, repeat: task.repeat, open, entries };
+}
 
 async function findProjectOf(db: PoolClient, person: Participant, taskId: string): Promise<string> {
   const projectId = await findProjectId(person, taskId, db);
@@ -1261,7 +1386,7 @@ async function settleMilestones(db: PoolClient, author: Participant, projectId: 
   const { rows } = await db.query<Task>(`select ${taskColumns} from dandori.tasks where project_id = $1 order by created_at, id`, [projectId]);
   const tasks = new Map(rows.map((task) => [task.id, task]));
   const isDone = (task: Task): boolean => {
-    if (!isMilestone(task) || task.status === "Cancelled") return task.status === "Completed" || task.status === "Cancelled";
+    if (!isMilestone(task) || task.status === "Cancelled") return isClosed(task.status);
     const before = linksInto.get(task.id) ?? [];
     return before.length > 0 && before.every(({ predecessor }) => isDone(tasks.get(predecessor)!));
   };
@@ -1273,6 +1398,31 @@ async function settleMilestones(db: PoolClient, author: Participant, projectId: 
     entries.push(describeTaskChange(action, milestone, settled));
   }
   return entries;
+}
+
+/** Whether nothing is left to do on a task. The next repeat of a recurring one can come then. */
+const isClosed = (status: TaskStatus) => status === "Completed" || status === "Cancelled";
+
+const onFixedDates = "A recurring task starts and is due on fixed dates, so it has no earliest start, deadline or sprint.";
+const endsTooEarly = "It would end before the first date it repeats on. Pick a later last day.";
+
+/** Puts a recurrence in the shape that the model has, or refuses it. */
+function checkRecurrence(recurrence: Recurrence): Recurrence {
+  if (recurrence.unit !== "week") return { ...recurrence, weekdays: [] };
+  if (recurrence.weekdays.length === 0) throw new Refusal("Pick at least one weekday to repeat on.");
+  return { ...recurrence, weekdays: weekdays.filter((day) => recurrence.weekdays.includes(day)) };
+}
+
+/** What a recurrence is saved as, in the order that both queries write it in. */
+const listRule = ({ every, unit, weekdays, start, end }: Recurrence) => [every, unit, weekdays, start, end];
+
+/** For opening a repeat again. */
+async function refuseSecondOpenRepeat(db: PoolClient, id: string, { series }: Repeat) {
+  const { rowCount } = await db.query(
+    "select from dandori.tasks where recurrence_id = $1 and repeats_on > (select repeats_on from dandori.tasks where id = $2)",
+    [series, id],
+  );
+  if (rowCount) throw new Refusal("The next repeat of this task is already there, and only one is open at a time.");
 }
 
 /** Whether the work on a task is done, which it can't be while a subtask is open. */

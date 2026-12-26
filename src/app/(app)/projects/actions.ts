@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import type { Outcome, Role, Task, TaskStatus } from "@/model";
+import type { Outcome, Recurrence, Role, Task, TaskStatus } from "@/model";
 import { listActivity } from "@/server/activity";
 import * as commands from "@/server/commands";
 import { requirePerson } from "@/server/people";
@@ -76,6 +76,18 @@ export async function setTaskStatus({ projectId, id }: TaskAddress, status: Task
 
 export async function setReviewer({ projectId, id }: TaskAddress, reviewer: string | null) {
   return show(await commands.setReviewer(await requireBoardUser(projectId), { taskId: id, reviewer }));
+}
+
+export async function makeRecurring({ projectId, id }: TaskAddress, recurrence: Recurrence) {
+  return show(await commands.makeRecurring(await requireBoardUser(projectId), { taskId: id, ...recurrence }));
+}
+
+export async function changeRecurrence({ projectId, id }: TaskAddress, recurrence: Recurrence) {
+  return show(await commands.changeRecurrence(await requireBoardUser(projectId), { taskId: id, ...recurrence }));
+}
+
+export async function stopRecurrence({ projectId, id }: TaskAddress) {
+  return show(await commands.stopRecurrence(await requireBoardUser(projectId), { taskId: id }));
 }
 
 export async function submitForReview({ projectId, id }: TaskAddress) {
