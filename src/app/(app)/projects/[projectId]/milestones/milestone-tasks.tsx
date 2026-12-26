@@ -55,6 +55,7 @@ export function MilestoneTasks({ view, projectTasks, milestone, canChange, addre
           {before.map((task) => {
             const address = addressOf(task.id);
             const finish = dates.get(task.id)?.finish;
+            const assignees = findAssignees(task, members);
             return (
               <li key={task.id} className={`${styles.row} ${styles.task}`}>
                 {isMilestone(task) ? (
@@ -65,7 +66,8 @@ export function MilestoneTasks({ view, projectTasks, milestone, canChange, addre
                 <Link href={address} prefetch={false} onNavigate={openInPage(address)}>
                   {task.title}
                 </Link>
-                {!isMilestone(task) && <People assignees={findAssignees(task, members)} />}
+                {/* The sign for nobody looks like a button, and only the title is a link here. */}
+                {assignees.length > 0 && <People assignees={assignees} />}
                 {finish && (
                   <span className={styles.due} data-late={findLate(flagsOf(task)) !== undefined} title="Planned finish">
                     {formatDay(finish)}
