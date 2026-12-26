@@ -152,6 +152,14 @@ test("a Paused task holds what waits on it, and finishes a day later for each da
   expect(plan({ ...paused, actualStart: null }, "2026-06-10")).toEqual({ A: "06-10 to 06-14", B: "06-15 to 06-15" });
 });
 
+test("a pause that nobody ended counts only while the task is Paused", () => {
+  const task = { duration: 5, actualStart: "2026-06-01", pauses: [{ from: "2026-06-02", to: "2026-06-04" }, { from: "2026-06-04", to: null }] };
+  expect(schedule({ A: { ...task, status: "Paused" } }, [], { today: "2026-06-06" })).toEqual({ A: "06-01 to 06-09" });
+  for (const status of ["On Going", "In Review"] as const) {
+    expect(schedule({ A: { ...task, status } }, [], { today: "2026-06-06" })).toEqual({ A: "06-01 to 06-07" });
+  }
+});
+
 test("only the paused days after a task started count, also when its start is corrected later", () => {
   const finish = (actualStart: string, to: string | null) => {
     const status = to ? "On Going" : "Paused";
