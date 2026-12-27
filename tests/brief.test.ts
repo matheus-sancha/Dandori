@@ -66,7 +66,6 @@ const brief = (...projects: BriefProject[]) => listBrief(projects, today).map(({
 
 test("what needs someone says why, with reviews first and the work of the Lead last", () => {
   const plan: Plan = {
-    unlinked: { assignees: ["grace"] },
     "no reviewer": { assignees: ["scout", "grace"] },
     quiet: { ...running, assignees: ["ada"], activity: { lastDay: "2026-03-05" } },
     blocked: { ...running, assignees: ["ada"], activity: { blockedBy: "Which hall?", lastDay: "2026-03-01" } },
@@ -81,7 +80,6 @@ test("what needs someone says why, with reviews first and the work of the Lead l
     "Needs you: blocked, Blocked: Which hall?",
     "Needs you: quiet, Quiet for 5 days, post a note",
     "Needs you: no reviewer, Pick a reviewer for the work of Scout",
-    "Needs you: unlinked, Not linked to the plan yet",
   ]);
 });
 
@@ -93,6 +91,19 @@ test("what only the Lead can solve doesn't need anyone else, and neither does wh
     review: { ...inReview, assignees: ["scout"], reviewer: "ada" },
   };
   expect(brief(makeProject(grace, plan))).toEqual([]);
+});
+
+test("a task that isn't linked to the plan doesn't need the Lead, also when they will review it later", () => {
+  const plan: Plan = {
+    "theirs to review": { assignees: ["scout"], reviewer: "ada" },
+    "being made": { ...running, assignees: ["scout"], reviewer: "ada" },
+    "someone else's": { assignees: ["grace"] },
+    mine: { assignees: ["ada"] },
+    "nobody's": {},
+  };
+  expect(brief(makeProject(ada, plan))).toEqual(["Up next: mine, Ready to start", "Free to pick up: nobody's, 1 day"]);
+  const handedIn = { ...plan, "theirs to review": { ...inReview, assignees: ["scout"], reviewer: "ada" } };
+  expect(brief(makeProject(ada, handedIn))[0]).toBe("Needs you: theirs to review, Scout is waiting for your review");
 });
 
 test("the daily email is about reviews, blocked tasks and agents without a reviewer, and not about Quiet or Unplaced tasks", () => {
