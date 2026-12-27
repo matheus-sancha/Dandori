@@ -26,7 +26,7 @@ Pictures: `chart.png`, `chart-dark.png`, `chart-open.png`, `phone-chart.png`, `p
 
 ### A card
 
-- 208 px wide, on `--surface` with `--line`, `--corner-large` and `--shadow-low`. A hanging card is narrower by its indent. After the third level the indent stops growing.
+- 208 px wide, on `--surface` with `--line`, `--corner-large` and `--shadow-low`. A hanging card is narrower by its indent. After the third level each further indent is only 8 px.
 - It shows the agent's hexagon, its name, "Agent of …" when it is someone else's, and one status:
 
 | Status | Look |
@@ -42,7 +42,7 @@ Pictures: `chart.png`, `chart-dark.png`, `chart-open.png`, `phone-chart.png`, `p
 ### The team's work on GitHub
 
 - One card with a dashed edge in `--text-soft` and a square picture in `--accent-soft`, with `RepeatIcon`. It is no agent, so it is no hexagon. Under its name it says "From GitHub".
-- Its name is **Hourly run** when its claims can be told apart from those of live sessions, and **Team** when they can't. Today both write the same comment, `Claimed by session <id>`, so it says Team until that changes in MS-Home.
+- Its name is **Team**. The ticket wants **Hourly run** once its claims can be told apart from those of live sessions, but both write the same comment, `Claimed by session <id>`, until that changes in MS-Home.
 - Open, it lists each claimed item: its title, its repo, and "Being built" or "Being reviewed" with "started 25 minutes ago", counted from the claim. "Being reviewed" is an item with an open pull request that has no fix pending after its last verdict. Each links to GitHub in a new tab.
 - It is there only for the person whose team it is, and only when they chose a repo in Settings.
 

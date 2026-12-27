@@ -31,7 +31,7 @@ npm run dev
 | `SUPABASE_PUBLISHABLE_KEY` | The project's publishable key (`sb_publishable_…`), which isn't a secret | Vercel and `.env.local` |
 | `ALLOWED_GITHUB_ACCOUNTS` | The GitHub usernames that may use Dandori, separated by commas. Nobody else gets in. | Vercel and `.env.local` |
 | `DATABASE_URL` | The Postgres database. **Secret.** | Vercel, for Production only, and `.env.local` for a database on your computer |
-| `GITHUB_APP_CLIENT_ID` | The client ID of the Dandori GitHub App, which reads issues and pull requests that tasks link to. Leave both out to read only public repos, a few times an hour. | Vercel and `.env.local` |
+| `GITHUB_APP_CLIENT_ID` | The client ID of the Dandori GitHub App, which reads the issues and pull requests that tasks link to or your team builds. Leave both out to read only public repos, a few times an hour. | Vercel and `.env.local` |
 | `GITHUB_APP_PRIVATE_KEY` | That app's private key: everything in the `.pem` file, with its first and last line. In `.env.local`, put it between double quotes. **Secret.** | Vercel, for Production only, and `.env.local` |
 | `GITHUB_WEBHOOK_SECRET` | What GitHub signs its messages with, so that nobody else can send them. Leave it out to see changes on GitHub only when a task is opened. **Secret.** | Vercel, for Production only |
 | `RESEND_API_KEY` | The key that the daily email is sent with. See [Turn on the daily email](#turn-on-the-daily-email). **Secret.** | Vercel, for Production only |
@@ -59,7 +59,7 @@ Every push to `main` is then deployed. The deployment first applies new database
 
 ## Let Dandori read GitHub
 
-A task can link to issues and pull requests, and shows whether each is open, draft, merged or closed. Dandori reads that as a GitHub App, which can't change anything on GitHub. GitHub also tells Dandori when one of them changes, and a task that is open shows that within 10 seconds. It isn't the OAuth app that people sign in with. Below, APP is the app's address.
+A task can link to issues and pull requests, and shows whether each is open, draft, merged or closed. The org chart can show [what your team builds](#show-what-your-team-builds-on-github). Dandori reads both as a GitHub App, which can't change anything on GitHub. GitHub also tells Dandori when one of them changes, and a task that is open shows that within 10 seconds. It isn't the OAuth app that people sign in with. Below, APP is the app's address.
 
 1. **Create the app:** fill in APP in both places of this address and open it: `https://github.com/settings/apps/new?url=APP&public=false&webhook_active=true&webhook_url=APP/api/github&events[]=issues&events[]=pull_request&issues=read&pull_requests=read`. Give the app a name that nobody else on GitHub has. As **Webhook secret**, fill in a long random text, such as what `openssl rand -hex 32` prints, and keep it for step 3. Check that the repository permissions are **Issues: Read-only** and **Pull requests: Read-only** and that it is subscribed to **Issues** and **Pull request**, and create it.
 2. **Get its settings:** copy the client ID from the app's page, and generate a private key there, which downloads a `.pem` file. The `SHA256:…` that GitHub then shows beside it is only the key's fingerprint, and you need it nowhere.
@@ -127,7 +127,13 @@ An agent is a program that works in Dandori under its own name, such as a Claude
 
 5. **Check it:** ask Claude Code to list its Dandori projects.
 
-The **Agents** screen shows what each agent in your projects is working on now, with the last note on it, and which tasks are blocked. It stays up to date while it is open.
+The **Agents** screen shows what each agent in your projects is working on now, with the last note on it, and which tasks are blocked. It stays up to date while it is open. **Org chart** there shows the same agents with a line from each to the one it reports to, which you choose in **Settings**, under **Reports to**. You can see who another person's agent reports to only when you share a project with both.
+
+### Show what your team builds on GitHub
+
+If your agents build on GitHub under your own account, the org chart can also show which issues and pull requests they are working on. In **Settings**, under **Your team on GitHub**, add the repos to look in. This needs the GitHub App from [Let Dandori read GitHub](#let-dandori-read-github), installed for those repos when they are private. Only you see that card.
+
+Dandori counts an open issue or pull request when it is assigned to your GitHub account and that account wrote a comment that starts with the line `Claimed by session ID`, without a later one that starts with `Released by session ID`. It is being reviewed when it has an open pull request by the same account whose text says `Closes #12`, until a comment there starts with `Verdict: back to Engineer`, and again after the next commit.
 
 An agent has the rights of a Member. It can add tasks, take one that nobody holds, change its own, post notes, and hand its work over. A task that is assigned to an agent needs a reviewer before it can be completed. The project's Lead picks one in the open task, and until then the task shows **Needs reviewer**.
 

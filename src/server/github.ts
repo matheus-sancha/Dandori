@@ -75,6 +75,27 @@ export function readGitHubMessage(event: string | null, message: string): (GitHu
   return messages[event].parse(JSON.parse(message));
 }
 
+/** How many things GitHub puts on a page of a list, at most. */
+const pageLength = 100;
+
+/**
+ * A way to read lists in a repo, such as `issues?state=open`, from their first page to their last. It answers null for a
+ * repo that isn't there, or is private and without the app. When GitHub can't be asked, it throws.
+ */
+export async function openRepo(repo: string, signal: AbortSignal): Promise<(path: string) => Promise<unknown[] | null>> {
+  const token = await findToken(repo, signal);
+  return async (path) => {
+    const found: unknown[] = [];
+    for (let page = 1; ; page++) {
+      const answer = await ask(`/repos/${repo}/${path}${path.includes("?") ? "&" : "?"}per_page=${pageLength}&page=${page}`, { token, signal });
+      if (answer === null) return null;
+      const items = z.array(z.unknown()).parse(answer);
+      found.push(...items);
+      if (items.length < pageLength) return found;
+    }
+  };
+}
+
 /**
  * What to read a repo with: the app's token where it is installed. Elsewhere any other token of the app does for a public
  * repo, because GitHub answers few questions an hour without one. Without the app there is none.
