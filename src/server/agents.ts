@@ -28,8 +28,8 @@ const tokenStart = "dandori_";
 export const isAgentToken = (token: string) => token.startsWith(tokenStart);
 
 /** 256 random bits can't be guessed, so a fast hash protects them. */
-const createToken = () => tokenStart + randomBytes(32).toString("base64url");
-const hashToken = (token: string) => hash("sha256", token);
+export const createToken = (start = tokenStart) => start + randomBytes(32).toString("base64url");
+export const hashToken = (token: string) => hash("sha256", token);
 
 /** The agent that this token belongs to now. A replaced or revoked token has none, and neither has one of an owner who may no longer use Dandori. */
 export async function getAgent(token: string): Promise<Agent | null> {

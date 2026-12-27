@@ -2,11 +2,11 @@ import { createMcpHandler } from "mcp-handler";
 import { registerTools } from "@/mcp/tools";
 import type { Participant } from "@/model";
 import { mcpMetadataUrl } from "@/server/config";
-import { getCaller } from "@/server/people";
+import { getCaller, readToken } from "@/server/people";
 import { SignInUnavailableError } from "@/server/session";
 
 async function handle(request: Request): Promise<Response> {
-  const token = request.headers.get("authorization")?.match(/^Bearer +(\S+)$/i)?.[1];
+  const token = readToken(request);
   if (!token) return askToSignIn();
 
   let caller: Participant | null;

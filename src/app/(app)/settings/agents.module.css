@@ -10,6 +10,11 @@
   box-shadow: var(--shadow-low);
 }
 
+/* Under the card before it. */
+section + .card {
+  margin-top: 16px;
+}
+
 .card > p {
   color: var(--text-soft);
 }

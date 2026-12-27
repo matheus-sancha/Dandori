@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { Participant, Person } from "@/model";
-import { getAgent, isAgentToken } from "./agents";
+import { getAgent, hashToken, isAgentToken } from "./agents";
 import { getAppName } from "./apps";
 import { isAllowed } from "./config";
 import { database } from "./database";
@@ -48,6 +48,15 @@ export async function getCaller(token: string): Promise<Participant | null> {
   const person = app && (await findAllowedPerson(signIn.userId));
   return person ? { ...person, app } : null;
 }
+
+/** Whose schedule key this is now. A replaced or revoked key is nobody's, and neither is one of a person who may no longer use Dandori. */
+export async function getScheduleKeyOwner(key: string): Promise<Person | null> {
+  const { rows } = await database().query<Pick<Person, "id">>("select id from dandori.people where schedule_key_hash = $1", [hashToken(key)]);
+  return rows[0] ? findAllowedPerson(rows[0].id) : null;
+}
+
+/** The token or key that a request carries, or null when it has none. */
+export const readToken = (request: Request): string | null => request.headers.get("authorization")?.match(/^Bearer +(\S+)$/i)?.[1] ?? null;
 
 /** Everyone who may use Dandori and whose email address is known. An agent has none. */
 export async function listPeopleToEmail(): Promise<{ person: Person; email: string }[]> {
