@@ -112,6 +112,7 @@ test("the answer has these fields of a task and no others", async () => {
   done(await postNote(ada, { taskId: task.id, text: "Nobody answers.", isBlocked: true }));
 
   const response = await ask(key);
+  expect(response.headers.get("cache-control")).toBe("no-store");
   expect(await response.json()).toEqual({
     tasks: [
       {
@@ -135,6 +136,8 @@ test("only open tasks with an issue are in the answer, and only of the projects 
     done(await setTaskStatus(ada, { taskId: (await addTask(status)).id, status }));
   }
   await addTask("Without an issue", { githubLinks: [] });
+  // Its address says what it is, before GitHub has told anything.
+  await addTask("With the address of a pull request", { githubLinks: ["https://github.com/ada-l/fair/pull/9"] });
   await addTask("With a pull request", { githubLinks: ["ada-l/fair#7"] });
   await addTask("With both", { githubLinks: ["ada-l/fair#7", "ada-l/fair#8"] });
   const told = { title: "Add the map", state: "open" as const, changedAt: "2026-03-01T10:00:00Z" };
@@ -250,7 +253,10 @@ test("with the key every page and every other route answers as it does without a
   }
 
   const refused = await initialize(app.url, key);
-  expect([refused.status, await refused.text()]).toEqual([401, await (await initialize(app.url)).text()]);
+  const signedOut = await initialize(app.url);
+  expect([refused.status, await refused.text()]).toEqual([401, await signedOut.text()]);
+  // As for every token that isn't good, the header also says so.
+  expect(refused.headers.get("www-authenticate")).toBe(signedOut.headers.get("www-authenticate")!.replace("Bearer ", 'Bearer error="invalid_token", '));
   expect(await readEverything()).toEqual(before);
 });
 

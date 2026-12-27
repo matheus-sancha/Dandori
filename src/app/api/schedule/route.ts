@@ -6,5 +6,5 @@ export async function GET(request: Request): Promise<Response> {
   const key = readToken(request);
   const owner = key && (await getScheduleKeyOwner(key));
   if (!owner) return new Response("The schedule key is missing or wrong.", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
-  return Response.json({ tasks: await listPlannedTasks(owner) });
+  return Response.json({ tasks: await listPlannedTasks(owner) }, { headers: { "Cache-Control": "no-store" } });
 }

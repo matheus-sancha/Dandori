@@ -110,6 +110,29 @@ test("someone who signed in before the daily email gets it at the address that S
   ]);
 });
 
+test("a link from before Dandori kept what it is counts as a pull request when only that can have its state", async () => {
+  const migrations = new URL("../db/migrations/", import.meta.url);
+  await cp(migrations, folder, { recursive: true });
+  await rm(new URL("0021_schedule_key.sql", folder));
+  await migrate(database.url, folder);
+  await query(database.url, "insert into dandori.projects (name, start_date) values ('Spring fair', '2026-12-01')");
+  await query(database.url, "insert into dandori.tasks (project_id, title) select id, 'Book the hall' from dandori.projects");
+  await query(
+    database.url,
+    `insert into dandori.github_links (task_id, repo, number, title, state)
+     select tasks.id, 'ada-l/fair', number, 'Add the map', state
+     from dandori.tasks, (values (1, 'open'), (2, 'closed'), (3, 'draft'), (4, 'merged')) as links (number, state)`,
+  );
+
+  expect(await migrate(database.url, migrations)).toEqual(["0021_schedule_key.sql"]);
+  expect(await query(database.url, "select state, is_pull_request as kind from dandori.github_links order by number")).toEqual([
+    { state: "open", kind: null },
+    { state: "closed", kind: null },
+    { state: "draft", kind: true },
+    { state: "merged", kind: true },
+  ]);
+});
+
 test("a Supabase database has to prove who it is, and one on your computer doesn't", () => {
   const address = "postgres://postgres.abc:pw@aws-0-sa-east-1.pooler.supabase.com:6543/postgres";
   for (const url of [address, `${address}?sslmode=no-verify`, `${address}?ssl=false`, `${address}?sslrootcert=other.crt`]) {

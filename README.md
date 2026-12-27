@@ -144,8 +144,8 @@ If a token gets out, or you no longer use an agent, open **Settings** and give t
 A schedule key lets a program ask Dandori which tasks are due to start, such as a scheduled job that then starts the work. The key can't do anything else, so it suits a program that runs with nobody watching. Below, APP is the app's address.
 
 1. **Create it:** open the menu under your name, choose **Settings**, and under **Schedule key** choose **Create key**. Copy the key, which is shown only once. You have one key at a time: **New key** replaces it.
-2. **Keep it out of files:** put it in an environment variable where the program runs, for example `DANDORI_SCHEDULE_KEY`.
-3. **Ask with it:**
+2. **Give it only to the program:** where the program runs, look first for a secret that is added only to requests to APP. The program itself then never has the key. Where there is no such thing, use an environment variable, for example `DANDORI_SCHEDULE_KEY`. Everything that runs there can read that, also the install script of a package. Never put the key in a file.
+3. **Ask with it.** With an environment variable:
 
    ```sh
    curl --fail --header "Authorization: Bearer $DANDORI_SCHEDULE_KEY" APP/api/schedule
@@ -175,9 +175,9 @@ The answer has the tasks that aren't Completed or Cancelled and link to a GitHub
 - `isWaiting` says whether a task that it waits on isn't Completed or Cancelled yet, whatever kind of link is between them.
 - `isDue` is true when the task is Not Started, its planned start is today or earlier in the time zone of `TIME_ZONE`, and it isn't waiting.
 - `agents` has the agents that it is assigned to. It is empty when only people are, or nobody is.
-- A link whose kind Dandori doesn't know yet counts as an issue. It learns from GitHub that a link is a pull request when someone opens the task, or when GitHub sends a change.
+- A link that was added by the address of a pull request, `github.com/owner/repo/pull/12`, doesn't count as an issue. One that was added in another way, such as `owner/repo#12`, counts as an issue until GitHub has told Dandori that it is a pull request. That happens when someone opens the task, or when GitHub sends a change.
 - Asking changes nothing, so it doesn't make a recurring task come back. The new one is in the answer once someone has opened Dandori, or the daily email has run.
 
 **What the key opens:** only this answer. It has no notes, files, members or names of people. With the key nobody can sign in, use the connector or change anything. Without a key that is good now, the answer is a 401. That is also what the key of someone gets who may no longer use Dandori.
 
-**If the key gets out,** or you no longer use it, open **Settings** and choose **New key** or **Revoke**. The old key stops working at once. Until then, whoever has it can read the answer above, also for tasks about private repos, but can't change anything.
+**If the key gets out,** or you no longer use it, open **Settings** and choose **New key** or **Revoke**. The old key stops working at once. Until then, whoever has it can read the answer above, also for tasks about private repos, but can't change anything. The key has no end date, and Dandori doesn't show when it was used, so replace it now and then.

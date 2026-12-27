@@ -84,7 +84,7 @@ export async function listPlannedTasks(lead: Person): Promise<PlannedTask[]> {
 
 const isOpen = ({ status }: Task) => status !== "Completed" && status !== "Cancelled";
 
-/** The issues that the tasks in this person's projects link to, by the task's id. What GitHub hasn't told about yet counts as one. */
+/** The issues that the tasks in this person's projects link to, by the task's id. A link counts as one until its address or GitHub says otherwise. */
 async function groupIssues(person: Person, db: PoolClient): Promise<Map<string, string[]>> {
   const { rows } = await db.query<GitHubAddress & { taskId: string }>(
     `select task_id as "taskId", repo, number from dandori.github_links

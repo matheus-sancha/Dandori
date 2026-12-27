@@ -11,14 +11,19 @@ const site = String.raw`(?:https?://)?(?:www\.)?github\.com/`;
 // A name of only dots would lead somewhere else in an address.
 const repo = String.raw`([a-z\d][\w-]{0,99}/(?!\.{1,2}(?![\w.-]))[\w.-]{1,100})`;
 const number = String.raw`([1-9]\d{0,8})`;
-const itemAddress = new RegExp(`^${site}${repo}/(?:issues|pull)/${number}(?:[/?#].*)?$`, "i");
+const itemAddress = new RegExp(`^${site}${repo}/(issues|pull)/${number}(?:[/?#].*)?$`, "i");
 const shortItem = new RegExp(`^${repo}#${number}$`, "i");
 const repoAddress = new RegExp(`^(?:${site})?${repo}/?$`, "i");
 
-/** Reads the address of an issue or a pull request, or `owner/repo#12`. It is null for anything else. */
-export function readGitHubAddress(text: string): GitHubAddress | null {
-  const [, repo, number] = itemAddress.exec(text) ?? shortItem.exec(text) ?? [];
-  return repo ? { repo, number: Number(number) } : null;
+/**
+ * Reads the address of an issue or a pull request, or `owner/repo#12`. It is null for anything else. Only the address of a
+ * pull request says which of the two it is: GitHub sends the address of an issue on to a pull request with that number.
+ */
+export function readGitHubAddress(text: string): (GitHubAddress & { isPullRequest: true | null }) | null {
+  const [, itemRepo, kind, itemNumber] = itemAddress.exec(text) ?? [];
+  if (itemRepo) return { repo: itemRepo, number: Number(itemNumber), isPullRequest: kind!.toLowerCase() === "pull" || null };
+  const [, repo, number] = shortItem.exec(text) ?? [];
+  return repo ? { repo, number: Number(number), isPullRequest: null } : null;
 }
 
 /** Reads the address of a repo, or `owner/repo`, and answers that. It is null for anything else. */

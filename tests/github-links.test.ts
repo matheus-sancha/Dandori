@@ -81,6 +81,9 @@ function done<T>(outcome: Outcome<T>): T {
 
 const link = async (...addresses: string[]) => done(await updateTask(ada, { taskId: task.id, linkGithub: addresses }));
 const readTask = async () => (await listTasks(ada, project.id)).find(({ id }) => id === task.id)!;
+/** Whether each link of the task is a pull request, as far as Dandori knows. */
+const readKinds = async () =>
+  (await query(testDatabase.url, "select is_pull_request as kind from dandori.github_links where task_id = $1 order by added_at", [task.id])).map(({ kind }) => kind);
 const refresh = async () => (await refreshGitHubLinks(ada, task.id)).map(({ title, state, lastKnown }) => [title, state, lastKnown]);
 
 test("a link gets the title of its issue or pull request, and whether that is open, draft, merged or closed", async () => {
@@ -101,6 +104,19 @@ test("a link gets the title of its issue or pull request, and whether that is op
   github.asked.length = 0;
   expect(await refreshGitHubLinks(grace, task.id)).toEqual([]);
   expect(github.asked).toEqual([]);
+});
+
+test("whether a link is a pull request comes from its address, and from GitHub once that tells", async () => {
+  await link("https://github.com/ada-l/fair/pull/3", "https://github.com/ada-l/fair/issues/6", "ada-l/fair#4", "ada-l/fair#1", "github.com/ada-l/fair/pull/2");
+  // GitHub has the address of an issue for a pull request too.
+  expect(await readKinds()).toEqual([true, null, null, null, true]);
+  await refresh();
+  expect(await readKinds()).toEqual([true, true, true, false, false]);
+  // It stays known when the repo can't be seen any more.
+  await database().query("update dandori.github_links set repo = 'ada-l/surprise', number = number + 10 where task_id = $1", [task.id]);
+  await refresh();
+  expect((await readTask()).githubLinks.map(({ state }) => state)).toEqual([null, null, null, null, null]);
+  expect(await readKinds()).toEqual([true, true, true, false, false]);
 });
 
 test("a private repo is read as the app where it is installed, and says nothing where it isn't", async () => {
@@ -197,6 +213,7 @@ test.each([
   github.asked.length = 0;
   expect(await send(writeMessage("ada-l/budget", 1, action, { ...item, updatedAt: at("09:00") }))).toBe(204);
   expect(await readStates()).toEqual([[item.title, state], [null, null]]);
+  expect(await readKinds()).toEqual(["pull" in item, null]);
   expect(await readGitHubLinks(grace, theirs.id)).toMatchObject([{ title: item.title, state }]);
   // Nothing else of the task changes, and GitHub doesn't have to be asked.
   expect(await readTask()).toEqual({ ...before, githubLinks: expect.any(Array) });
