@@ -123,6 +123,22 @@ test("the Agents screen says who is on what, with the last note, and who is stuc
   await ada.getByRole("dialog").getByRole("log", { name: "Activity" }).getByText("Which colour?").waitFor();
 });
 
+test("a blocked task shows in any status until it is over, before what its agent goes on with", async () => {
+  await addTask(fair, "Book the hall", "Builder");
+  await addTask(fair, "Print the posters", "Builder");
+  await post("Print the posters", "Builder", "Which size?", { isBlocked: true });
+  for (const [title, status] of [["Test the slide", "In Review"], ["Mow the lawn", "Completed"], ["Sweep the path", "Cancelled"]] as const) {
+    await addTask(playground, title, "Writer", status);
+    await post(title, "Writer", "Who has the key?", { isBlocked: true });
+  }
+  await ada.goto("/agents");
+  expect(await names()).toEqual(["Builder", "Writer", "Scout"]);
+  expect(await agent("Builder").locator("strong").allInnerTexts()).toEqual(["Print the posters", "Book the hall"]);
+  expect(await lines("Writer")).toEqual([
+    "Writer", "Agent of Grace Hopper", "Test the slide", "Playground · In Review", "Blocked", "Who has the key?", "Writer · Just now",
+  ]);
+});
+
 test("nothing shows of a project that you aren't in, on the screen or in what it asks for", async () => {
   await addTask(garden, "Dig a tunnel", "Scout");
   await post("Dig a tunnel", "Scout", "Found a chest.", { isBlocked: true });
@@ -164,6 +180,33 @@ test("the open screen follows what agents do within a minute, and says when it c
   await letTimePass();
   await expect.poll(() => main().getByText("so this may be out of date").count()).toBe(0);
   expect(await ada.evaluate(() => "isSamePage" in window)).toBe(true);
+});
+
+test("in the background the screen asks for nothing, and it asks as soon as it is back", async () => {
+  await ada.clock.install();
+  await ada.goto("/agents");
+  const hide = (hidden: boolean) =>
+    ada.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  let looks = 0;
+  ada.on("request", (request) => request.url().includes("/agents/work") && looks++);
+  await hide(true);
+  await addTask(fair, "Book the hall", "Scout");
+  await ada.clock.runFor(60_000);
+  expect(looks).toBe(0);
+  await hide(false);
+  await agent("Scout").getByText("Book the hall").waitFor();
+  expect(looks).toBe(1);
+});
+
+test("someone who was signed out in the meantime is asked to sign in", async () => {
+  await ada.clock.install();
+  await ada.goto("/agents");
+  await ada.context().clearCookies();
+  await letTimePass();
+  await ada.waitForURL("**/login?*");
 });
 
 test("on a phone the Agents screen fits, also with long words", async () => {

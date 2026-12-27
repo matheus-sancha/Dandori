@@ -58,12 +58,12 @@ export function Agents({ fromServer, viewer }: AgentsProps) {
   );
 }
 
-/** One task that an agent is working on, which opens its activity. */
-function AgentTask({ task: { id, title, project, isBlocked, lastNote } }: { task: AgentWork["tasks"][number] }) {
+/** One task that an agent is working on or stuck on, which opens its activity. */
+function AgentTask({ task: { id, title, status, project, isBlocked, lastNote } }: { task: AgentWork["tasks"][number] }) {
   return (
     <Link href={writeViewAddress(`/projects/${project.id}/board`, { task: id, tab: "activity" })} className={styles.task} prefetch={false}>
       <strong>{title}</strong>
-      <small>{project.name}</small>
+      <small>{status === "On Going" ? project.name : `${project.name} · ${status}`}</small>
       {isBlocked && <FlagLabel flag={{ name: "Blocked", label: "Blocked" }} />}
       {lastNote ? (
         <span className={styles.note}>
@@ -112,6 +112,8 @@ function useAgentWork(fromServer: AgentWork[]) {
 async function ask(signal: AbortSignal): Promise<AgentWork[] | null> {
   try {
     const response = await fetch("/agents/work", { signal });
+    // They were signed out, and the page itself knows where to send them.
+    if (response.status === 401) window.location.reload();
     return response.ok ? await response.json() : null;
   } catch {
     return null;

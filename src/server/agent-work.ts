@@ -4,19 +4,19 @@ import { database } from "./database";
 import { participant } from "./projects";
 
 /**
- * Every agent in this person's projects with what it is working on now: first those with a blocked task, then those with
- * any. An open screen asks for this again and again, so it reads no more than that. It leaves the repeats that are due to
- * the other reads, because a new one is never On Going.
+ * Every agent in this person's projects with what it is working on now, or is stuck on: first those with a blocked task,
+ * then those with any. An open screen asks for this again and again, so it reads no more than that. It leaves the repeats that are due to
+ * the other reads, because a new one is never On Going or blocked.
  */
 export async function listAgentWork(person: Participant): Promise<AgentWork[]> {
   const { rows } = await database().query<AgentWork>(
     `select ${participant} as agent, coalesce((
-       select json_agg(json_build_object('id', tasks.id, 'title', tasks.title,
+       select json_agg(json_build_object('id', tasks.id, 'title', tasks.title, 'status', tasks.status,
          'project', json_build_object('id', projects.id, 'name', projects.name),
          'isBlocked', activity.blocked_by is not null, 'lastNote', activity.last_note)
          order by activity.blocked_by is null, tasks.actual_start, tasks.created_at, tasks.id)
        from dandori.task_assignees
-       join dandori.tasks on tasks.id = task_assignees.task_id and tasks.status = 'On Going'
+       join dandori.tasks on tasks.id = task_assignees.task_id
        join dandori.projects on projects.id = tasks.project_id
        join dandori.memberships on memberships.project_id = tasks.project_id and memberships.person_id = $1
        cross join lateral (
@@ -27,7 +27,8 @@ export async function listAgentWork(person: Participant): Promise<AgentWork[]> {
          from dandori.activity_entries entries
          join dandori.people authors on authors.id = author_id
          where entries.task_id = tasks.id) as activity
-       where task_assignees.person_id = people.id), '[]') as tasks
+       where task_assignees.person_id = people.id and (tasks.status = 'On Going'
+         or activity.blocked_by is not null and tasks.status not in ('Completed', 'Cancelled'))), '[]') as tasks
      from dandori.people
      where kind = 'agent' and exists (
        select from dandori.memberships

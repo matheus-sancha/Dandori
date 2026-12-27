@@ -318,11 +318,11 @@ export type ActivityEntry = {
 /** Some entries, newest first. */
 export type ActivityPage = { entries: ActivityEntry[]; hasOlder: boolean };
 
-/** An agent, and what it is working on now. */
+/** An agent, and what it is working on now or stuck on. */
 export type AgentWork = {
   agent: Agent;
-  /** Its tasks that are On Going, the blocked ones first. */
-  tasks: (Pick<Task, "id" | "title"> & {
+  /** Its tasks that are On Going, and those that are blocked in another status before they are over. The blocked ones come first. */
+  tasks: (Pick<Task, "id" | "title" | "status"> & {
     project: Pick<Project, "id" | "name">;
     isBlocked: boolean;
     lastNote: LastNote | null;
