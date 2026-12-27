@@ -5,14 +5,19 @@ import { timeZone } from "./config";
 import { database } from "./database";
 import { participant } from "./projects";
 
+/**
+ * The Blocked note that still counts, or null, from the `entries` of one task. A note and a move to another status each
+ * decide whether the task is blocked, and the last one counts.
+ */
+export const blockedBy = `(array_agg(case when is_blocked then note end order by entries.id desc)
+  filter (where note is not null or (subtask_id is null and changes ? 'status')))[1]`;
+
 /** What each task's activity comes down to, by the task's id. There is nothing for someone who isn't a member of the project. */
 export async function summarizeActivity(person: Participant, projectId: string | null): Promise<Record<string, ActivitySummary>> {
   const { rows } = await database().query<ActivitySummary & { taskId: string }>(
     `select tasks.id as "taskId", count(note)::integer as notes, coalesce(max(entries.id), 0)::text as "lastEntry",
        to_char(coalesce(max(at), tasks.created_at) at time zone $3, 'YYYY-MM-DD') as "lastDay",
-       -- A note and a move to another status each decide whether the task is blocked, and the last one counts.
-       (array_agg(case when is_blocked then note end order by entries.id desc)
-         filter (where note is not null or (subtask_id is null and changes ? 'status')))[1] as "blockedBy",
+       ${blockedBy} as "blockedBy",
        case when tasks.status = 'In Review' then to_char(max(at)
          filter (where subtask_id is null and changes -> 'status' ->> 'to' = 'In Review') at time zone $3, 'YYYY-MM-DD') end as "inReviewSince",
        to_char(tasks.created_at at time zone $3, 'YYYY-MM-DD') as "addedOn",

@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import {
   ActivityFilledIcon,
   ActivityIcon,
+  AgentsFilledIcon,
+  AgentsIcon,
   BriefFilledIcon,
   BriefIcon,
   ProjectsFilledIcon,
@@ -16,6 +18,7 @@ import { useNeedsYouCount } from "./needs-you-count";
 const places = [
   { path: "/activity", name: "Activity", Icon: ActivityIcon, CurrentIcon: ActivityFilledIcon },
   { path: "/brief", name: "My brief", Icon: BriefIcon, CurrentIcon: BriefFilledIcon },
+  { path: "/agents", name: "Agents", Icon: AgentsIcon, CurrentIcon: AgentsFilledIcon },
   { path: "/projects", name: "Projects", Icon: ProjectsIcon, CurrentIcon: ProjectsFilledIcon },
 ];
 

@@ -17,7 +17,16 @@ export function describeDelay(days: number): string {
   return days === 0 ? "on plan" : `${countInWords(days)} ${days > 0 ? "late" : "early"}`;
 }
 
-const countInWords = (days: number) => (Math.abs(days) === 1 ? "1 day" : `${Math.abs(days)} days`);
+const countInWords = (count: number, unit = "day") => (Math.abs(count) === 1 ? `1 ${unit}` : `${Math.abs(count)} ${unit}s`);
+
+/** Says how long ago something was: "Just now", "5 minutes ago", "1 hour ago" or "3 days ago". */
+export function describeAge(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${countInWords(minutes, "minute")} ago`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${countInWords(hours, "hour")} ago` : `${countInWords(Math.floor(hours / 24))} ago`;
+}
 
 /** Names a day as people do when it is close to today: "Today", "Yesterday", or "31/01/26". */
 export function nameDay(day: string, today: string): string {
