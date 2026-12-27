@@ -52,6 +52,12 @@
   flex: 1 0 100%;
 }
 
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 12px 16px;
+}
+
 .icons {
   display: flex;
   flex-wrap: wrap;

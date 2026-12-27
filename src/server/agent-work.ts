@@ -10,7 +10,7 @@ import { participant } from "./projects";
  */
 export async function listAgentWork(person: Participant): Promise<AgentWork[]> {
   const { rows } = await database().query<AgentWork>(
-    `select ${participant} as agent, coalesce((
+    `select ${participant} as agent, people.reports_to as "reportsTo", coalesce((
        select json_agg(json_build_object('id', tasks.id, 'title', tasks.title, 'status', tasks.status,
          'project', json_build_object('id', projects.id, 'name', projects.name),
          'isBlocked', activity.blocked_by is not null, 'lastNote', activity.last_note)
@@ -37,7 +37,11 @@ export async function listAgentWork(person: Participant): Promise<AgentWork[]> {
      order by people.name, people.id`,
     [person.id],
   );
-  return rows.sort((a, b) => rank(a) - rank(b));
+  // Nothing may tell that there is an agent that this person can't see.
+  const isListed = (id: string | null) => rows.some(({ agent }) => agent.id === id);
+  return rows
+    .map((work) => ({ ...work, reportsTo: isListed(work.reportsTo) ? work.reportsTo : null }))
+    .sort((a, b) => rank(a) - rank(b));
 }
 
 const rank = ({ tasks }: AgentWork) => (tasks.some(({ isBlocked }) => isBlocked) ? 0 : tasks.length > 0 ? 1 : 2);

@@ -13,7 +13,15 @@ export const githubAppSettings = {
   GITHUB_APP_PRIVATE_KEY: privateKey.export({ type: "pkcs1", format: "pem" }) as string,
 };
 
-type Item = { title: string; state: "open" | "closed"; pull?: { draft?: boolean; mergedAt?: string }; updatedAt?: string };
+type Item = {
+  title: string;
+  state: "open" | "closed";
+  /** `commits` holds when each was made. */
+  pull?: { draft?: boolean; mergedAt?: string; body?: string; by?: string; commits?: string[] };
+  updatedAt?: string;
+  assignees?: string[];
+  comments?: { by: string; body: string; at: string }[];
+};
 type Repo = { isPrivate?: boolean; hasApp?: boolean; items: Record<number, Item> };
 
 const time = "2026-01-05T10:00:00Z";
@@ -43,10 +51,10 @@ const describeUser = (login: string) => ({
 });
 
 /** What GitHub answers about an issue, or about a pull request when it is asked for as an issue. */
-function describeItem(repo: string, number: number, { title, state, pull, updatedAt = time }: Item) {
+function describeItem(repo: string, number: number, { title, state, pull, updatedAt = time, assignees = [], comments = [] }: Item) {
   const url = `${api}/repos/${repo}/issues/${number}`;
   const page = `${web}/${repo}/${pull ? "pull" : "issues"}/${number}`;
-  const user = describeUser(repo.split("/")[0]!);
+  const user = describeUser(pull?.by ?? repo.split("/")[0]!);
   const closedAt = state === "closed" ? (pull?.mergedAt ?? time) : null;
   return {
     url,
@@ -63,13 +71,13 @@ function describeItem(repo: string, number: number, { title, state, pull, update
     labels: [],
     state,
     locked: false,
-    assignees: [],
+    assignees: assignees.map(describeUser),
     milestone: null,
-    comments: 0,
+    comments: comments.length,
     created_at: time,
     updated_at: updatedAt,
     closed_at: closedAt,
-    assignee: null,
+    assignee: assignees[0] ? describeUser(assignees[0]) : null,
     author_association: "OWNER",
     issue_field_values: [],
     type: null,
@@ -92,7 +100,7 @@ function describeItem(repo: string, number: number, { title, state, pull, update
           pinned_comment: null,
           status: null,
         }),
-    body: null,
+    body: pull?.body ?? null,
     closed_by: closedAt ? user : null,
     reactions: { url: `${url}/reactions`, total_count: 0, "+1": 0, "-1": 0, laugh: 0, hooray: 0, confused: 0, heart: 0, rocket: 0, eyes: 0 },
     timeline_url: `${url}/timeline`,
@@ -100,6 +108,26 @@ function describeItem(repo: string, number: number, { title, state, pull, update
     state_reason: state === "closed" && !pull ? "completed" : null,
   };
 }
+
+const describeComment = (repo: string, number: number, { by, body, at }: NonNullable<Item["comments"]>[number]) => ({
+  url: `${api}/repos/${repo}/issues/comments/8126778294`,
+  html_url: `${web}/${repo}/issues/${number}#issuecomment-8126778294`,
+  issue_url: `${api}/repos/${repo}/issues/${number}`,
+  id: 8126778294,
+  node_id: "IC_kwDOWaugh88AAAAB5GPl9g",
+  user: describeUser(by),
+  created_at: at,
+  updated_at: at,
+  body,
+  author_association: "OWNER",
+  performed_via_github_app: null,
+});
+
+const describeCommit = (repo: string, date: string) => {
+  const by = { name: repo.split("/")[0], email: "someone@example.com", date };
+  const sha = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
+  return { sha, node_id: "C_kwDOWaugh88", commit: { author: by, committer: by, message: "A change", comment_count: 0 }, parents: [] };
+};
 
 const describeRepo = (repo: string) => ({
   id: 1503305863,
@@ -242,7 +270,7 @@ function isApp(token: string): boolean {
   return iss === clientId && isTimely && verify("sha256", Buffer.from(`${head}.${claims}`), publicKey, Buffer.from(signature, "base64url"));
 }
 
-/** Stands in for the part of GitHub's API that reads issues and pull requests, also as a GitHub App. */
+/** Stands in for the part of GitHub's API that reads issues and pull requests, one or a list, also as a GitHub App. */
 export async function startFakeGithub(repos: Record<string, Repo>) {
   const tokens = new Set<string>();
   /** What was asked, such as `GET /repos/ada-l/fair/issues/1`, and who asked. */
@@ -250,7 +278,7 @@ export async function startFakeGithub(repos: Record<string, Repo>) {
   const github = { url: "", asked, isDown: false, stop: () => server.close() };
 
   function answer(request: IncomingMessage): Answer {
-    const { pathname } = new URL(request.url!, api);
+    const { pathname, searchParams } = new URL(request.url!, api);
     const token = request.headers.authorization?.replace("Bearer ", "");
     const as = !token ? "nobody" : tokens.has(token) ? "an installation" : isApp(token) ? "the app" : null;
     if (!as) return refuse(401, "Bad credentials");
@@ -273,10 +301,31 @@ export async function startFakeGithub(repos: Record<string, Repo>) {
       const expiresAt = new Date(Date.now() + 3_600_000).toISOString().replace(/\.\d+/, "");
       return { status: 201, body: { token: created, expires_at: expiresAt, permissions, repository_selection: "selected" } };
     }
-    const [, number] = place?.match(/^issues\/(\d+)$/) ?? [];
-    const item = repo?.items[Number(number)];
-    const isVisible = repo && (!repo.isPrivate || (repo.hasApp && as === "an installation"));
-    return item && isVisible ? { status: 200, body: describeItem(name!, Number(number), item) } : notFound;
+    if (!repo || (repo.isPrivate && !(repo.hasApp && as === "an installation"))) return notFound;
+    const [, list, number, part] = place?.match(/^(issues|pulls)(?:\/(\d+)(?:\/(comments|commits))?)?$/) ?? [];
+    const item = repo.items[Number(number)];
+    if (item && list === "issues" && !part) return { status: 200, body: describeItem(name!, Number(number), item) };
+    const found = findList();
+    if (!found) return notFound;
+    const [length, page] = [Number(searchParams.get("per_page") ?? 30), Number(searchParams.get("page") ?? 1)];
+    return { status: 200, body: found.slice((page - 1) * length, page * length) };
+
+    /** What a list has on all of its pages together. */
+    function findList(): object[] | null {
+      if (item) {
+        if (list === "issues" && part === "comments") return (item.comments ?? []).map((comment) => describeComment(name!, Number(number), comment));
+        return list === "pulls" && part === "commits" ? (item.pull?.commits ?? []).map((date) => describeCommit(name!, date)) : null;
+      }
+      if (!list || number) return null;
+      const assignee = searchParams.get("assignee")?.toLowerCase();
+      const open = Object.entries(repo!.items).filter(([, { state }]) => searchParams.get("state") !== "open" || state === "open");
+      if (list === "issues") {
+        return open
+          .filter(([, { assignees = [] }]) => !assignee || assignees.some((login) => login.toLowerCase() === assignee))
+          .map(([number, item]) => describeItem(name!, Number(number), item));
+      }
+      return open.flatMap(([number, item]) => (item.pull ? [describePull(name!, Number(number), { ...item, pull: item.pull })] : []));
+    }
   }
 
   const server = createServer((request, response) => {

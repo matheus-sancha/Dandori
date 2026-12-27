@@ -321,6 +321,8 @@ export type ActivityPage = { entries: ActivityEntry[]; hasOlder: boolean };
 /** An agent, and what it is working on now or stuck on. */
 export type AgentWork = {
   agent: Agent;
+  /** The id of the agent in this same list that it reports to. It is null too when it reports to one that isn't in the list. */
+  reportsTo: string | null;
   /** Its tasks that are On Going, and those that are blocked in another status before they are over. The blocked ones come first. */
   tasks: (Pick<Task, "id" | "title" | "status"> & {
     project: Pick<Project, "id" | "name">;
@@ -334,6 +336,21 @@ export type LastNote = Authorship & {
   text: string;
   /** How many seconds ago it was posted. */
   age: number;
+};
+
+/** What a person's team is building now, by what it claimed on GitHub. */
+export type TeamWork = {
+  /** The one that was claimed first comes first. */
+  items: (GitHubAddress & {
+    title: string;
+    isInReview: boolean;
+    /** How many seconds ago it was claimed. */
+    age: number;
+  })[];
+  /** The repos that aren't on GitHub, or are private ones that Dandori may not read. */
+  missing: string[];
+  /** Whether GitHub couldn't be asked about some repo, so that work can be left out. */
+  isIncomplete: boolean;
 };
 
 /** What came of asking for a change: the changed thing, or why it was refused. */

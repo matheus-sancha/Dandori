@@ -1,0 +1,196 @@
+.canvas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: radial-gradient(var(--line) 1.5px, transparent 2px) 0 0 / 20px 20px var(--page);
+}
+
+.canvas:focus-visible {
+  outline-offset: -2px;
+}
+
+/* On the dots, words need a ground of their own. */
+.words > p:not(:empty) {
+  width: fit-content;
+  margin: 12px 24px 0;
+  padding: 2px 6px;
+  border-radius: var(--corner);
+  background: var(--page);
+}
+
+.words > p:not([role]) {
+  color: var(--text-soft);
+}
+
+.words a {
+  color: var(--accent);
+}
+
+/* What doesn't fit beside the others goes on a row of its own. Only a tree that is wider than the window scrolls sideways. */
+.chart {
+  --card: 208px;
+  --gap: 12px;
+  --line-between: 1px solid var(--text-soft);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: safe center;
+  gap: 32px var(--gap);
+  width: fit-content;
+  min-width: 100%;
+  padding: 24px;
+}
+
+.chart li {
+  position: relative;
+}
+
+.top {
+  display: grid;
+  justify-items: center;
+}
+
+.top > div {
+  width: var(--card);
+}
+
+/* The first reports of a top agent stand in a row, with a line from above to each. */
+.spread {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap);
+  padding-top: 20px;
+}
+
+.spread > li {
+  width: var(--card);
+  padding-top: 20px;
+}
+
+.spread::before,
+.spread > li::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 20px;
+  border-left: var(--line-between);
+  content: "";
+}
+
+.spread > li::after {
+  position: absolute;
+  top: 0;
+  right: calc(var(--gap) * -1);
+  left: 0;
+  border-top: var(--line-between);
+  content: "";
+}
+
+.spread > li:first-child::after {
+  left: 50%;
+}
+
+.spread > li:last-child::after {
+  right: 50%;
+}
+
+.spread > li:only-child::after {
+  display: none;
+}
+
+/* Everyone below them hangs under the one they report to, with a line at the left. */
+.hanging {
+  --indent: 20px;
+  padding-left: var(--indent);
+}
+
+/* So deep, a card would get too narrow. */
+.hanging .hanging .hanging .hanging {
+  --indent: 8px;
+}
+
+.hanging > li {
+  padding-top: 12px;
+}
+
+.hanging > li::before {
+  position: absolute;
+  top: 0;
+  left: calc(var(--indent) / -2);
+  width: calc(var(--indent) / 2);
+  height: 44px;
+  border: solid var(--text-soft);
+  border-width: 0 0 1px 1px;
+  border-bottom-left-radius: var(--corner);
+  content: "";
+}
+
+.hanging > li:not(:last-child)::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--indent) / -2);
+  border-left: var(--line-between);
+  content: "";
+}
+
+/* On a phone the whole chart hangs, so that nothing scrolls sideways. */
+@media (max-width: 700px) {
+  .words > p:not(:empty) {
+    margin: 12px 12px 0;
+  }
+
+  .chart {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    width: auto;
+    padding: 12px;
+  }
+
+  .top {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+  }
+
+  .top > div {
+    width: auto;
+  }
+
+  .spread {
+    display: block;
+    padding: 0 0 0 20px;
+  }
+
+  .spread::before {
+    display: none;
+  }
+
+  .spread > li {
+    width: auto;
+    padding-top: 12px;
+  }
+
+  .spread > li::before {
+    left: -10px;
+    width: 10px;
+    height: 44px;
+    border: solid var(--text-soft);
+    border-width: 0 0 1px 1px;
+    border-bottom-left-radius: var(--corner);
+  }
+
+  .spread > li::after,
+  .spread > li:first-child::after {
+    right: auto;
+    bottom: 0;
+    left: -10px;
+    border-top: 0;
+    border-left: var(--line-between);
+  }
+
+  .spread > li:last-child::after {
+    display: none;
+  }
+}

@@ -1,0 +1,116 @@
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--corner-large);
+  background: var(--surface);
+  box-shadow: var(--shadow-low);
+}
+
+/* Thicker too, so that it stands out without its colour. */
+.card[data-look="blocked"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.card[data-look="outside"] {
+  border-style: dashed;
+  border-color: var(--text-soft);
+}
+
+.card > button {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 16px;
+  align-content: center;
+  align-items: center;
+  gap: 0 10px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 10px 10px 12px;
+  border: 0;
+  border-radius: var(--corner-large);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.card > button:hover {
+  background: var(--surface-hover);
+}
+
+/* The picture, beside everything that is said. */
+.card > button > :first-child {
+  grid-row: 1 / span 3;
+}
+
+.card > button > strong {
+  grid-column: 2;
+  overflow-wrap: anywhere;
+}
+
+.card > button > svg {
+  grid-area: 1 / 3;
+  color: var(--text-soft);
+}
+
+.card > button[aria-expanded="true"] > svg {
+  rotate: 180deg;
+}
+
+.card > button > small {
+  grid-column: 2 / 4;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.status {
+  display: inline-flex;
+  grid-column: 2 / 4;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.status svg {
+  width: 14px;
+  height: 14px;
+}
+
+.status[data-look] {
+  background: none;
+  box-shadow: inset 0 0 0 1px currentcolor;
+}
+
+.status[data-look="idle"] {
+  padding-left: 8px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-soft);
+}
+
+.status[data-look="blocked"] {
+  background: var(--danger-surface);
+  box-shadow: inset 0 0 0 1px var(--danger-line);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.status[data-look="warning"] {
+  color: var(--warning);
+}
+
+.inside {
+  --inset: 12px;
+}
+
+/* What an agent without a task says has no line of its own above it. */
+.inside > p:first-child {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}

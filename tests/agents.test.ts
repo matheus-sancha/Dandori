@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, inject, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
 import { agentIcons, type Agent, type Outcome, type Project, type Task } from "../src/model.ts";
 import { listActivity } from "../src/server/activity.ts";
-import { createAgent, getAgent, listAgents, replaceToken, revokeToken, updateAgent } from "../src/server/agents.ts";
+import { createAgent, deleteAgent, getAgent, listAgents, replaceToken, revokeToken, updateAgent } from "../src/server/agents.ts";
 import {
   addBucket,
   addDependency,
@@ -144,6 +144,49 @@ test("only its owner can change an agent, or replace or revoke its token", async
   expect(await getAgent(token)).toEqual({ ...engineer, name: "Builder", icon: "Planner" });
   expect(await updateAgent(ada, { agentId: engineer.id, name: " ", icon: "Planner" })).toEqual({ ok: false, reason: "Give the agent a name." });
   expect(await createAgent(ada, { name: "", icon: "Planner" })).toEqual({ ok: false, reason: "Give the agent a name." });
+});
+
+test("an agent reports to another one of its owner, or to nobody, and never in a circle", async () => {
+  const add = async (name: string, reportsTo?: string | null) => done(await createAgent(ada, { name, icon: "Planner", reportsTo })).id;
+  const bossOf = async (id: string) => (await listAgents(ada)).find((agent) => agent.id === id)?.reportsTo;
+  const lead = await add("Lead");
+  const builder = await add("Builder", lead);
+  const reviewer = await add("Reviewer", builder);
+  const change = (agentId: string, name: string, reportsTo?: string | null, owner = ada) =>
+    updateAgent(owner, { agentId, name, icon: "Planner", reportsTo });
+  expect([await bossOf(lead), await bossOf(builder), await bossOf(reviewer)]).toEqual([null, lead, builder]);
+
+  const refused = (reason: string) => ({ ok: false, reason });
+  expect(await change(lead, "Lead", reviewer)).toEqual(
+    refused("Lead can't report to Reviewer, because Reviewer reports to Builder, who reports to Lead."),
+  );
+  expect(await change(lead, "Lead", builder)).toEqual(refused("Lead can't report to Builder, because Builder reports to Lead."));
+  expect(await change(lead, "Lead", lead)).toEqual(refused("An agent can't report to itself."));
+  const mole = done(await createAgent(grace, { name: "Mole", icon: "Writer" })).id;
+  expect(await change(lead, "Lead", mole)).toEqual(notTheirs);
+  expect(await change(lead, "Lead", ada.id)).toEqual(notTheirs);
+  expect(await change(reviewer, "Reviewer", null, grace)).toEqual(notTheirs);
+  expect(await createAgent(ada, { name: "Scout", icon: "Writer", reportsTo: mole })).toEqual(notTheirs);
+  expect(await bossOf(lead)).toBeNull();
+
+  // Whoever doesn't say it leaves it as it is.
+  done(await change(reviewer, "Checker"));
+  expect(await bossOf(reviewer)).toBe(builder);
+  done(await change(reviewer, "Checker", null));
+  expect(await bossOf(reviewer)).toBeNull();
+  done(await change(reviewer, "Checker", builder));
+  done(await deleteAgent(ada, builder));
+  expect(await bossOf(reviewer)).toBeNull();
+});
+
+test("two changes at the same moment can't make a circle", async () => {
+  const add = async (name: string) => done(await createAgent(ada, { name, icon: "Planner" })).id;
+  const [one, two] = [await add("One"), await add("Two")];
+  const outcomes = await Promise.all([
+    updateAgent(ada, { agentId: one, name: "One", icon: "Planner", reportsTo: two }),
+    updateAgent(ada, { agentId: two, name: "Two", icon: "Planner", reportsTo: one }),
+  ]);
+  expect(outcomes.filter(({ ok }) => ok)).toHaveLength(1);
 });
 
 test("a revoked agent keeps its tasks and its name, and can't be added to another project", async () => {

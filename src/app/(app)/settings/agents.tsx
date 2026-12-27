@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { agentIcons, type Agent, type AgentIcon, type Outcome } from "@/model";
+import { agentIcons, type AgentIcon, type Outcome } from "@/model";
 import type { OwnedAgent } from "@/server/agents";
 import { AgentPicture, Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
@@ -47,11 +47,15 @@ export function Agents({ agents }: { agents: OwnedAgent[] }) {
               <Avatar who={agent} />
               <div className={styles.name}>
                 <strong>{agent.name}</strong>
-                <span>{agent.isRevoked ? "Revoked, so it can’t sign in" : "Can sign in with its token"}</span>
+                <span>
+                  {agent.reportsTo && `Reports to ${agents.find(({ id }) => id === agent.reportsTo)?.name} · `}
+                  {agent.isRevoked ? "Revoked, so it can’t sign in" : "Can sign in with its token"}
+                </span>
               </div>
               {editedId === agent.id ? (
                 <AgentForm
                   agent={agent}
+                  others={agents.filter(({ id }) => id !== agent.id)}
                   save={(look) => attempt(updateAgent(agent.id, look))}
                   remove={() => attempt(deleteAgent(agent.id))}
                   onRemoved={() => forgetToken(agent.id)}
@@ -93,7 +97,7 @@ export function Agents({ agents }: { agents: OwnedAgent[] }) {
           ))}
         </ul>
       )}
-      <AgentForm save={(look) => saveToken(look.name.trim(), createAgent(look))} />
+      <AgentForm others={agents} save={(look) => saveToken(look.name.trim(), createAgent(look))} />
     </section>
   );
 }
@@ -131,11 +135,13 @@ function TokenBox({ agentName, token, onClose }: Omit<NewToken, "agentId"> & { o
   );
 }
 
-type Look = { name: string; icon: AgentIcon };
+type Look = { name: string; icon: AgentIcon; reportsTo: string | null };
 
 type AgentFormProps = {
   /** The agent to change, or none for a new one. */
-  agent?: Agent;
+  agent?: OwnedAgent;
+  /** The agents that it can report to. */
+  others: OwnedAgent[];
   /** Answers why it was refused, or null when it was saved. */
   save: (look: Look) => Promise<string | null>;
   /** Deletes it, and answers in the same way. */
@@ -144,8 +150,8 @@ type AgentFormProps = {
   onDone?: () => void;
 };
 
-/** An agent's name and icon, for a new agent or one that exists. */
-function AgentForm({ agent, save: saveAgent, remove, onRemoved, onDone }: AgentFormProps) {
+/** An agent's name, icon and whom it reports to, for a new agent or one that exists. */
+function AgentForm({ agent, others, save: saveAgent, remove, onRemoved, onDone }: AgentFormProps) {
   const { isSaving, refusal, save, clearRefusal } = useSave();
   return (
     <form
@@ -155,16 +161,35 @@ function AgentForm({ agent, save: saveAgent, remove, onRemoved, onDone }: AgentF
         event.preventDefault();
         const form = event.currentTarget;
         const fields = new FormData(form);
-        const look = { name: String(fields.get("name")), icon: fields.get("icon") as AgentIcon };
+        const look = {
+          name: String(fields.get("name")),
+          icon: fields.get("icon") as AgentIcon,
+          reportsTo: String(fields.get("reportsTo") ?? "") || null,
+        };
         save(
           () => saveAgent(look),
           () => (onDone ? onDone() : form.reset()),
         );
       }}
     >
-      <Field label={agent ? "Name" : "New agent"} refusal={{ reason: refusal, onClose: clearRefusal }}>
-        <input name="name" defaultValue={agent?.name} autoComplete="off" autoFocus={agent !== undefined} required />
-      </Field>
+      <div className={styles.fields}>
+        <Field label={agent ? "Name" : "New agent"}>
+          <input name="name" defaultValue={agent?.name} autoComplete="off" autoFocus={agent !== undefined} required />
+        </Field>
+        {others.length > 0 && (
+          <Field label="Reports to">
+            <select name="reportsTo" defaultValue={agent?.reportsTo ?? ""}>
+              <option value="">Nobody</option>
+              {others.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+      </div>
+      <Refusal reason={refusal} onClose={clearRefusal} />
       <fieldset className={styles.icons}>
         <legend>Icon</legend>
         {agentIcons.map((icon) => (

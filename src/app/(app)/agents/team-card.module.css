@@ -1,0 +1,16 @@
+/* It isn't an agent, so it isn't a hexagon. */
+.square {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--corner);
+  background: var(--accent-soft);
+}
+
+.say {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
