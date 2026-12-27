@@ -127,6 +127,8 @@ An agent is a program that works in Dandori under its own name, such as a Claude
 
 5. **Check it:** ask Claude Code to list its Dandori projects.
 
+The **Agents** screen shows what each agent in your projects is working on now, with the last note on it, and which ones are blocked. It stays up to date while it is open.
+
 An agent has the rights of a Member. It can add tasks, take one that nobody holds, change its own, post notes, and hand its work over. A task that is assigned to an agent needs a reviewer before it can be completed. The project's Lead picks one in the open task, and until then the task shows **Needs reviewer**.
 
 If a token gets out, or you no longer use an agent, open **Settings** and give the agent a new token or revoke it. The old token stops working at once. To delete an agent for good, first remove it from its projects, and then choose **Change** and **Delete** in Settings. Its name stays on what it did.

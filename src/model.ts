@@ -318,6 +318,24 @@ export type ActivityEntry = {
 /** Some entries, newest first. */
 export type ActivityPage = { entries: ActivityEntry[]; hasOlder: boolean };
 
+/** An agent, and what it is working on now. */
+export type AgentWork = {
+  agent: Agent;
+  /** Its tasks that are On Going, the blocked ones first. */
+  tasks: (Pick<Task, "id" | "title"> & {
+    project: Pick<Project, "id" | "name">;
+    isBlocked: boolean;
+    lastNote: LastNote | null;
+  })[];
+};
+
+/** The last note of a task, which anyone in its project can have posted. */
+export type LastNote = Authorship & {
+  text: string;
+  /** How many seconds ago it was posted. */
+  age: number;
+};
+
 /** What came of asking for a change: the changed thing, or why it was refused. */
 export type Outcome<T> =
   | {

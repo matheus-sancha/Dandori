@@ -5,7 +5,7 @@ import { openRequest } from "./support/fake-supabase.ts";
 import { expectAccentToBeReplaceable, findSidewaysScrolling, phone, signIn } from "./support/screens.ts";
 
 const appUrl = inject("appUrl");
-const screens = ["/projects", "/projects/new", "/brief", "/activity"];
+const screens = ["/projects", "/projects/new", "/brief", "/agents", "/activity"];
 
 let chrome: Browser;
 let session: Awaited<ReturnType<typeof signIn>>;
@@ -27,6 +27,7 @@ test("the navigation opens each screen and marks where you are", async () => {
   for (const [name, emptyState] of [
     ["Activity", "No activity yet"],
     ["My brief", "Nothing needs you"],
+    ["Agents", "No agents yet"],
     ["Projects", "No projects yet"],
   ] as const) {
     await navigation.getByRole("link", { name }).click();
