@@ -90,6 +90,22 @@ async function move(title: string, author: string, from: string, to: string) {
 /** Long enough for the open screen to look again, but not so long that it gives up on the answer. */
 const letTimePass = () => ada.clock.runFor(21_000);
 
+/** Opens the screen and waits until it follows what happens, which is a moment after it shows. */
+async function openAndFollow() {
+  await ada.clock.install();
+  await ada.goto("/agents");
+  let isFollowing = false;
+  const answered = ada.waitForResponse("**/agents/work").then(() => (isFollowing = true));
+  while (!isFollowing) {
+    // Coming back to its tab makes it look at once.
+    await ada.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await Promise.race([answered, new Promise((resolve) => setTimeout(resolve, 1000))]);
+  }
+}
+
+/** Waits until the agents show in this order. */
+const expectNames = (expected: string[]) => expect.poll(names, { timeout: 5000 }).toEqual(expected);
+
 const main = () => ada.getByRole("main");
 const agent = (name: string) => main().getByRole("listitem").filter({ has: ada.getByRole("heading", { name, exact: true }) });
 const names = () => main().getByRole("heading", { level: 2 }).allInnerTexts();
@@ -154,22 +170,21 @@ test("nothing shows of a project that you aren't in, on the screen or in what it
 test("the open screen follows what agents do within a minute, and says when it can't", async () => {
   await addTask(fair, "Book the hall", "Scout");
   await post("Book the hall", "Scout", "I called them.");
-  await ada.clock.install();
-  await ada.goto("/agents");
+  await openAndFollow();
   expect(await names()).toEqual(["Scout", "Builder", "Writer"]);
   await ada.evaluate(() => Object.assign(window, { isSamePage: true }));
 
   await addTask(playground, "Choose the swings", "Writer");
   await post("Choose the swings", "Writer", "Which colour?", { isBlocked: true });
   await letTimePass();
-  await expect.poll(names).toEqual(["Writer", "Scout", "Builder"]);
+  await expectNames(["Writer", "Scout", "Builder"]);
   await agent("Writer").getByText("Which colour?").waitFor();
 
   // Going on with it answers the question, as everywhere in Dandori.
   await move("Choose the swings", "Writer", "Paused", "On Going");
   await move("Book the hall", "Scout", "On Going", "In Review");
   await letTimePass();
-  await expect.poll(names).toEqual(["Writer", "Builder", "Scout"]);
+  await expectNames(["Writer", "Builder", "Scout"]);
   expect(await agent("Writer").getByText("Blocked").count()).toBe(0);
 
   await ada.context().setOffline(true);
@@ -178,13 +193,12 @@ test("the open screen follows what agents do within a minute, and says when it c
   expect(await names()).toEqual(["Writer", "Builder", "Scout"]);
   await ada.context().setOffline(false);
   await letTimePass();
-  await expect.poll(() => main().getByText("so this may be out of date").count()).toBe(0);
+  await expect.poll(() => main().getByText("so this may be out of date").count(), { timeout: 5000 }).toBe(0);
   expect(await ada.evaluate(() => "isSamePage" in window)).toBe(true);
 });
 
 test("in the background the screen asks for nothing, and it asks as soon as it is back", async () => {
-  await ada.clock.install();
-  await ada.goto("/agents");
+  await openAndFollow();
   const hide = (hidden: boolean) =>
     ada.evaluate((hidden) => {
       Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
@@ -202,8 +216,7 @@ test("in the background the screen asks for nothing, and it asks as soon as it i
 });
 
 test("someone who was signed out in the meantime is asked to sign in", async () => {
-  await ada.clock.install();
-  await ada.goto("/agents");
+  await openAndFollow();
   await ada.context().clearCookies();
   await letTimePass();
   await ada.waitForURL("**/login?*");
