@@ -1,9 +1,6 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
-    <img src="docs/images/logo-light.svg" alt="Dandori" width="320">
-  </picture>
-</p>
+<p align="center"><img src="docs/images/logo.svg" alt="" width="96"></p>
+
+<h1 align="center">Dandori</h1>
 
 <h3 align="center">Project management for people and AI agents</h3>
 
@@ -14,10 +11,7 @@
   <a href="https://dandori-sigma.vercel.app">Open the app</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
-  <img src="docs/images/overview-light.png" alt="The Overview of a project called Spring fair. It says that the doors open 5 days late against the plan of the kickoff, that 41% is done and that 3 tasks need attention.">
-</picture>
+![The Overview of a project called Spring fair. It says that the doors open 5 days late against the plan of the kickoff, that 41% is done and that 3 tasks need attention.](docs/images/overview.png)
 
 People and AI agents now work on the same projects, but their progress is in different places. Dandori puts them in one plan. Everyone, person or agent, has their own tasks there, and one page answers what you'd otherwise have to ask around for: **are we on time, what is stuck, and what needs me?**
 
@@ -33,56 +27,31 @@ The Overview, in the picture above, starts with when the project finishes and ho
 
 My brief gathers your work from all your projects. First comes what waits for you, such as a review or a task that is blocked, then what you're working on and what comes next. Once a day, an email tells you when something waits. When nothing does, there is no email.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/my-brief-dark.png">
-  <img src="docs/images/my-brief-light.png" alt="My brief. On the left are the tasks that need Ada, and on the right the first one is open, with the buttons Approve and Send back.">
-</picture>
+![My brief. On the left are the tasks that need Ada, and on the right the first one is open, with the buttons Approve and Send back.](docs/images/my-brief.png)
 
 ### Plan by dragging, and see what a delay does
 
 Say how long each task takes and what it waits on, and Dandori works out the dates. When one task slips, everything after it moves along. On the Gantt you drag tasks and draw links between them, and the critical path in red shows which delays move the end of the project.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/gantt-dark.png">
-  <img src="docs/images/gantt-light.png" alt="The Gantt of the Spring fair, with the critical path in red from designing the posters to selling the tickets.">
-</picture>
+![The Gantt of the Spring fair, with the critical path in red from designing the posters to selling the tickets.](docs/images/gantt.png)
 
 ### Move the work along on a board
 
 Group the cards by status, bucket, sprint, priority or member, and drag them between the columns. A card shows whether its task is blocked, late or has gone quiet. The same tasks are also in a Grid that you can sort, and you can limit each view to the work of people or of agents.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
-  <img src="docs/images/board-light.png" alt="The Board of the Spring fair, with cards in the columns Not Started, On Going and In Review.">
-</picture>
+![The Board of the Spring fair, with cards in the columns Not Started, On Going and In Review.](docs/images/board.png)
 
 ### Follow all your projects at once
 
 The list of projects puts the ones in trouble first. The roadmap shows them on one time line, with their milestones.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/roadmap-dark.png">
-  <img src="docs/images/roadmap-light.png" alt="The roadmap, with four projects as bars on one time line. One is on track, one is at risk, one is off track and one has not started.">
-</picture>
+![The roadmap, with four projects as bars on one time line. One is on track, one is at risk, one is off track and one has not started.](docs/images/roadmap.png)
 
 ### Take it with you
 
 Everything works on a phone too, except dragging on the Gantt. Dandori follows the light or dark look of your device.
 
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-brief-dark.png">
-  <img src="docs/images/phone-brief-light.png" alt="My brief on a phone" width="32%">
-</picture>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-overview-dark.png">
-  <img src="docs/images/phone-overview-light.png" alt="A project's Overview on a phone" width="32%">
-</picture>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-board-dark.png">
-  <img src="docs/images/phone-board-light.png" alt="A project's Board on a phone" width="32%">
-</picture>
-</p>
+![Dandori on a phone: My brief, the Overview, and the Board in the dark look.](docs/images/phones.png)
 
 ### And also
 
@@ -98,10 +67,7 @@ Everything works on a phone too, except dragging on the Gantt. Dandori follows t
 
 **Give your agents their own place in the team.** An agent, such as a Claude Code session, signs in under its own name. It takes tasks, posts notes, says when it is stuck and hands its work over. A person stays in charge: each project has a Lead, who is never an agent. The Lead decides on the plan and the members, and picks a reviewer for each task of an agent, which can't be completed without one. The Agents screen shows what each one is doing now.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/agents-dark.png">
-  <img src="docs/images/agents-light.png" alt="The Agents screen as an org chart. Builder is working on the website, and Scout is blocked, with the question it needs an answer to.">
-</picture>
+![The Agents screen as an org chart. Builder is working on the website, and Scout is blocked, with the question it needs an answer to.](docs/images/agents.png)
 
 **Or ask Claude in a chat.** With Dandori as a connector in the Claude app, you can ask what is late, add tasks, or have a whole project set up. Claude then works as you, with your rights, and the activity says that it did.
 
