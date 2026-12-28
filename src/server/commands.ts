@@ -1658,12 +1658,11 @@ async function addAttachments(db: PoolClient, taskId: string, attachments: Omit<
 /** Their titles and states are read when someone opens the task. */
 async function addGitHubLinks(db: PoolClient, taskId: string, addresses: string[]) {
   for (const address of addresses) {
-    const { repo, number } = readGitHubAddress(address)!;
-    const { rowCount } = await db.query("insert into dandori.github_links (task_id, repo, number) values ($1, $2, $3) on conflict do nothing", [
-      taskId,
-      repo,
-      number,
-    ]);
+    const { repo, number, isPullRequest } = readGitHubAddress(address)!;
+    const { rowCount } = await db.query(
+      "insert into dandori.github_links (task_id, repo, number, is_pull_request) values ($1, $2, $3, $4) on conflict do nothing",
+      [taskId, repo, number, isPullRequest],
+    );
     if (rowCount === 0) throw new Refusal(`This task already has the link to ${nameGitHubItem({ repo, number })}.`);
   }
 }

@@ -12,6 +12,7 @@ import { attempt } from "../projects/attempt";
 import { useSave } from "../projects/use-save";
 import { createAgent, deleteAgent, replaceToken, revokeToken, updateAgent } from "./actions";
 import styles from "./agents.module.css";
+import { TokenBox } from "./token-box";
 
 /** An agent's new token, for as long as this page shows it. */
 type NewToken = { agentId: string; agentName: string; token: string };
@@ -38,7 +39,22 @@ export function Agents({ agents }: { agents: OwnedAgent[] }) {
     <section className={styles.card} aria-label="Agents">
       <h2>Agents</h2>
       <p>An agent works in your projects under its own name. It signs in with a token, which you give to the app it runs in.</p>
-      {newToken && <TokenBox key={newToken.token} agentName={newToken.agentName} token={newToken.token} onClose={() => setNewToken(null)} />}
+      {newToken && (
+        <TokenBox
+          key={newToken.token}
+          label={`Token of ${newToken.agentName}`}
+          token={newToken.token}
+          copy="Copy token"
+          onClose={() => setNewToken(null)}
+        >
+          <strong>Copy {newToken.agentName}’s token now.</strong> It isn’t shown again. Whoever has it can work as {newToken.agentName}, so
+          keep it out of files that others can see. The{" "}
+          <a href="https://github.com/matheus-sancha/Dandori#connect-an-agent" target="_blank" rel="noreferrer">
+            README
+          </a>{" "}
+          says how to connect Claude Code with it.
+        </TokenBox>
+      )}
       <Refusal reason={refusal} onClose={clearRefusal} />
       {agents.length > 0 && (
         <ul aria-label="Your agents">
@@ -99,39 +115,6 @@ export function Agents({ agents }: { agents: OwnedAgent[] }) {
       )}
       <AgentForm others={agents} save={(look) => saveToken(look.name.trim(), createAgent(look))} />
     </section>
-  );
-}
-
-function TokenBox({ agentName, token, onClose }: Omit<NewToken, "agentId"> & { onClose: () => void }) {
-  const [isCopied, setIsCopied] = useState(false);
-  return (
-    <div className={styles.token} role="group" aria-label={`Token of ${agentName}`}>
-      <p>
-        <strong>Copy {agentName}’s token now.</strong> It isn’t shown again. Whoever has it can work as {agentName}, so keep it
-        out of files that others can see. The{" "}
-        <a href="https://github.com/matheus-sancha/Dandori#connect-an-agent" target="_blank" rel="noreferrer">
-          README
-        </a>{" "}
-        says how to connect Claude Code with it.
-      </p>
-      <Field label={`Token of ${agentName}`} hideLabel>
-        <input value={token} readOnly autoFocus onFocus={(event) => event.target.select()} />
-      </Field>
-      <div className={styles.buttons}>
-        <Button
-          type="button"
-          primary
-          // Where the browser doesn't allow it, the token can still be selected and copied by hand.
-          onClick={() => navigator.clipboard.writeText(token).then(() => setIsCopied(true), () => setIsCopied(false))}
-        >
-          Copy token
-        </Button>
-        <Button type="button" onClick={onClose}>
-          Done
-        </Button>
-        <span role="status">{isCopied && "Copied"}</span>
-      </div>
-    </div>
   );
 }
 

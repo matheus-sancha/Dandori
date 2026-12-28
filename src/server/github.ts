@@ -41,6 +41,7 @@ const accessToken = z.object({ token: z.string(), expires_at: z.string() });
 export type GitHubItem = {
   title: string;
   state: GitHubState;
+  isPullRequest: boolean;
   /** When it last changed, by GitHub's clock. */
   changedAt: string;
 };
@@ -56,8 +57,9 @@ export async function readGitHubItem({ repo, number }: GitHubAddress): Promise<G
 }
 
 function describe({ title, state, updated_at: changedAt, draft, pull_request }: z.infer<typeof item>): GitHubItem {
-  if (pull_request?.merged_at) return { title, state: "merged", changedAt };
-  return { title, state: state === "open" && draft ? "draft" : state, changedAt };
+  const isPullRequest = pull_request !== undefined;
+  if (pull_request?.merged_at) return { title, state: "merged", isPullRequest, changedAt };
+  return { title, state: state === "open" && draft ? "draft" : state, isPullRequest, changedAt };
 }
 
 /** Whether GitHub signed a message with the secret that only it and Dandori know. Without that setting nothing passes. */

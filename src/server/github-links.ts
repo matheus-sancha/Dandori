@@ -33,14 +33,14 @@ async function refresh(link: GitHubLink): Promise<CheckedGitHubLink> {
     console.error(`Couldn't read ${nameGitHubItem(link)} from GitHub:`, error);
     return { ...link, lastKnown: link.checkedAt === null ? null : writeTime(link.checkedAt) };
   }
-  const [kept] = await keep(item, "id = $4", [link.id]);
+  const [kept] = await keep(item, "id = $5", [link.id]);
   // It isn't there any more when someone removed the link a moment ago.
   return { ...(kept ?? link), lastKnown: null };
 }
 
 /** Keeps what GitHub sent about an issue or a pull request, in every task that links to it. */
 export async function updateGitHubLinks({ repo, number }: GitHubAddress, item: GitHubItem): Promise<void> {
-  await keep(item, "lower(repo) = lower($4) and number = $5", [repo, number]);
+  await keep(item, "lower(repo) = lower($5) and number = $6", [repo, number]);
 }
 
 /**
@@ -56,9 +56,10 @@ async function keep(item: GitHubItem | null, condition: string, values: unknown[
        title = case when changed_at > $3 then title else $1 end,
        state = case when changed_at > $3 then state else $2 end,
        changed_at = case when changed_at > $3 then changed_at else $3 end,
+       is_pull_request = coalesce($4, is_pull_request),
        checked_at = now()
      where task_id in (select id from locked) and ${condition} returning ${githubLinkObject} as link`,
-    [item?.title, item?.state, item?.changedAt, ...values],
+    [item?.title, item?.state, item?.changedAt, item?.isPullRequest, ...values],
   );
   return rows.map(({ link }) => link);
 }

@@ -4,9 +4,13 @@ import { refresh } from "next/cache";
 import type { Outcome } from "@/model";
 import * as agents from "@/server/agents";
 import { requirePerson } from "@/server/people";
+import * as scheduleKey from "@/server/schedule-key";
 import * as teamWork from "@/server/team-work";
 
-/* What someone can change about their agents and their team. The rules are in agents.ts and team-work.ts. */
+/*
+ * What someone can change about their agents, their schedule key and their team. The rules are in agents.ts, schedule-key.ts
+ * and team-work.ts.
+ */
 
 type AgentFields = Parameters<typeof agents.createAgent>[1];
 
@@ -28,6 +32,14 @@ export async function revokeToken(agentId: string) {
 
 export async function deleteAgent(agentId: string) {
   return show(await agents.deleteAgent(await requireOwner(), agentId));
+}
+
+export async function createScheduleKey() {
+  return show(await scheduleKey.createScheduleKey(await requireOwner()));
+}
+
+export async function revokeScheduleKey() {
+  return show(await scheduleKey.revokeScheduleKey(await requireOwner()));
 }
 
 export async function addTeamRepo(repo: string) {

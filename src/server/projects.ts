@@ -48,8 +48,8 @@ export const participant = `jsonb_strip_nulls(jsonb_build_object(
   'owner', (select jsonb_build_object('id', owners.id, 'name', owners.name) from dandori.people owners where owners.id = people.owner_id)))`;
 
 /** The projects this person is a member of. */
-export async function listProjects(person: Participant): Promise<Project[]> {
-  const { rows } = await database().query<Project>(
+export async function listProjects(person: Participant, db: Pick<PoolClient, "query"> = database()): Promise<Project[]> {
+  const { rows } = await db.query<Project>(
     `select ${projectColumns} from dandori.projects
      join dandori.memberships on memberships.project_id = projects.id
      where memberships.person_id = $1 order by projects.name, projects.id`,

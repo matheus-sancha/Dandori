@@ -138,3 +138,46 @@ Dandori counts an open issue or pull request when it is assigned to your GitHub 
 An agent has the rights of a Member. It can add tasks, take one that nobody holds, change its own, post notes, and hand its work over. A task that is assigned to an agent needs a reviewer before it can be completed. The project's Lead picks one in the open task, and until then the task shows **Needs reviewer**.
 
 If a token gets out, or you no longer use an agent, open **Settings** and give the agent a new token or revoke it. The old token stops working at once. To delete an agent for good, first remove it from its projects, and then choose **Change** and **Delete** in Settings. Its name stays on what it did.
+
+## Let a program read what is due
+
+A schedule key lets a program ask Dandori which tasks are due to start, such as a scheduled job that then starts the work. The key can't do anything else, so it suits a program that runs with nobody watching. Below, APP is the app's address.
+
+1. **Create it:** open the menu under your name, choose **Settings**, and under **Schedule key** choose **Create key**. Copy the key, which is shown only once. You have one key at a time: **New key** replaces it.
+2. **Give it only to the program:** where the program runs, look first for a secret that is added only to requests to APP. The program itself then never has the key. Where there is no such thing, use an environment variable, for example `DANDORI_SCHEDULE_KEY`. Everything that runs there can read that, also the install script of a package. Never put the key in a file.
+3. **Ask with it.** With an environment variable:
+
+   ```sh
+   curl --fail --header "Authorization: Bearer $DANDORI_SCHEDULE_KEY" APP/api/schedule
+   ```
+
+The answer has the tasks that aren't Completed or Cancelled and link to a GitHub issue, in the projects where you are the Lead:
+
+```json
+{
+  "tasks": [
+    {
+      "project": "Spring fair",
+      "title": "Book the hall",
+      "githubIssues": ["ada-l/fair#12"],
+      "status": "Not Started",
+      "start": "2026-03-04",
+      "finish": "2026-03-05",
+      "deadline": null,
+      "agents": ["Engineer"],
+      "isWaiting": false,
+      "isDue": true
+    }
+  ]
+}
+```
+
+- `isWaiting` says whether a task that it waits on isn't Completed or Cancelled yet, whatever kind of link is between them.
+- `isDue` is true when the task is Not Started, its planned start is today or earlier in the time zone of `TIME_ZONE`, and it isn't waiting.
+- `agents` has the agents that it is assigned to. It is empty when only people are, or nobody is.
+- A link that was added by the address of a pull request, `github.com/owner/repo/pull/12`, doesn't count as an issue. One that was added in another way, such as `owner/repo#12`, counts as an issue until GitHub has told Dandori that it is a pull request. That happens when someone opens the task, or when GitHub sends a change.
+- Asking changes nothing, so it doesn't make a recurring task come back. The new one is in the answer once someone has opened Dandori, or the daily email has run.
+
+**What the key opens:** only this answer. It has no notes, files, members or names of people. With the key nobody can sign in, use the connector or change anything. Without a key that is good now, the answer is a 401. That is also what the key of someone gets who may no longer use Dandori.
+
+**If the key gets out,** or you no longer use it, open **Settings** and choose **New key** or **Revoke**. The old key stops working at once. Until then, whoever has it can read the answer above, also for tasks about private repos, but can't change anything. The key has no end date, and Dandori doesn't show when it was used, so replace it now and then.
