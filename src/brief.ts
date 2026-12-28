@@ -93,10 +93,10 @@ export function listWaiting(projects: BriefProject[], today: string): WaitingIte
     .sort((a, b) => needs.indexOf(a.need) - needs.indexOf(b.need) || compareDays(a.finish, b.finish));
 }
 
-/** What can make a task wait for someone, the most pressing first. */
-const needs = ["In Review", "Blocked", "Blocked for others", "Quiet", "Needs reviewer", "Unplaced"] as const;
+/** What can make a task wait for someone, the most pressing first. Being Unplaced can't: the Overview lists those tasks. */
+const needs = ["In Review", "Blocked", "Blocked for others", "Quiet", "Needs reviewer"] as const;
 type Need = (typeof needs)[number];
-const needsInBrief: Need[] = ["In Review", "Blocked", "Quiet", "Needs reviewer", "Unplaced"];
+const needsInBrief: Need[] = ["In Review", "Blocked", "Quiet", "Needs reviewer"];
 const needsInEmail: Need[] = ["In Review", "Blocked", "Blocked for others", "Needs reviewer"];
 
 /** Why a task waits for this member, as the first of these needs that it has, or null when it has none of them. */
@@ -125,7 +125,6 @@ function explainNeeds(task: Task, { members, viewer }: BriefProject, flags: Flag
   if (viewer.role === "Lead") {
     if (find("Blocked")) reasons["Blocked for others"] = holders.length === 0 ? `Blocked: ${blockedBy}` : `${listNames(holders)} ${are} blocked: ${blockedBy}`;
     if (find("Needs reviewer")) reasons["Needs reviewer"] = `Pick a reviewer for the work of ${listNames(holders.filter(({ kind }) => kind === "agent"))}`;
-    if (find("Unplaced")) reasons.Unplaced = "Not linked to the plan yet";
   }
   return reasons;
 }
