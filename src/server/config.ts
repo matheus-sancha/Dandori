@@ -1,6 +1,6 @@
 function required(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`The setting ${name} is missing. See the README.`);
+  if (!value) throw new Error(`The setting ${name} is missing. See docs/set-up.md.`);
   return value;
 }
 

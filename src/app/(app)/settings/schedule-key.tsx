@@ -37,8 +37,8 @@ export function ScheduleKey({ hasKey }: { hasKey: boolean }) {
         <TokenBox key={newKey} label="Your schedule key" token={newKey} copy="Copy key" onClose={() => setNewKey(null)}>
           <strong>Copy the key now.</strong> It isn’t shown again. Whoever has it can read those tasks, so keep it out of files that others
           can see. The{" "}
-          <a href="https://github.com/matheus-sancha/Dandori#let-a-program-read-what-is-due" target="_blank" rel="noreferrer">
-            README
+          <a href="https://github.com/matheus-sancha/Dandori/blob/main/docs/connect.md#let-a-program-read-what-is-due" target="_blank" rel="noreferrer">
+            guide
           </a>{" "}
           says how a program uses it.
         </TokenBox>
