@@ -99,3 +99,7 @@ Dandori is a [Next.js](https://nextjs.org) app in TypeScript, on Vercel, with Po
 | [The v1 spec](https://github.com/matheus-sancha/Dandori/issues/12) | What the first version had to do, and why |
 
 The projects and people in the pictures are made up.
+
+## Licence
+
+[MIT](LICENSE): you may use, change and share Dandori, also in what you sell, as long as you keep the licence text with it.
