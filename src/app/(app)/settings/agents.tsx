@@ -49,8 +49,8 @@ export function Agents({ agents }: { agents: OwnedAgent[] }) {
         >
           <strong>Copy {newToken.agentName}’s token now.</strong> It isn’t shown again. Whoever has it can work as {newToken.agentName}, so
           keep it out of files that others can see. The{" "}
-          <a href="https://github.com/matheus-sancha/Dandori#connect-an-agent" target="_blank" rel="noreferrer">
-            README
+          <a href="https://github.com/matheus-sancha/Dandori/blob/main/docs/connect.md#connect-an-agent" target="_blank" rel="noreferrer">
+            guide
           </a>{" "}
           says how to connect Claude Code with it.
         </TokenBox>

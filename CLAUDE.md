@@ -1,6 +1,6 @@
 # Dandori
 
-A Next.js app with an MCP endpoint, on Vercel and Supabase. What to build is in [the v1 spec, issue #12](https://github.com/matheus-sancha/Dandori/issues/12), and its sub-issues are the tickets. Set-up and settings are in `README.md`.
+A Next.js app with an MCP endpoint, on Vercel and Supabase. What to build is in [the v1 spec, issue #12](https://github.com/matheus-sancha/Dandori/issues/12), and its sub-issues are the tickets. Set-up and settings are in `docs/set-up.md`, how apps and agents connect is in `docs/connect.md`, and `README.md` presents the app to people who don't know it.
 
 ## Commands
 
@@ -46,4 +46,4 @@ The tests build the app and call it over HTTP or in Chrome, with stand-ins for S
 - A new table with something of a task or a project also has to be emptied in `deleteTasks` or `deleteProject`, and filled in `tests/deleting.test.ts`.
 - Take colours from `theme.css`, and name a new one there with its light and dark value. Only the accent block may hold the accent. An email can't read that file, so `write-daily-email.ts` repeats the ones it uses, and a test compares them.
 - Redirect people only to addresses that pass through `safeReturnPath` or come from Supabase. A link that someone added to a task is always `http` or `https`, which `commands.ts` checks.
-- When a setting, a command or a set-up step changes, update `README.md` in the same pull request.
+- When a setting, a command or a set-up step changes, update `docs/set-up.md` or `docs/connect.md` in the same pull request, and `README.md` when it says something that is no longer true.
