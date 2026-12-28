@@ -237,7 +237,7 @@ test("a deadline before the planned finish shows Late, and moves no date", async
   expect(await fact(ada, "Due").textContent()).toBe("03/06/98");
   await close(ada);
   await hall.getByText("Late, deadline 02/06/98").waitFor();
-  await hall.getByText("03/06/98").waitFor();
+  await hall.getByRole("img", { name: "Deadline" }).waitFor();
 
   await hall.click();
   await setDeadline("2098-06-03");

@@ -76,7 +76,7 @@ async function link(successor: string, predecessor: string) {
 }
 
 test("linking a task to another plans it after that one, and it moves along", async () => {
-  await card(ada, "Print the posters Unplaced 2 days Due 02/06/98").waitFor();
+  await card(ada, "Print the posters Unplaced 2 days Planned finish 02/06/98").waitFor();
   await link("Print the posters", "Book the hall");
   await expect.poll(() => fact(ada, "Starts").textContent()).toBe("04/06/98");
   expect(await fact(ada, "Due").textContent()).toBe("05/06/98");
@@ -98,13 +98,49 @@ test("linking a task to another plans it after that one, and it moves along", as
   await fill(ada, "Earliest start", "2098-06-10");
   await expect.poll(() => fact(ada, "Due").textContent()).toBe("12/06/98");
   await close(ada);
-  await card(ada, "Print the posters 2 days Due 12/06/98").waitFor();
+  await card(ada, "Print the posters 2 days Planned finish 12/06/98").waitFor();
 
   await card(ada, "Book the hall").click();
   await leadsTo(ada).getByRole("button", { name: "Remove the link with Print the posters" }).click();
   await leadsTo(ada).getByText("Nothing").waitFor();
   await close(ada);
-  await card(ada, "Print the posters Unplaced 2 days Due 02/06/98").waitFor();
+  await card(ada, "Print the posters Unplaced 2 days Planned finish 02/06/98").waitFor();
+});
+
+test("a card shows the task's deadline when it has one, in red once the plan misses it", async () => {
+  const dateOf = (title: string) => card(ada, title).locator("[data-means]");
+  await run("update dandori.tasks set deadline = '2098-06-05' where title = 'Book the hall'");
+  await ada.reload();
+  await card(ada, "Book the hall Unplaced 3 days Deadline 05/06/98").waitFor();
+  await card(ada, "Print the posters Unplaced 2 days Planned finish 02/06/98").waitFor();
+  expect(await dateOf("Book the hall").getAttribute("data-late")).toBe("false");
+  const [deadline, planned] = await Promise.all(["Book the hall", "Print the posters"].map((title) => dateOf(title).evaluate((date) => getComputedStyle(date).color)));
+  expect(deadline).not.toBe(planned);
+
+  await card(ada, "Book the hall").click();
+  await fill(ada, "Duration in days", "6");
+  await expect.poll(() => fact(ada, "Due").textContent()).toBe("06/06/98");
+  await close(ada);
+  await card(ada, "Book the hall Late, deadline 05/06/98 6 days Deadline 05/06/98").waitFor();
+  expect(await dateOf("Book the hall").getAttribute("data-late")).toBe("true");
+
+  await card(ada, "Book the hall").click();
+  await fill(ada, "Deadline", "");
+  await close(ada);
+  await card(ada, "Book the hall Unplaced 6 days Planned finish 06/06/98").waitFor();
+});
+
+test("a task that is only late for its sprint doesn't have its deadline in red", async () => {
+  await run(
+    `with sprint as (
+       insert into dandori.sprints (project_id, name, starts_on, ends_on)
+       select id, 'Sprint 1', '2098-06-01', '2098-06-02' from dandori.projects where id = $1 returning id)
+     update dandori.tasks set deadline = '2098-06-05', sprint_id = (select id from sprint) where project_id = $1 and title = 'Book the hall'`,
+    [board.split("/")[2]],
+  );
+  await ada.reload();
+  await card(ada, "Book the hall Late, sprint ends 02/06/98 3 days Deadline 05/06/98").waitFor();
+  expect(await card(ada, "Book the hall").locator("[data-means]").getAttribute("data-late")).toBe("false");
 });
 
 test("a link that closes a loop is refused with the reason, and a linked task opens from the other one", async () => {

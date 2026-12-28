@@ -37,7 +37,7 @@ Say how long each task takes and what it waits on, and Dandori works out the dat
 
 ### Move the work along on a board
 
-Group the cards by status, bucket, sprint, priority or member, and drag them between the columns. A card shows whether its task is blocked, late or has gone quiet. The same tasks are also in a Grid that you can sort, and you can limit each view to the work of people or of agents.
+Group the cards by status, bucket, sprint, priority or member, and drag them between the columns. A card shows whether its task is blocked, late or has gone quiet. Its date is the deadline, or in grey the day the task is planned to finish when it has no deadline. The same tasks are also in a Grid that you can sort, and you can limit each view to the work of people or of agents.
 
 ![The Board of the Spring fair, with cards in the columns Not Started, On Going and In Review.](docs/images/board.png)
 
