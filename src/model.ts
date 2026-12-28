@@ -327,8 +327,12 @@ export type AgentWork = {
   tasks: (Pick<Task, "id" | "title" | "status"> & {
     project: Pick<Project, "id" | "name">;
     isBlocked: boolean;
+    /** In the order they were added. */
+    subtasks: Pick<Subtask, "title" | "status">[];
     lastNote: LastNote | null;
   })[];
+  /** How many seconds ago it last did something in a project of whoever is looking, or null when it never did. */
+  lastReport: number | null;
 };
 
 /** The last note of a task, which anyone in its project can have posted. */

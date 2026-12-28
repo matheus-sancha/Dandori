@@ -65,7 +65,7 @@ export function OrgChart({ agents, viewer, teamRepoCount, children }: OrgChartPr
   );
 }
 
-function AgentCard({ work: { agent, tasks }, viewer }: { work: AgentWork; viewer: string }) {
+function AgentCard({ work: { agent, tasks, lastReport }, viewer }: { work: AgentWork; viewer: string }) {
   const isBlocked = tasks.some(({ isBlocked }) => isBlocked);
   return (
     <ChartCard
@@ -85,7 +85,7 @@ function AgentCard({ work: { agent, tasks }, viewer }: { work: AgentWork; viewer
         )
       }
     >
-      <AgentTasks tasks={tasks} />
+      <AgentTasks tasks={tasks} lastReport={lastReport} />
     </ChartCard>
   );
 }

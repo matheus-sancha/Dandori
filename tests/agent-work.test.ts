@@ -77,6 +77,14 @@ async function post(title: string, author: string, note: string, { minutesAgo = 
   );
 }
 
+async function addSubtasks(title: string, subtasks: [title: string, status: string][]) {
+  for (const [subtask, status] of subtasks) {
+    await run("insert into dandori.subtasks (task_id, project_id, title, status) select id, project_id, $2, $3 from dandori.tasks where title = $1", [
+      title, subtask, status,
+    ]);
+  }
+}
+
 /** Moves a task to another status, as the commands write it down. */
 async function move(title: string, author: string, from: string, to: string) {
   await run("update dandori.tasks set status = $2 where title = $1", [title, to]);
@@ -133,10 +141,69 @@ test("the Agents screen says who is on what, with the last note, and who is stuc
   expect(await lines("Builder")).toEqual([
     "Builder", "Book the hall", "Spring fair", "Ask for a discount.", "Ada Lovelace · 2 hours ago", "Print the posters", "Spring fair", "No notes yet",
   ]);
-  expect(await lines("Scout")).toEqual(["Scout", "No task On Going"]);
+  expect(await lines("Scout")).toEqual(["Scout", "No task On Going", "No report in your projects yet"]);
 
   await agent("Writer").getByRole("link", { name: "Choose the swings" }).click();
   await ada.getByRole("dialog").getByRole("log", { name: "Activity" }).getByText("Which colour?").waitFor();
+});
+
+test("a task says how many of its subtasks are done and which comes next, without those that were dropped", async () => {
+  await addTask(fair, "Book the hall", "Builder");
+  await addSubtasks("Book the hall", [
+    ["Compare the prices", "Completed"], ["Ask the school", "Cancelled"], ["Call the owner", "Paused"], ["Sign the contract", "Not Started"],
+  ]);
+  await addTask(fair, "Print the posters", "Builder");
+  await addSubtasks("Print the posters", [["Choose the paper", "Not Started"], ["Draw the poster", "On Going"], ["Send it to the printer", "On Going"]]);
+  await post("Print the posters", "Builder", "Which size?", { isBlocked: true });
+  await addTask(fair, "Count the chairs", "Builder");
+  await addSubtasks("Count the chairs", [["Look in the cellar", "Completed"], ["Look in the shed", "Completed"]]);
+  await addTask(fair, "Sweep the path", "Builder");
+  await addSubtasks("Sweep the path", [["Buy a broom", "Cancelled"]]);
+  await openAndFollow();
+  const said = [
+    "Builder",
+    "Print the posters", "Spring fair", "Blocked", "0 of 3 done", "Now: Draw the poster", "Which size?", "Builder · Just now",
+    "Book the hall", "Spring fair", "1 of 3 done", "Next: Call the owner", "No notes yet",
+    "Count the chairs", "Spring fair", "2 of 2 done", "No notes yet",
+    "Sweep the path", "Spring fair", "No notes yet",
+  ];
+  expect(await lines("Builder")).toEqual(said);
+
+  await run("update dandori.subtasks set status = 'Completed' where title = 'Call the owner'");
+  await letTimePass();
+  await agent("Builder").getByText("Next: Sign the contract").waitFor();
+  await agent("Builder").getByText("2 of 3 done").waitFor();
+
+  await ada.goto("/agents?view=chart");
+  await ada.getByRole("button", { name: /^Builder/ }).click();
+  await ada.getByRole("region", { name: "Org chart" }).getByText("Next: Sign the contract").waitFor();
+});
+
+test("an agent without a task says when it last reported in a project of yours", async () => {
+  await addTask(fair, "Book the hall", "Scout", "In Review");
+  await post("Book the hall", "Scout", "I called them.", { minutesAgo: 2 * 24 * 60 });
+  await post("Book the hall", "Ada Lovelace", "Thanks.", { minutesAgo: 60 });
+  await addTask(garden, "Dig a tunnel", "Scout", "In Review");
+  await post("Dig a tunnel", "Scout", "Found a chest.", { minutesAgo: 5 });
+  // Dandori brings a recurring task back in the name of who made it recurring.
+  await run(
+    `insert into dandori.activity_entries (project_id, task_id, author_id, action, changes)
+     select project_id, tasks.id, people.id, 'made the task come back', '{}' from dandori.tasks, dandori.people where title = 'Book the hall' and people.name = 'Scout'`,
+  );
+  await openAndFollow();
+  expect(await lines("Scout")).toEqual(["Scout", "No task On Going", "Last reported 2 days ago"]);
+  // Not even that it reported elsewhere.
+  await post("Dig a tunnel", "Writer", "It is deep.");
+  await post("Book the hall", "Scout", "They said yes.");
+  await letTimePass();
+  await agent("Scout").getByText("Last reported just now").waitFor();
+  expect(await lines("Writer")).toEqual(["Writer", "Agent of Grace Hopper", "No task On Going", "No report in your projects yet"]);
+
+  await ada.goto("/agents?view=chart");
+  const card = ada.getByRole("button", { name: /^Scout/ });
+  expect((await card.innerText()).split("\n").filter(Boolean)).toEqual(["Scout", "No task On Going"]);
+  await card.click();
+  await ada.getByText("Last reported just now").waitFor();
 });
 
 test("a blocked task shows in any status until it is over, before what its agent goes on with", async () => {
@@ -160,7 +227,7 @@ test("nothing shows of a project that you aren't in, on the screen or in what it
   await post("Dig a tunnel", "Scout", "Found a chest.", { isBlocked: true });
   await ada.goto("/agents");
   expect(await names()).toEqual(["Builder", "Scout", "Writer"]);
-  expect(await lines("Scout")).toEqual(["Scout", "No task On Going"]);
+  expect(await lines("Scout")).toEqual(["Scout", "No task On Going", "No report in your projects yet"]);
   const answer = await ada.request.get("/agents/work");
   expect(answer.status()).toBe(200);
   expect(await answer.text()).not.toMatch(/tunnel|chest|garden|Mole/);
@@ -226,6 +293,7 @@ test("on a phone the Agents screen fits, also with long words", async () => {
   const address = "https://example.com/" + "a-long-address/".repeat(10);
   await addTask(fair, address, "Builder");
   await post(address, "Builder", address, { isBlocked: true });
+  await addSubtasks(address, [[address, "On Going"]]);
   await ada.setViewportSize(phone);
   await ada.goto("/agents");
   await agent("Builder").getByText("Blocked").waitFor();

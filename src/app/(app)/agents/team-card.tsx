@@ -5,7 +5,7 @@ import { HalfCircleIcon, RepeatIcon, WarningIcon } from "@/ui/icons";
 import tasks from "./agent-tasks.module.css";
 import { ChartCard, Status } from "./chart-card";
 import styles from "./team-card.module.css";
-import { useLatest } from "./use-latest";
+import { useLatest } from "../use-latest";
 
 /** GitHub answers a limited number of questions an hour, and this still shows a change within a minute. */
 const pause = 45_000;

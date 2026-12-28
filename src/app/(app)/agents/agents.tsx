@@ -11,7 +11,7 @@ import { Tabs } from "@/ui/tabs";
 import { AgentTasks } from "./agent-tasks";
 import styles from "./agents.module.css";
 import { OrgChart } from "./org-chart";
-import { useLatest } from "./use-latest";
+import { useLatest } from "../use-latest";
 import { readView, viewCookie, type AgentsView } from "./view";
 
 type AgentsProps = {
@@ -84,14 +84,14 @@ export function Agents({ fromServer, viewer, lastView, teamRepoCount }: AgentsPr
 function Cards({ agents, viewer }: { agents: AgentWork[]; viewer: string }) {
   return (
     <ul className={styles.agents}>
-      {agents.map(({ agent, tasks }) => (
+      {agents.map(({ agent, tasks, lastReport }) => (
         <li key={agent.id} className={styles.agent} data-blocked={tasks.some(({ isBlocked }) => isBlocked) || undefined}>
           <header>
             <Avatar who={agent} />
             <h2>{agent.name}</h2>
             {agent.owner.id !== viewer && <small>Agent of {agent.owner.name}</small>}
           </header>
-          <AgentTasks tasks={tasks} />
+          <AgentTasks tasks={tasks} lastReport={lastReport} />
         </li>
       ))}
     </ul>
