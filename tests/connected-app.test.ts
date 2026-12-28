@@ -156,6 +156,33 @@ test("the Lead creates an agent through an app, which never sees its token, and 
   expect((await ask("pick_reviewer", { taskId, reviewer: null })).reviewer).toBeNull();
 });
 
+test("the Lead creates buckets through an app and puts a task in one at once", async () => {
+  await allowClaude();
+  const projectId = project.id;
+  expect(await ask("create_bucket", { projectId, name: "  " })).toEqual({ refused: expect.stringContaining("Give the bucket a name.") });
+  await ask("create_bucket", { projectId, name: "Food" });
+  const { id, buckets } = await ask("create_bucket", { projectId, name: "Stage" });
+  expect(id).toBe(projectId);
+  expect(buckets).toEqual([
+    { id: expect.any(String), name: "Food" },
+    { id: expect.any(String), name: "Stage" },
+  ]);
+  // The screens only list what happened to tasks, so this is read where it is kept.
+  const { rows } = await database().query(
+    `select author_id as "authorId", app, changes from dandori.activity_entries
+     where project_id = $1 and action = 'changed the buckets' order by id`,
+    [projectId],
+  );
+  expect(rows).toEqual([
+    { authorId: ada.id, app: "Claude", changes: { buckets: { from: [], to: ["Food"] } } },
+    { authorId: ada.id, app: "Claude", changes: { buckets: { from: ["Food"], to: ["Food", "Stage"] } } },
+  ]);
+
+  const task = await ask("create_task", { projectId, title: "Plan the menu", bucket: buckets[0].id });
+  expect(task.bucket).toBe("Food");
+  expect((await ask("update_task", { taskId: task.id, bucket: buckets[1].id })).bucket).toBe("Stage");
+});
+
 test("an app can't set up a project where the person isn't the Lead", async () => {
   await allowClaude();
   const { id: projectId } = done(await createProject(grace, { name: "New website", startDate: "2026-03-01" }));
@@ -166,6 +193,7 @@ test("an app can't set up a project where the person isn't the Lead", async () =
   const onlyLead = (what: string) => ({ refused: expect.stringMatching(`^Only the project's Lead can change its ${what}`) });
   expect(await ask("list_people_to_add", { projectId })).toEqual(onlyLead("settings, members"));
   expect(await ask("add_member", { projectId, memberId: ada.id, role: "Sponsor" })).toEqual(onlyLead("settings, members"));
+  expect(await ask("create_bucket", { projectId, name: "Mine" })).toEqual(onlyLead("settings, members"));
   expect(await ask("create_milestone", { projectId, title: "Mine" })).toEqual(onlyLead("links, sprints, milestones"));
   expect(await ask("create_goal", { projectId, statement: "Mine", milestone })).toEqual(onlyLead("links, sprints, milestones"));
   expect(await ask("take_baseline", { projectId, name: "Mine" })).toEqual(onlyLead("links, sprints, milestones"));
@@ -173,6 +201,7 @@ test("an app can't set up a project where the person isn't the Lead", async () =
     refused: "Only the Lead and whoever a task is assigned to can change it.",
   });
   expect(await listTasks(ada, projectId)).toMatchObject([{ title: "Site is live" }]);
+  expect((await ask("get_project", { projectId })).buckets).toEqual([]);
 });
 
 test("what someone does through an app is theirs and names the app, unlike what they and their agents do", async () => {

@@ -15,9 +15,9 @@ With this connector you can ask Claude in a chat to list, add or change your tas
 3. **Allow it:** Claude sends you to Dandori, which asks whether Claude may use it as you. Choose **Allow**.
 4. **Check it:** turn the connector on in a chat, and ask Claude to list your Dandori projects.
 
-Claude works as you, with your rights, and the activity shows what it did as "Your Name via Claude". In the projects that you lead, it can add members, milestones and goals, link tasks, pick reviewers and take baselines. When it creates an agent, it doesn't see the agent's token.
+Claude works as you, with your rights, and the activity shows what it did as "Your Name via Claude". In the projects that you lead, it can add members, buckets, milestones and goals, link tasks, pick reviewers and take baselines. When it creates an agent, it doesn't see the agent's token.
 
-Some things are only done in Dandori itself: deleting a project, a task or an agent, buckets, sprints, repeating tasks, the project's settings and GitHub repos, roles, removing a member, renaming or deleting a baseline, and correcting the days a task really started or finished.
+Some things are only done in Dandori itself: deleting a project, a task or an agent, renaming, moving or removing a bucket, sprints, repeating tasks, the project's settings and GitHub repos, roles, removing a member, renaming or deleting a baseline, and correcting the days a task really started or finished.
 
 After an update of Dandori, Claude may not see new tools yet. Open Dandori under **Customize → Connectors**, and choose **Refresh tools list** in its menu. If a chat still doesn't see them, start a new one.
 
