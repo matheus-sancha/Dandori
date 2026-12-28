@@ -54,6 +54,19 @@ function registerProjects(server: McpServer, caller: Person) {
     },
     (input) => commands.addMember(caller, input),
   );
+  projects(
+    "create_bucket",
+    {
+      title: "Create a bucket",
+      description:
+        "Adds a bucket, which is a part of a project that tasks can be grouped under, after the project's others. Look in get_project first, because it may exist already. Its id is what create_task and update_task take as bucket.",
+      input: commands.addBucketInput,
+    },
+    async (input) => {
+      const outcome = await commands.addBucket(caller, input);
+      return outcome.ok ? { ...outcome, value: { id: input.projectId } } : outcome;
+    },
+  );
 }
 
 function registerPlan(server: McpServer, caller: Person) {

@@ -54,6 +54,7 @@ test("an app that acts for someone can initialize, and is offered every tool", a
     "list_people_to_add",
     "create_agent",
     "add_member",
+    "create_bucket",
     "create_milestone",
     "create_goal",
     "update_goal",
