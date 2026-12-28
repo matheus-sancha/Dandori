@@ -81,7 +81,7 @@ async function link(...items: string[]) {
   }
 }
 
-const strip = (page = ada) => page.getByRole("dialog").getByRole("region", { name: "Build and review" });
+const strip = (page = ada) => page.getByRole("region", { name: "Build and review" });
 async function open(page = ada) {
   await page.goto(`/projects/${project}/board?task=${task}`);
   await page.getByRole("dialog").getByRole("region", { name: "GitHub" }).waitFor();
@@ -205,6 +205,35 @@ test("a claim of the issue's own pull request counts without being linked too", 
   await open();
   expect(await readSteps()).toEqual(["Build Engineer, Done, Started 4 hours ago", "* Review Reviewers, Now, Started 4 hours ago"]);
   await strip().getByText("ada-l/website#42").waitFor();
+});
+
+test("a task that opens from My brief shows the strip too", async () => {
+  put(threeRounds());
+  await link("ada-l/website#42");
+  await run("update dandori.tasks set status = 'In Review', reviewer_id = (select id from dandori.people where github_login = 'ada-l')");
+  await ada.goto(`/brief?task=${task}`);
+  expect(await readSteps()).toHaveLength(7);
+});
+
+test("a link that is added to an open task is looked at at once", async () => {
+  put({ 42: issue([claim("cse_1", 5)]), 50: issue([claim("cse_2", 2)]) });
+  await link("ada-l/website#42");
+  await open();
+  await strip().getByText("ada-l/website#42").waitFor();
+  const links = ada.getByRole("dialog").getByRole("region", { name: "GitHub" });
+  await links.getByRole("button", { name: "Link an issue or pull request" }).click();
+  await links.getByLabel("Its address on GitHub").fill("ada-l/website#50");
+  await links.getByRole("button", { name: "Add link" }).click();
+  // Long before it looks at GitHub again by itself.
+  await strip().getByText("ada-l/website#50").waitFor({ timeout: 10_000 });
+});
+
+test("the account's name counts in any case, and a pull request that is both a design and closes the issue is a design", async () => {
+  await link("ada-l/website#42");
+  const by = { by: "Ada-L" };
+  const sentBack = say("Verdict: back to Designer", 3, "Ada-L");
+  put({ 42: issue([claim("cse_1", 5, "Ada-L")]), 45: pull("Closes #42. Design for #42.", 4, { comments: [sentBack] }, by) });
+  expect(await askNames()).toEqual(["Design done", "Review sent back", "Design"]);
 });
 
 test("a pull request by someone else or in another repo is no step, whatever it says", async () => {

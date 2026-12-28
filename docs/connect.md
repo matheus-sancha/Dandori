@@ -78,7 +78,9 @@ The steps on a task come from the same words, again only when your own account w
 | The next commit after a review that sent the work back, or after someone claimed the pull request to change it. Also a review on GitHub that starts with `Axis: ` | The next Review begins |
 | The pull request is ready for review, and nobody has claimed it | **Your call** begins, until you merge or close it or someone claims the pull request to change it |
 
-When a task has several links, the steps are those of the work that was claimed last, among the ten links that were added last.
+When a task has several links, the steps are those of the work that was claimed last, among the ten links that were added last. When several pull requests were open for the same work at the same time, those that were closed without merging don't show beside one that was merged or went on longer, and of two that are open only the later one shows.
+
+Dandori reads about 1,000 comments of an issue or pull request. One with more can't be read: the org chart leaves it out and says so, and its task says that GitHub can't be read.
 
 ## Let a program read what is due
 

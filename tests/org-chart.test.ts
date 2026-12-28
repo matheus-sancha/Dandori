@@ -223,7 +223,7 @@ test("the team's card shows what is claimed now, whether it is built or reviewed
     2: issue("Show the map", [claim("cse_0", 200), release("cse_0", 190), claim("cse_2", 120), claim("cse_3", 110)]),
     3: pull("Closes #2"),
     4: issue("Fix the date", [claim("cse_4", 90)]),
-    5: pull("Fixes #4", [say("Verdict: back to Engineer\nSpec: fail", 30)], { commits: [minutesAgo(80)] }),
+    5: pull("Fixes #4", [say("Verdict: back to Designer\nSpec: fail", 30)], { commits: [minutesAgo(80)] }),
     6: issue("Sort the stalls", [claim("cse_5", 80)]),
     7: pull("Closes ada-l/website#6", [say("Verdict: back to Engineer", 30)], { commits: [minutesAgo(70), minutesAgo(10)] }),
     8: issue("Change the colours", [say("Verdict: ready for Ada", 300), claim("cse_6", 70)], { pull: { commits: [minutesAgo(310)] } }),
@@ -259,6 +259,18 @@ test("only an open claim by the person's own account counts", async () => {
     "Mine", "ada-l/website", "Being built · started 25 minutes ago",
     "Many comments", "ada-l/website", "Being built · started 9 minutes ago",
     "Someone else's pull request", "ada-l/website", "Being built · started 8 minutes ago",
+  ]);
+});
+
+test("an item with more comments than Dandori reads is left out, and the others still show", async () => {
+  await chooseRepos("ada-l/website");
+  put("ada-l/website", {
+    1: issue("Send the ticket", [claim("cse_1", 25)]),
+    2: issue("Buried", [claim("cse_2", 20), ...Array.from({ length: 1_100 }, () => say("Hello", 10, "mallory"))]),
+  });
+  expect((await openTeam()).slice(2)).toEqual([
+    "Can’t read GitHub", "Send the ticket", "ada-l/website", "Being built · started 25 minutes ago",
+    "Dandori tries again by itself. The rest of the chart still works.",
   ]);
 });
 

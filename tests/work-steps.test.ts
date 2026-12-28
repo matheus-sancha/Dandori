@@ -110,6 +110,13 @@ test("a design comes before its build, which waits until the design is merged", 
   ]);
 });
 
+test("an issue that keeps its label after its design was merged goes on to its build", () => {
+  const work = issue([claim("9:00"), release("10:41")], { labels: ["design-first"] });
+  const design = pull("10:00", [event("10:40", "ready")], { isForDesign: true, ...merged("12:00") });
+  expect(say(work, design)).toEqual(["Design, 09:00, done", "Your call, 10:40, merged", "* Build, 12:00, not started"]);
+  expect(say(work, design, pull("13:00", [])).slice(2)).toEqual(["Build, 13:00, done", "* Review, 13:00"]);
+});
+
 test("no step is the current one when the work is over", () => {
   const passed = [verdict("10:20", "ready for Ada"), event("10:30", "ready"), claim("13:00", "cse_9")];
   const start = ["Build, 09:00, done", "Review, 10:00, passed"];
@@ -122,6 +129,10 @@ test("no step is the current one when the work is over", () => {
   const changing = [...passed.slice(0, 2), claim("11:00", "cse_2")];
   expect(say(issue([claim("9:00")], over), pull("10:00", changing, merged("12:00")))).toEqual([
     ...start, "Your call, 10:30, sent back", "Build, 11:00, done", "Your call, 12:00, merged",
+  ]);
+  // Someone claimed the issue again before the merge closed it.
+  expect(say(issue([claim("9:00"), release("10:31"), claim("11:00", "cse_2")], over), pull("10:00", passed, merged("12:00")))).toEqual([
+    ...start, "Your call, 10:30, merged",
   ]);
   // Its issue is still open, so there is more to do.
   expect(say(issue([claim("9:00")]), pull("10:00", passed, closed("12:00"))).slice(2)).toEqual([
@@ -158,6 +169,45 @@ test("a pull request that takes the place of an open one is followed instead of 
   expect(say(work, { ...old, ...closed("10:50") }, next)).toEqual([
     "Build, 09:00, done", "Review, 10:00, sent back", "Build, 10:30, done", "Your call, 10:50, closed without merging", "Build, 11:00, done", "* Review, 11:00",
   ]);
+});
+
+test("of pull requests that did the same work at the same time, those that led nowhere stay left out when they are over", () => {
+  const work = issue([claim("9:00")]);
+  const over = issue([claim("9:00")], { isOpen: false });
+  const ready = [verdict("10:20", "ready for Ada"), event("10:30", "ready")];
+  const first = pull("10:00", ready, { number: 44 });
+  const second = pull("11:00", [], { number: 45 });
+  const [mergedFirst, mergedSecond] = [{ ...first, ...merged("12:00") }, { ...second, ...merged("12:00") }];
+  const upToFirst = ["Build, 09:00, done", "Review, 10:00, passed", "Your call, 10:30, merged"];
+  const onlySecond = ["Build, 09:00, done", "Your call, 12:00, merged"];
+
+  // The later one was a mistake, and is closed before or after the merge, or never.
+  for (const mistake of [closed("11:05"), closed("12:30"), {}]) {
+    expect(say(over, mergedFirst, { ...second, ...mistake })).toEqual(upToFirst);
+  }
+  expect(say(work, mergedFirst, { ...second, ...closed("11:05") })).toEqual([...upToFirst, "* Build, 12:00, not started"]);
+  // The later one took the place of the first, which is closed before or after the merge, or never.
+  for (const givenUp of [closed("11:35"), closed("12:30"), {}]) {
+    expect(say(over, { ...first, ...givenUp }, mergedSecond)).toEqual(onlySecond);
+    expect(say(work, { ...first, ...givenUp }, mergedSecond)).toEqual([...onlySecond, "* Build, 12:00, not started"]);
+  }
+  expect(say(work, { ...first, ...closed("11:35") }, second)).toEqual(["Build, 09:00, done", "* Review, 11:00"]);
+
+  // Both were closed, so the one that went on longest counts, or else the later one.
+  const isFirst = ["Build, 09:00, done", "Review, 10:00, passed", "Your call, 10:30, closed without merging"];
+  const isSecond = ["Build, 09:00, done", expect.stringMatching(/^Your call, 1\d:\d\d, closed without merging$/)];
+  expect(say(over, { ...first, ...closed("13:00") }, { ...second, ...closed("11:05") })).toEqual(isFirst);
+  expect(say(over, { ...first, ...closed("11:35") }, { ...second, ...closed("13:00") })).toEqual(isSecond);
+  expect(say(over, { ...first, ...closed("13:00") }, { ...second, ...closed("13:00") })).toEqual(isSecond);
+
+  // All that were merged count, and what is still to do begins after the last merge.
+  expect(say(work, mergedFirst, { ...second, ...merged("11:30") })).toEqual([
+    ...upToFirst, "Build, 11:00, done", "Your call, 11:30, merged", "* Build, 12:00, not started",
+  ]);
+  // The rest of the work, which is still open.
+  expect(say(work, mergedFirst, second)).toEqual([...upToFirst, "Build, 11:00, done", "* Review, 11:00"]);
+  // A design is other work than its build.
+  expect(say(over, { ...first, isForDesign: true, ...closed("11:35") }, mergedSecond)).toHaveLength(5);
 });
 
 test.each([

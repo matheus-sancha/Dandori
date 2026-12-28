@@ -51,7 +51,7 @@ export function listSteps(issue: WorkIssue | null, pulls: WorkPull[]): Step[] {
     return isDesign ? "Design" : "Build";
   };
 
-  const followed = choosePulls(pulls);
+  const followed = choosePulls(pulls, issue?.isOpen ?? true);
   for (const pull of followed) {
     const claimedAt = claims.find((at) => at > handedOverAt && at <= pull.openedAt);
     const path = followPull(pull, begin(nameWork(pull), claimedAt ?? pull.openedAt), isIssueHeld);
@@ -70,22 +70,38 @@ export function listSteps(issue: WorkIssue | null, pulls: WorkPull[]): Step[] {
     return claimedAt === undefined || isFinished ? steps : [...steps, begin(name, claimedAt, { outcome: "closed" })];
   }
   if (claimedAt !== undefined) return [...steps, begin(name, claimedAt, { isCurrent: true, outcome: isIssueHeld ? null : "unclaimed" })];
-  return last?.over ? [...steps, begin(name, last.over.at, { isCurrent: true, outcome: "not started" })] : steps;
+  const endedAt = Math.max(...followed.map(endOf));
+  return last ? [...steps, begin(name, endedAt, { isCurrent: true, outcome: "not started" })] : steps;
 }
 
 /**
- * The pull requests to follow one after another, the first one first. What comes after one that is still open waits until
- * that is merged or closed, such as a build that began before the design was merged. Only when the later one does the same
- * work, it takes the place of the open one, unless it was closed without merging.
+ * The pull requests to follow one after another, in the order in which they were opened. What comes after one that is still
+ * open waits until that is merged or closed, such as a build that began before the design was merged.
  */
-function choosePulls(pulls: WorkPull[]): WorkPull[] {
-  const replaces = (later: WorkPull, pull: WorkPull) => later.isForDesign === pull.isForDesign && (!later.over || later.over.isMerged);
+function choosePulls(pulls: WorkPull[], isIssueOpen: boolean): WorkPull[] {
+  // One that is still open after another one finished the issue was left behind.
+  const finishedAt = Math.max(...pulls.filter(({ over, isForDesign }) => !isIssueOpen && over?.isMerged && !isForDesign).map(endOf));
   const inOrder = pulls
-    .toSorted((a, b) => a.openedAt - b.openedAt)
-    .filter((pull, index, all) => pull.over || !all.slice(index + 1).some((later) => replaces(later, pull)));
+    .filter((pull) => pull.over || pull.openedAt > finishedAt)
+    .filter((pull, _, all) => !all.some((other) => takesPlaceOf(other, pull)))
+    .toSorted((a, b) => a.openedAt - b.openedAt);
   const open = inOrder.findIndex(({ over }) => !over);
   return open < 0 ? inOrder : inOrder.slice(0, open + 1);
 }
+
+/**
+ * Whether two pull requests were for the same work at the same time, and this one is the one that counts. One that was merged
+ * always counts. One that is open gives way to a later one, and one that was closed to any that went on after it.
+ */
+function takesPlaceOf(other: WorkPull, pull: WorkPull): boolean {
+  if (other === pull || pull.over?.isMerged || other.isForDesign !== pull.isForDesign) return false;
+  if (other.openedAt >= endOf(pull) || pull.openedAt >= endOf(other)) return false;
+  const isLater = other.openedAt > pull.openedAt;
+  if (!pull.over) return isLater && (!other.over || other.over.isMerged);
+  return other.over?.isMerged || endOf(other) > endOf(pull) || (endOf(other) === endOf(pull) && isLater);
+}
+
+const endOf = ({ over }: WorkPull) => over?.at ?? Infinity;
 
 /** The steps of one pull request, after the work that led to it, and when that was first handed over. */
 function followPull(pull: WorkPull, work: Step, isIssueHeld: boolean): { steps: Step[]; handedOverAt: number } {
