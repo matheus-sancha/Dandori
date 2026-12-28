@@ -79,6 +79,8 @@ export function readGitHubMessage(event: string | null, message: string): (GitHu
 
 /** How many things GitHub puts on a page of a list, at most. */
 const pageLength = 100;
+/** How many pages of a list are read. Anyone can make a list on a public repo longer, and all of Dandori shares the questions. */
+const mostPages = 10;
 
 /**
  * How to read a repo. Both answer null for what isn't there, or is in a private repo without the app. When GitHub can't be
@@ -87,7 +89,7 @@ const pageLength = 100;
 type RepoReader = {
   /** Reads one thing, such as `issues/12`, or the repo itself without a path. */
   one: (path?: string) => Promise<unknown>;
-  /** Reads a list, such as `issues?state=open`, from its first page to its last. */
+  /** Reads a list, such as `issues?state=open`, from its first page to its last. It throws when that is too long. */
   list: (path: string) => Promise<unknown[] | null>;
 };
 
@@ -96,13 +98,14 @@ export async function openRepo(repo: string, signal: AbortSignal): Promise<RepoR
   const one = (path?: string) => ask(`/repos/${repo}${path ? `/${path}` : ""}`, { token, signal });
   const list = async (path: string) => {
     const found: unknown[] = [];
-    for (let page = 1; ; page++) {
+    for (let page = 1; page <= mostPages; page++) {
       const answer = await one(`${path}${path.includes("?") ? "&" : "?"}per_page=${pageLength}&page=${page}`);
       if (answer === null) return null;
       const items = z.array(z.unknown()).parse(answer);
       found.push(...items);
       if (items.length < pageLength) return found;
     }
+    throw new Error(`The list ${path} in ${repo} is longer than ${mostPages} pages.`);
   };
   return { one, list };
 }

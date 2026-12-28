@@ -165,10 +165,14 @@ const describeEvent = (repo: string, event: string, at: string) => ({
 });
 
 /** All that happened to an item, first one first. A pull request that names another item shows there as it is now. */
-function describeTimeline(repo: string, number: number, items: Record<number, Item>) {
-  const { pull, comments = [], reviews = [], events = [], assignees = [], createdAt = time } = items[number]!;
+function describeTimeline(repo: string, number: number, repos: Record<string, Repo>) {
+  const { pull, comments = [], reviews = [], events = [], assignees = [], createdAt = time } = repos[repo]!.items[number]!;
   const by = describeUser(repo.split("/")[0]!);
-  const naming = Object.entries(items).filter(([, { pull }]) => new RegExp(`#${number}\\b`).test(pull?.body ?? ""));
+  // Another repo has to write the full name.
+  const naming = Object.entries(repos).flatMap(([other, { items }]) => {
+    const name = new RegExp(`${other === repo ? "" : repo}#${number}\\b`);
+    return Object.entries(items).flatMap(([number, item]) => (name.test(item.pull?.body ?? "") ? [{ repo: other, number: Number(number), item }] : []));
+  });
   const all: [at: string, line: object][] = [
     ...assignees.map((login): [string, object] => [createdAt, { ...describeEvent(repo, "assigned", createdAt), assignee: describeUser(login) }]),
     ...comments.map((said): [string, object] => [said.at, { ...describeComment(repo, number, said), event: "commented", actor: describeUser(said.by) }]),
@@ -178,9 +182,9 @@ function describeTimeline(repo: string, number: number, items: Record<number, It
       const { commit, ...rest } = describeCommit(repo, at);
       return [at, { ...rest, ...commit, event: "committed" }];
     }),
-    ...naming.map(([other, item]): [string, object] => {
+    ...naming.map(({ repo, number, item }): [string, object] => {
       const at = item.createdAt ?? time;
-      const issue = { ...describeItem(repo, Number(other), item), repository: describeRepo(repo) };
+      const issue = { ...describeItem(repo, number, item), repository: describeRepo(repo) };
       return [at, { actor: by, created_at: at, updated_at: at, source: { type: "issue", issue }, event: "cross-referenced" }];
     }),
   ];
@@ -372,7 +376,7 @@ export async function startFakeGithub(repos: Record<string, Repo>) {
     /** What a list has on all of its pages together. */
     function findList(): object[] | null {
       if (item) {
-        if (list === "issues" && part === "timeline") return describeTimeline(name!, Number(number), repo!.items);
+        if (list === "issues" && part === "timeline") return describeTimeline(name!, Number(number), repos);
         if (list === "issues" && part === "comments") return (item.comments ?? []).map((comment) => describeComment(name!, Number(number), comment));
         return list === "pulls" && part === "commits" ? (item.pull?.commits ?? []).map((date) => describeCommit(name!, date)) : null;
       }

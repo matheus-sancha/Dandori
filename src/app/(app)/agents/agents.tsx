@@ -8,10 +8,10 @@ import { EmptyState } from "@/ui/empty-state";
 import { AgentsIcon } from "@/ui/icons";
 import { Page } from "@/ui/page";
 import { Tabs } from "@/ui/tabs";
+import { useLatest } from "../use-latest";
 import { AgentTasks } from "./agent-tasks";
 import styles from "./agents.module.css";
 import { OrgChart } from "./org-chart";
-import { useLatest } from "../use-latest";
 import { readView, viewCookie, type AgentsView } from "./view";
 
 type AgentsProps = {

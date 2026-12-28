@@ -151,13 +151,17 @@ test("a pull request that takes the place of an open one is followed instead of 
   const old = pull("10:00", [verdict("10:30", "back to Engineer")], { number: 44 });
   const next = pull("11:00", [], { number: 45 });
   expect(say(work, old, next)).toEqual(["Build, 09:00, done", "* Review, 11:00"]);
+  expect(say(work, old, { ...next, ...merged("11:30") })).toEqual(["Build, 09:00, done", "Your call, 11:30, merged", "* Build, 11:30, not started"]);
+  // One that was opened by mistake changes nothing.
+  const ready = pull("10:00", [verdict("10:20", "ready for Ada"), event("10:30", "ready")], { number: 44, isDraft: false });
+  expect(say(work, ready, { ...next, ...closed("11:05") })).toEqual(["Build, 09:00, done", "Review, 10:00, passed", "* Your call, 10:30"]);
   expect(say(work, { ...old, ...closed("10:50") }, next)).toEqual([
     "Build, 09:00, done", "Review, 10:00, sent back", "Build, 10:30, done", "Your call, 10:50, closed without merging", "Build, 11:00, done", "* Review, 11:00",
   ]);
 });
 
 test.each([
-  ["Verdict: ready for Matheus\nStandards: pass — https://example.com", "passed", []],
+  ["Verdict: ready for Ada\nStandards: pass — https://example.com", "passed", []],
   ["Verdict: back to Engineer\nStandards: fail — link\nSpec: pass — link\nSecurity: fail — link", "sent back", ["Standards", "Security"]],
   ["Verdict: back to the Engineer (round 1)\n\n- Spec: [fail](link)\n- Standards: pass", "sent back", ["Spec"]],
   ["Verdict: back to Engineer\n\nRound 1. Standards: pass. Spec: fail, one wording change. Spec: fail again.", "sent back", ["Spec"]],

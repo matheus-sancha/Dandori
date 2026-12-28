@@ -167,14 +167,18 @@ test("a design comes before its build, and nothing is the current step once all 
 test("a task shows no strip and no space for it when nothing in it is claimed, and asks only about the repos you chose", async () => {
   put({
     1: issue([claim("cse_1", 3, "mallory"), say("> Claimed by session cse_2", 2)]),
-    2: pull("Closes #1", 2, { comments: [say("Verdict: ready for Ada", 1)] }),
+    2: pull("Closes #1", 2),
     3: pull("Closes #4", 2, { comments: [claim("cse_3", 1)] }, { by: "mallory" }),
     4: issue([]),
+    5: pull("Closes #1", 2, { comments: [claim("cse_4", 1)] }, { by: "mallory" }),
+    6: pull("Closes #1", 1, { comments: [say("Verdict: ready for Ada", 1), claim("cse_5", 1, "mallory")] }),
   });
   await link("ada-l/website#1", "ada-l/website#3", "ada-l/website#99", "ada-l/budget#1");
-  // Of the pull request it reads nothing, because the issue isn't claimed.
+  // Of the pull requests that name an issue, only Ada's own can be claimed by her team, and only one with a comment.
   expect(await ask()).toEqual({ item: null, steps: [], missing: [] });
-  expect(readAsked()).toEqual(["issues/1", "issues/1/timeline", "issues/3", "issues/3/timeline", "issues/99", "issues/99/timeline"]);
+  expect(readAsked()).toEqual([
+    "issues/1", "issues/1/timeline", "issues/3", "issues/3/timeline", "issues/6/timeline", "issues/99", "issues/99/timeline",
+  ]);
   await open();
   await strip().waitFor({ state: "detached" });
 
@@ -193,6 +197,74 @@ test("a linked pull request leads to its issue, and one without an issue has ste
   await run("delete from dandori.github_links");
   await link("ada-l/website#46");
   expect(await ask()).toMatchObject({ item: { number: 46 }, steps: [{ name: "Build", outcome: "done" }, { name: "Review", isCurrent: true }] });
+});
+
+test("a claim of the issue's own pull request counts without being linked too", async () => {
+  put({ 42: issue([]), 45: pull("Closes #42", 4, { comments: [claim("cse_1", 3)] }) });
+  await link("ada-l/website#42");
+  await open();
+  expect(await readSteps()).toEqual(["Build Engineer, Done, Started 4 hours ago", "* Review Reviewers, Now, Started 4 hours ago"]);
+  await strip().getByText("ada-l/website#42").waitFor();
+});
+
+test("a pull request by someone else or in another repo is no step, whatever it says", async () => {
+  await link("ada-l/website#42");
+  const claimed = issue([claim("cse_1", 5)]);
+  put({ 42: claimed, 45: pull("Closes #42", 4, {}, { by: "mallory" }) });
+  expect(await askNames()).toEqual(["Build"]);
+  put({ 42: claimed });
+  put({ 7: pull("Closes ada-l/website#42", 4) }, "ada-l/budget");
+  expect(await askNames()).toEqual(["Build"]);
+});
+
+test("a commit after a review that sent the work back begins the next one", async () => {
+  await link("ada-l/website#42");
+  const sentBack = { comments: [say("Verdict: back to Engineer", 3)] };
+  put({ 42: issue([claim("cse_1", 5)]), 45: pull("Closes #42", 4, sentBack, { commits: [hoursAgo(4.5)] }) });
+  expect(await askNames()).toEqual(["Build done", "Review sent back", "Build"]);
+  put({ 42: issue([claim("cse_1", 5)]), 45: pull("Closes #42", 4, sentBack, { commits: [hoursAgo(4.5), hoursAgo(2)] }) });
+  await open();
+  expect((await readSteps()).slice(-2)).toEqual(["Build Engineer, Done, Started 3 hours ago", "* Review Reviewers, Now, Started 2 hours ago"]);
+});
+
+test("the strip has words for every other way that work can stand", async () => {
+  await link("ada-l/website#42");
+  const claimed = issue([claim("cse_1", 9)]);
+  const over = issue([claim("cse_1", 9)], { state: "closed" });
+  const passed = say("Verdict: ready for Ada", 6);
+  const lastStep = async (items: Repos[string]["items"]) => {
+    put(items);
+    await open();
+    return (await readSteps()).at(-1);
+  };
+  expect(await lastStep({ 42: issue([claim("cse_1", 9), release("cse_1", 8)]) })).toBe("* Build Engineer, Now·nobody has it, Started 9 hours ago");
+  expect(await lastStep({ 42: over })).toBe("Build Engineer, Closed, Started 9 hours ago");
+  expect(await lastStep({ 42: claimed, 45: pull("Closes #42", 7, { comments: [passed] }) })).toBe(
+    "* Review Reviewers, Now·passed, not handed over yet, Started 7 hours ago",
+  );
+  expect(await lastStep({ 42: claimed, 45: pull("Closes #42", 7, { comments: [say("Verdict: not passed", 6)] }) })).toBe(
+    "* Review Reviewers, Now·not passed, not handed over yet, Started 7 hours ago",
+  );
+  // It was ready, and went back to a draft.
+  const events: Item["events"] = [readyAt(5), { event: "convert_to_draft", at: hoursAgo(4) }];
+  expect(await lastStep({ 42: claimed, 45: pull("Closes #42", 7, { comments: [passed], events }) })).toBe(
+    "* Review Reviewers, Now·passed, not handed over yet, Started 7 hours ago",
+  );
+  const closed = pull("Closes #42", 7, { state: "closed", closedAt: hoursAgo(3), comments: [passed], events: [readyAt(5)] });
+  expect(await lastStep({ 42: over, 45: closed })).toBe("Your call You, Closed without merging, Ready 5 hours ago");
+  expect(await lastStep({ 42: claimed, 45: closed })).toBe("* Build Engineer, Now·not started yet, Ready 3 hours ago");
+
+  const taken = pull("Closes #42", 7, { comments: [passed, claim("cse_2", 2)], events: [readyAt(5)] }, { draft: false });
+  put({ 42: claimed, 45: taken });
+  await open();
+  expect((await readSteps()).slice(-2)).toEqual(["Your call You, You sent it back, Ready 5 hours ago", "* Build Engineer, Now, Started 2 hours ago"]);
+});
+
+test("a timeline that others made very long isn't read to its end", async () => {
+  put({ 42: issue([claim("cse_1", 5), ...Array.from({ length: 1_100 }, () => say("Hello", 4, "mallory"))]) });
+  await link("ada-l/website#42");
+  expect((await ada.request.get(`/work-path?task=${task}`)).status()).toBe(502);
+  expect(readAsked().filter((part) => part === "issues/42/timeline").length).toBe(10);
 });
 
 test("with several links the strip follows what was claimed last, also when that was a pull request that isn't linked", async () => {

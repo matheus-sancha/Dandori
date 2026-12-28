@@ -226,7 +226,7 @@ test("the team's card shows what is claimed now, whether it is built or reviewed
     5: pull("Fixes #4", [say("Verdict: back to Engineer\nSpec: fail", 30)], { commits: [minutesAgo(80)] }),
     6: issue("Sort the stalls", [claim("cse_5", 80)]),
     7: pull("Closes ada-l/website#6", [say("Verdict: back to Engineer", 30)], { commits: [minutesAgo(70), minutesAgo(10)] }),
-    8: issue("Change the colours", [say("Verdict: ready for Matheus", 300), claim("cse_6", 70)], { pull: { commits: [minutesAgo(310)] } }),
+    8: issue("Change the colours", [say("Verdict: ready for Ada", 300), claim("cse_6", 70)], { pull: { commits: [minutesAgo(310)] } }),
   });
   put("ada-l/budget", { 1: issue("Pay the band", [claim("cse_7", 60)]) });
   expect(await openTeam()).toEqual([

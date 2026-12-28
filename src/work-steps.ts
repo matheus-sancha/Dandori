@@ -76,12 +76,13 @@ export function listSteps(issue: WorkIssue | null, pulls: WorkPull[]): Step[] {
 /**
  * The pull requests to follow one after another, the first one first. What comes after one that is still open waits until
  * that is merged or closed, such as a build that began before the design was merged. Only when the later one does the same
- * work, it takes the place of the open one.
+ * work, it takes the place of the open one, unless it was closed without merging.
  */
 function choosePulls(pulls: WorkPull[]): WorkPull[] {
+  const replaces = (later: WorkPull, pull: WorkPull) => later.isForDesign === pull.isForDesign && (!later.over || later.over.isMerged);
   const inOrder = pulls
     .toSorted((a, b) => a.openedAt - b.openedAt)
-    .filter((pull, index, all) => pull.over || !all.slice(index + 1).some(({ isForDesign }) => isForDesign === pull.isForDesign));
+    .filter((pull, index, all) => pull.over || !all.slice(index + 1).some((later) => replaces(later, pull)));
   const open = inOrder.findIndex(({ over }) => !over);
   return open < 0 ? inOrder : inOrder.slice(0, open + 1);
 }

@@ -10,7 +10,7 @@ import { listTeamRepos } from "./team-work";
 /*
  * The path of the work that a task is about: who of a person's own team had it, and how often the reviewers sent it back.
  * Dandori reads it from GitHub each time and keeps nothing. Everyone's questions share one limit there, so it reads the
- * rest of the work only for a link that the team has claimed.
+ * rest of the work only when the team has claimed it, and looks for a claim only where there can be one.
  */
 
 /** Long enough for all questions together, and shorter than the open task waits. */
@@ -28,6 +28,8 @@ const item = z.object({
   state: z.enum(["open", "closed"]),
   draft: z.boolean().optional(),
   labels: z.array(z.object({ name: z.string() })),
+  /** How many there are. */
+  comments: z.number(),
   created_at: z.string(),
   updated_at: z.string(),
   closed_at: z.string().nullable(),
@@ -110,8 +112,11 @@ async function findClaimed(repo: string, numbers: number[], login: string, signa
         .flatMap(({ source }) => source?.issue ?? [])
         .filter((other) => other.pull_request && other.repository_url === issue.repository_url && isBy(login, other));
       const pulls = new Map([...mentioned, ...linkedPulls].filter(isItsPull).map((pull) => [pull.number, pull]));
-      const claims = [issue, ...linkedPulls.filter(isItsPull)];
-      return { repo, issue, pulls: [...pulls.values()], claimedAt: await findLastClaim(claims, readTimeline, login), readTimeline };
+      const claimedAt =
+        (await findLastClaim([issue, ...linkedPulls.filter(isItsPull)], readTimeline, login)) ??
+        // Its own pull request can be claimed without it. A claim is a comment, so one without any needs no question.
+        (await findLastClaim([...pulls.values()].filter(({ comments }) => comments > 0), readTimeline, login));
+      return { repo, issue, pulls: [...pulls.values()], claimedAt, readTimeline };
     }),
     ...linkedPulls
       .filter((pull) => !issues.some((issue) => findMention(pull, issue, repo)))

@@ -1,13 +1,11 @@
 import { isSameRepo, nameGitHubItem, writeGitHubAddress } from "@/github-address";
 import type { Task, WorkPath, WorkStep } from "@/model";
 import { describeAge } from "@/ui/day";
+import { describeMissingRepos } from "@/ui/github-words";
 import { CancelIcon, CheckmarkIcon, HalfCircleIcon, SentBackIcon, WarningIcon } from "@/ui/icons";
-import { useLatest } from "../../use-latest";
+import { githubPause, useLatest } from "../../use-latest";
 import { TaskSection } from "./task-section";
 import styles from "./build-and-review.module.css";
-
-/** GitHub answers a limited number of questions an hour, and this still shows a change within a minute. */
-const pause = 45_000;
 
 /** How the viewer's own team brought the work of a task to where it is on GitHub. Without a link to one of their repos there is nothing to ask. */
 export function BuildAndReview({ task, teamRepos }: { task: Task; teamRepos: string[] }) {
@@ -17,7 +15,7 @@ export function BuildAndReview({ task, teamRepos }: { task: Task; teamRepos: str
 }
 
 function FollowedWork({ taskId }: { taskId: string }) {
-  const { latest: path, isBehind } = useLatest<WorkPath | null>(`/work-path?task=${taskId}`, null, pause);
+  const { latest: path, isBehind } = useLatest<WorkPath | null>(`/work-path?task=${taskId}`, null, githubPause);
   const { item, steps, missing } = path ?? { item: null, steps: [], missing: [] };
   const hasSteps = item !== null && steps.length > 0;
   // Nobody in the team claimed any of it.
@@ -32,9 +30,7 @@ function FollowedWork({ taskId }: { taskId: string }) {
           <>
             <Trouble>Can’t read GitHub</Trouble>
             <p className={styles.quiet}>
-              {path
-                ? `Dandori can’t find ${new Intl.ListFormat("en-GB").format(missing)}. If it is private, the Dandori GitHub App has to be installed there.`
-                : "Dandori tries again by itself. The rest of the task still works."}
+              {path ? describeMissingRepos(missing) : "Dandori tries again by itself. The rest of the task still works."}
             </p>
           </>
         ) : (

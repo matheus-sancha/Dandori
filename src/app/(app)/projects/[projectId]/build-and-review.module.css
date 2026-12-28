@@ -4,11 +4,6 @@
   line-height: 16px;
 }
 
-.status {
-  display: grid;
-  gap: 4px;
-}
-
 /* It stays for screen readers, and takes no space. */
 .status:empty {
   position: absolute;

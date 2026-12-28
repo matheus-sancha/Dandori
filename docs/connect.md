@@ -66,7 +66,7 @@ If your agents build on GitHub under your own account, the org chart can also sh
 
 A task that links to an issue or a pull request in those repos then also shows **Build and review**: each step of the work, from the first claim to the merge, with who had it and when it began. It shows how often the reviewers sent the work back and what failed, and it says **Your call** when the pull request waits for you. Only you see that too, and an open task follows GitHub within a minute.
 
-Dandori counts an open issue or pull request when it is assigned to your GitHub account and that account wrote a comment that starts with the line `Claimed by session ID`, without a later one that starts with `Released by session ID`. It is being reviewed when it has an open pull request by the same account whose text says `Closes #12`, until a comment there starts with `Verdict: back to Engineer`, and again after the next commit.
+Dandori counts an open issue or pull request when it is assigned to your GitHub account and that account wrote a comment that starts with the line `Claimed by session ID`, without a later one that starts with `Released by session ID`. It is being reviewed when it has an open pull request by the same account whose text says `Closes #12`, `Closes owner/repo#12` or `Design for #12`, until a comment there starts with `Verdict: back`, such as `Verdict: back to Engineer`, and again after the next commit.
 
 The steps on a task come from the same words, again only when your own account wrote them:
 
@@ -75,7 +75,7 @@ The steps on a task come from the same words, again only when your own account w
 | `Claimed by session ID` on the issue | **Build** begins. It is **Design** while the issue has the label `design-first` or `design`, and when its pull request says `Design for #12` |
 | The pull request is opened | **Review** begins |
 | A comment on the pull request that starts with `Verdict: ready`, `Verdict: back` or `Verdict: not passed` | That review ends. After `back`, Build begins again. A line such as `Spec: fail` says what failed, for Standards, Spec, Security and Design |
-| The next commit after a review that sent the work back, or a review that starts with `Axis: ` | The next Review begins |
+| The next commit after a review that sent the work back, or after someone claimed the pull request to change it. Also a review on GitHub that starts with `Axis: ` | The next Review begins |
 | The pull request is ready for review, and nobody has claimed it | **Your call** begins, until you merge or close it or someone claims the pull request to change it |
 
 When a task has several links, the steps are those of the work that was claimed last, among the ten links that were added last.
