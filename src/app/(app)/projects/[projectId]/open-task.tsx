@@ -54,6 +54,7 @@ export function OpenTask({ view, tasks: { tasks, dates, activityOf, flagsOf, mov
       sprints={view.sprints}
       allTags={view.allTags}
       viewer={view.viewer}
+      teamRepos={view.teamRepos}
       moveRefusal={refusal?.task.id === task.id ? refusal.reason : null}
       onCloseMoveRefusal={() => setRefusal((latest) => (latest === refusal && latest?.task.id === task.id ? null : latest))}
       click={clickTask(task, view, move)}

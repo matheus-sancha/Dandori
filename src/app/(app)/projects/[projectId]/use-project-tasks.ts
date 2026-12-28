@@ -18,6 +18,8 @@ export type ProjectView = {
   members: Member[];
   /** Who is looking at it, which decides what they can change. */
   viewer: Member;
+  /** The repos on GitHub that the viewer's own team builds in. */
+  teamRepos: string[];
   today: string;
 };
 

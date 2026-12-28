@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isSameRepo, readRepo } from "@/github-address";
 import type { Outcome, Person, TeamWork } from "@/model";
+import { listIssuesOf, readClaim, readVerdict } from "@/team-words";
 import { database } from "./database";
 import { openRepo } from "./github";
 
@@ -66,7 +67,7 @@ export async function readTeamWork(person: Person): Promise<TeamWork> {
 
 /** The open issues and pull requests in a repo that this account has claimed, or null when the repo can't be found. */
 async function readClaims(repo: string, login: string, signal: AbortSignal): Promise<TeamWork["items"] | null> {
-  const list = await openRepo(repo, signal);
+  const { list } = await openRepo(repo, signal);
   const read = async <T>(path: string, shape: z.ZodType<T>) => z.array(shape).parse((await list(path)) ?? []);
   const isOwn = ({ user }: Pick<Comment, "user">) => user?.login.toLowerCase() === login.toLowerCase();
   const readOwnComments = async (number: number) => (await read(`issues/${number}/comments`, comment)).filter(isOwn);
@@ -88,10 +89,10 @@ async function readClaims(repo: string, login: string, signal: AbortSignal): Pro
    * verdict that sends it back, or after someone claimed the pull request itself.
    */
   const isInReview = async ({ number, pull_request, comments, claimedAt }: (typeof open)[number]) => {
-    const pull = pull_request ? number : pulls.find(({ body }) => isAbout(body, number))?.number;
+    const pull = pull_request ? number : pulls.find(({ body }) => listIssuesOf(body ?? "", repo).some((issue) => issue.number === number))?.number;
     if (!pull) return false;
-    const verdict = (pull_request ? comments : await readOwnComments(pull)).findLast(({ body }) => body?.startsWith("Verdict: "));
-    const isSentBack = verdict?.body?.startsWith("Verdict: back to Engineer");
+    const verdict = (pull_request ? comments : await readOwnComments(pull)).findLast(({ body }) => readVerdict(body ?? ""));
+    const isSentBack = verdict && readVerdict(verdict.body!)!.result === "sent back";
     const isTakenAgain = pull_request && isAfter(claimedAt!, verdict?.created_at);
     if (!isSentBack && !isTakenAgain) return true;
     const changedFrom = isTakenAgain ? claimedAt! : verdict!.created_at;
@@ -115,13 +116,9 @@ const isAfter = (moment: string, other = "1970-01-01") => Date.parse(moment) > D
 function findClaim(comments: Comment[]): string | null {
   const claims = new Map<string, string>();
   for (const { body, created_at } of comments) {
-    const [, verb, session] = body?.match(/^(Claimed|Released) by session (\S+)\s*(?:\n|$)/) ?? [];
-    if (verb === "Released") claims.delete(session!);
+    const { kind, session } = readClaim(body ?? "") ?? {};
+    if (kind === "release") claims.delete(session!);
     else if (session && !claims.has(session)) claims.set(session, created_at);
   }
   return claims.values().next().value ?? null;
 }
-
-/** Whether a pull request says that it closes this issue, or that it is the design for it. */
-const isAbout = (body: string | null, number: number) =>
-  new RegExp(String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|design for):?\s+#${number}\b`, "i").test(body ?? "");

@@ -81,21 +81,30 @@ export function readGitHubMessage(event: string | null, message: string): (GitHu
 const pageLength = 100;
 
 /**
- * A way to read lists in a repo, such as `issues?state=open`, from their first page to their last. It answers null for a
- * repo that isn't there, or is private and without the app. When GitHub can't be asked, it throws.
+ * How to read a repo. Both answer null for what isn't there, or is in a private repo without the app. When GitHub can't be
+ * asked, they throw.
  */
-export async function openRepo(repo: string, signal: AbortSignal): Promise<(path: string) => Promise<unknown[] | null>> {
+type RepoReader = {
+  /** Reads one thing, such as `issues/12`, or the repo itself without a path. */
+  one: (path?: string) => Promise<unknown>;
+  /** Reads a list, such as `issues?state=open`, from its first page to its last. */
+  list: (path: string) => Promise<unknown[] | null>;
+};
+
+export async function openRepo(repo: string, signal: AbortSignal): Promise<RepoReader> {
   const token = await findToken(repo, signal);
-  return async (path) => {
+  const one = (path?: string) => ask(`/repos/${repo}${path ? `/${path}` : ""}`, { token, signal });
+  const list = async (path: string) => {
     const found: unknown[] = [];
     for (let page = 1; ; page++) {
-      const answer = await ask(`/repos/${repo}/${path}${path.includes("?") ? "&" : "?"}per_page=${pageLength}&page=${page}`, { token, signal });
+      const answer = await one(`${path}${path.includes("?") ? "&" : "?"}per_page=${pageLength}&page=${page}`);
       if (answer === null) return null;
       const items = z.array(z.unknown()).parse(answer);
       found.push(...items);
       if (items.length < pageLength) return found;
     }
   };
+  return { one, list };
 }
 
 /**

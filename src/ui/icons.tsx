@@ -295,6 +295,13 @@ export const WarningIcon = () => (
   />
 );
 
+export const SentBackIcon = () => (
+  <Icon
+    size={20}
+    path="M10 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16m-.85-4.65a.5.5 0 0 0 .7-.7L7.71 10.5h5.79a.5.5 0 0 0 0-1H7.7l2.15-2.15a.5.5 0 0 0-.7-.7l-3 3a.5.5 0 0 0 0 .7z"
+  />
+);
+
 export const PersonWarningIcon = () => (
   <Icon
     size={16}

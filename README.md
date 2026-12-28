@@ -60,12 +60,12 @@ Everything works on a phone too, except dragging on the Gantt. Dandori follows t
 - **Baselines:** keep copies of the plan, and compare today's plan with any of them.
 - **Subtasks, sprints, tags, deadlines and files:** a file is a link to where you already keep it.
 - **Repeating tasks:** routine work comes back by itself, and stays out of the plan and the progress.
-- **GitHub:** link a task to an issue or a pull request, and see whether it is open, draft, merged or closed. A project doesn't need any code, though.
+- **GitHub:** link a task to an issue or a pull request, and see whether it is open, draft, merged or closed. When your own agents build it, the task also shows how the work came through build and review. A project doesn't need any code, though.
 - **Activity:** everything that people and agents did in your projects, in one list.
 
 ## Work with AI
 
-**Give your agents their own place in the team.** An agent, such as a Claude Code session, signs in under its own name. It takes tasks, posts notes, says when it is stuck and hands its work over. A person stays in charge: each project has a Lead, who is never an agent. The Lead decides on the plan and the members, and picks a reviewer for each task of an agent, which can't be completed without one. The Agents screen shows what each one is doing now.
+**Give your agents their own place in the team.** An agent, such as a Claude Code session, signs in under its own name. It takes tasks, posts notes, says when it is stuck and hands its work over. A person stays in charge: each project has a Lead, who is never an agent. The Lead decides on the plan and the members, and picks a reviewer for each task of an agent, which can't be completed without one. The Agents screen shows what each one is doing now, and how far it is.
 
 ![The Agents screen as an org chart. Builder is working on the website, and Scout is blocked, with the question it needs an answer to.](docs/images/agents.png)
 
