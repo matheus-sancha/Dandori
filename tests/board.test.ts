@@ -137,7 +137,7 @@ test("a new task that can't be saved comes back with the reason, also when its f
   expect(await column("Not Started").getByRole("alert").count()).toBe(0);
 });
 
-test("a card says how long the task takes, how far it is and when it is due or finished", async () => {
+test("a card says how long the task takes, how far it is and when it is planned to finish or finished", async () => {
   await addTask("Book the hall");
   const today = await card("Book the hall").textContent().then((text) => text!.match(/\d\d\/\d\d\/\d\d$/)![0]);
   const [day, month, year] = today.split("/").map(Number) as [number, number, number];
@@ -156,14 +156,14 @@ test("a card says how long the task takes, how far it is and when it is due or f
   await saved(async () => void (await details().getByLabel("Status").selectOption("On Going")));
   await details().locator("dl > div", { hasText: `Due${inTwoDays}` }).waitFor();
   await details().getByRole("button", { name: "Close" }).click();
-  await column("On Going").getByRole("link", { name: `Book the hall Unplaced 3 days 40% Due ${inTwoDays} Not assigned`, exact: true }).waitFor();
+  await column("On Going").getByRole("link", { name: `Book the hall Unplaced 3 days 40% Planned finish ${inTwoDays} Not assigned`, exact: true }).waitFor();
 
   await saved(() => card("Book the hall").dragTo(column("Completed")));
   await column("Completed").getByText("Completed tasks").click();
   await column("Completed").getByRole("link", { name: `Book the hall Unplaced 3 days Finished ${today} Not assigned`, exact: true }).waitFor();
 });
 
-test("a card's date is called due until the finish is saved", async () => {
+test("a card's date is called the planned finish until the finish is saved", async () => {
   await addTask("Book the hall");
   let answer = () => {};
   const isTimeToAnswer = new Promise<void>((resolve) => (answer = resolve));
@@ -174,19 +174,19 @@ test("a card's date is called due until the finish is saved", async () => {
 
   await card("Book the hall").dragTo(column("Completed"));
   await column("Completed").getByText("Completed tasks").click();
-  await column("Completed").getByRole("img", { name: "Due" }).waitFor();
+  await column("Completed").getByRole("img", { name: "Planned finish" }).waitFor();
   answer();
   await column("Completed").getByRole("img", { name: "Finished" }).waitFor();
 });
 
-test("a task of a project that starts later is due counting from that start", async () => {
+test("a task of a project that starts later is planned counting from that start", async () => {
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByLabel("Start date").fill("2098-03-31");
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByText("Saved").waitFor();
   await page.getByRole("link", { name: "Board" }).click();
   await addTask("Book the hall");
-  await card("Book the hall Unplaced 1 day Due 31/03/98").waitFor();
+  await card("Book the hall Unplaced 1 day Planned finish 31/03/98").waitFor();
 });
 
 test("dropping something else on the Board moves nothing", async () => {

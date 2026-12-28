@@ -215,6 +215,12 @@
   gap: 8px;
 }
 
+/* Only a deadline is a day that someone set. */
+.date:not([data-means="deadline"]),
+.date:not([data-means="deadline"]) svg {
+  color: var(--text-soft);
+}
+
 .date[data-late="true"],
 .date[data-late="true"] svg {
   color: var(--danger);

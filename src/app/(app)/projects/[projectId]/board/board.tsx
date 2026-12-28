@@ -6,12 +6,15 @@ import { useState } from "react";
 import { describeWait, findLate, type Flag } from "@/flags";
 import { isMilestone, type Member, type Subtask, type Task } from "@/model";
 import { may, mayReview, mayTake } from "@/rights";
+import { findMissedDay, type TaskDates } from "@/schedule";
 import { listCountedSubtasks, listOpenSubtasks } from "@/subtasks";
 import { Avatar } from "@/ui/avatar";
 import { formatDay, formatPeriod } from "@/ui/day";
 import { FlagLabel } from "@/ui/flag-label";
 import {
   AttachIcon,
+  CalendarCheckmarkIcon,
+  CalendarClockIcon,
   CalendarIcon,
   ChevronRightIcon,
   CommentIcon,
@@ -121,7 +124,7 @@ export function Board(view: ProjectView) {
                   key={task.id}
                   task={task}
                   address={writeBoardAddress(pathname, { group: grouping, held, task: task.id })}
-                  dueDate={dates.get(task.id)?.finish}
+                  dates={dates.get(task.id)}
                   assignees={findAssignees(task, members)}
                   notes={activityOf(task).notes}
                   wait={task.status === "In Review" ? describeWait(activityOf(task).inReviewSince, view.today) : null}
@@ -231,13 +234,13 @@ type CardProps = {
   /** The Board with this task open. */
   address: string;
   /** A Cancelled task has none. */
-  dueDate?: string;
+  dates?: TaskDates;
   assignees: Member[];
   /** How many notes were posted on it. */
   notes: number;
   /** How long it has been In Review, in words. */
   wait: string | null;
-  /** Most pressing first. The card shows that one, and is also red at the date when the task is late. */
+  /** Most pressing first. The card shows that one. */
   flags: Flag[];
   /** What a click on its circle does, and on that of one of its open subtasks. */
   click: CircleClick | null;
@@ -247,14 +250,32 @@ type CardProps = {
   onDrag: (isDragged: boolean) => void;
 };
 
+type DateMeaning = "deadline" | "planned" | "finished";
+
+const dateNames: Record<DateMeaning, string> = { deadline: "Deadline", planned: "Planned finish", finished: "Finished" };
+
+const dateIcons: Record<DateMeaning, React.ReactNode> = {
+  deadline: <CalendarIcon />,
+  planned: <CalendarClockIcon />,
+  finished: <CalendarCheckmarkIcon />,
+};
+
+/** The one date on a card: the day the task finished, else its deadline, else the day it is planned to finish. */
+function findCardDate({ status, deadline, actualFinish }: Task, dates: TaskDates, flags: Flag[]): { means: DateMeaning; day: string; isLate: boolean } {
+  if (actualFinish) return { means: "finished", day: actualFinish, isLate: false };
+  // A task can also be late for its sprint, and that says nothing about its deadline.
+  if (deadline) return { means: "deadline", day: deadline, isLate: status !== "Completed" && findMissedDay(dates, [deadline]) !== null };
+  return { means: "planned", day: dates.finish, isLate: findLate(flags) !== undefined };
+}
+
 /** How many subtasks a card names. */
 const mostSubtasks = 3;
 
-function Card({ task, address, dueDate, assignees, notes, wait, flags, click, clickSubtask, canMove, onDrag }: CardProps) {
+function Card({ task, address, dates, assignees, notes, wait, flags, click, clickSubtask, canMove, onDrag }: CardProps) {
   const [flag] = flags;
   const open = listOpenSubtasks(task);
   const named = open.slice(0, mostSubtasks).map((subtask) => ({ subtask, click: clickSubtask(subtask) }));
-  const dateName = task.actualFinish ? "Finished" : "Due";
+  const date = dates && findCardDate(task, dates, flags);
   return (
     <div className={circleScope}>
       <Link
@@ -312,12 +333,12 @@ function Card({ task, address, dueDate, assignees, notes, wait, flags, click, cl
               <PriorityIcon priority={task.priority} />
             </span>
           )}
-          {dueDate && (
-            <span className={styles.date} data-late={findLate(flags) !== undefined}>
-              <span role="img" aria-label={dateName} title={dateName}>
-                <CalendarIcon />
+          {date && (
+            <span className={styles.date} data-means={date.means} data-late={date.isLate}>
+              <span role="img" aria-label={dateNames[date.means]} title={dateNames[date.means]}>
+                {dateIcons[date.means]}
               </span>
-              {formatDay(dueDate)}
+              {formatDay(date.day)}
             </span>
           )}
           <People assignees={assignees} />
