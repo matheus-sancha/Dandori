@@ -4,6 +4,14 @@
   gap: 8px;
 }
 
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
 .section h3 {
   margin: 0;
   font-size: 14px;

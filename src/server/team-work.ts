@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isSameRepo, readRepo } from "@/github-address";
 import type { Outcome, Person, TeamWork } from "@/model";
+import { listIssuesOf, readClaim, readVerdict } from "@/team-words";
 import { database } from "./database";
 import { openRepo } from "./github";
 
@@ -50,7 +51,8 @@ export async function readTeamWork(person: Person): Promise<TeamWork> {
   const read = await Promise.all(
     (await listTeamRepos(person)).map(async (repo) => {
       try {
-        return { repo, items: await readClaims(repo, person.githubLogin, signal), isRead: true };
+        const claims = await readClaims(repo, person.githubLogin, signal);
+        return { repo, items: claims, isRead: claims?.every((item) => item !== "unread") ?? true };
       } catch (error) {
         console.error(`Couldn't read from GitHub what is claimed in ${repo}:`, error);
         return { repo, items: [], isRead: false };
@@ -58,55 +60,61 @@ export async function readTeamWork(person: Person): Promise<TeamWork> {
     }),
   );
   return {
-    items: read.flatMap(({ items }) => items ?? []).sort((a, b) => b.age - a.age),
+    items: read.flatMap(({ items }) => items ?? []).filter((item) => item !== "unread").sort((a, b) => b.age - a.age),
     missing: read.filter(({ items }) => items === null).map(({ repo }) => repo),
     isIncomplete: read.some(({ isRead }) => !isRead),
   };
 }
 
-/** The open issues and pull requests in a repo that this account has claimed, or null when the repo can't be found. */
-async function readClaims(repo: string, login: string, signal: AbortSignal): Promise<TeamWork["items"] | null> {
-  const list = await openRepo(repo, signal);
+/**
+ * The open issues and pull requests in a repo that this account has claimed, or null when the repo can't be found. One that
+ * can't be read, such as with more comments than Dandori reads, doesn't keep the others from showing.
+ */
+async function readClaims(repo: string, login: string, signal: AbortSignal): Promise<(TeamWork["items"][number] | "unread")[] | null> {
+  const { list } = await openRepo(repo, signal);
   const read = async <T>(path: string, shape: z.ZodType<T>) => z.array(shape).parse((await list(path)) ?? []);
   const isOwn = ({ user }: Pick<Comment, "user">) => user?.login.toLowerCase() === login.toLowerCase();
   const readOwnComments = async (number: number) => (await read(`issues/${number}/comments`, comment)).filter(isOwn);
-
-  const assigned = await list(`issues?state=open&assignee=${encodeURIComponent(login)}`);
-  if (!assigned) return null;
-  const claimed = await Promise.all(
-    z.array(claimable).parse(assigned).map(async (item) => {
-      const comments = await readOwnComments(item.number);
-      return { ...item, comments, claimedAt: findClaim(comments) };
-    }),
-  );
-  const open = claimed.filter(({ claimedAt }) => claimedAt !== null);
-  // Only an issue has its pull request somewhere else.
-  const pulls = open.some(({ pull_request }) => !pull_request) ? (await read("pulls?state=open", pullRequest)).filter(isOwn) : [];
+  let pulls: Promise<z.infer<typeof pullRequest>[]> | undefined;
+  /** Only an issue has its pull request somewhere else. */
+  const findPull = async (issue: number) => {
+    pulls ??= read("pulls?state=open", pullRequest);
+    return (await pulls).filter(isOwn).find(({ body }) => listIssuesOf(body ?? "", repo).some(({ number }) => number === issue))?.number;
+  };
 
   /**
    * Whether the reviewers have it. That is so from when its pull request is there, except while it is being changed: after a
    * verdict that sends it back, or after someone claimed the pull request itself.
    */
-  const isInReview = async ({ number, pull_request, comments, claimedAt }: (typeof open)[number]) => {
-    const pull = pull_request ? number : pulls.find(({ body }) => isAbout(body, number))?.number;
+  const isInReview = async ({ number, pull_request }: z.infer<typeof claimable>, comments: Comment[], claimedAt: string) => {
+    const pull = pull_request ? number : await findPull(number);
     if (!pull) return false;
-    const verdict = (pull_request ? comments : await readOwnComments(pull)).findLast(({ body }) => body?.startsWith("Verdict: "));
-    const isSentBack = verdict?.body?.startsWith("Verdict: back to Engineer");
-    const isTakenAgain = pull_request && isAfter(claimedAt!, verdict?.created_at);
+    const verdict = (pull_request ? comments : await readOwnComments(pull)).findLast(({ body }) => readVerdict(body ?? ""));
+    const isSentBack = verdict && readVerdict(verdict.body!)!.result === "sent back";
+    const isTakenAgain = pull_request && isAfter(claimedAt, verdict?.created_at);
     if (!isSentBack && !isTakenAgain) return true;
-    const changedFrom = isTakenAgain ? claimedAt! : verdict!.created_at;
+    const changedFrom = isTakenAgain ? claimedAt : verdict!.created_at;
     const commits = await read(`pulls/${pull}/commits`, commit);
     return commits.some(({ commit: { committer } }) => committer !== null && isAfter(committer.date, changedFrom));
   };
-  return Promise.all(
-    open.map(async (item) => ({
-      repo,
-      number: item.number,
-      title: item.title,
-      isInReview: await isInReview(item),
-      age: Math.max(0, Math.floor((Date.now() - Date.parse(item.claimedAt!)) / 1000)),
-    })),
+
+  const assigned = await list(`issues?state=open&assignee=${encodeURIComponent(login)}`);
+  if (!assigned) return null;
+  const items = await Promise.all(
+    z.array(claimable).parse(assigned).map(async (item) => {
+      try {
+        const comments = await readOwnComments(item.number);
+        const claimedAt = findClaim(comments);
+        if (claimedAt === null) return null;
+        const age = Math.max(0, Math.floor((Date.now() - Date.parse(claimedAt)) / 1000));
+        return { repo, number: item.number, title: item.title, isInReview: await isInReview(item, comments, claimedAt), age };
+      } catch (error) {
+        console.error(`Couldn't read from GitHub who has ${repo}#${item.number}:`, error);
+        return "unread";
+      }
+    }),
   );
+  return items.filter((item) => item !== null);
 }
 
 const isAfter = (moment: string, other = "1970-01-01") => Date.parse(moment) > Date.parse(other);
@@ -115,13 +123,9 @@ const isAfter = (moment: string, other = "1970-01-01") => Date.parse(moment) > D
 function findClaim(comments: Comment[]): string | null {
   const claims = new Map<string, string>();
   for (const { body, created_at } of comments) {
-    const [, verb, session] = body?.match(/^(Claimed|Released) by session (\S+)\s*(?:\n|$)/) ?? [];
-    if (verb === "Released") claims.delete(session!);
+    const { kind, session } = readClaim(body ?? "") ?? {};
+    if (kind === "release") claims.delete(session!);
     else if (session && !claims.has(session)) claims.set(session, created_at);
   }
   return claims.values().next().value ?? null;
 }
-
-/** Whether a pull request says that it closes this issue, or that it is the design for it. */
-const isAbout = (body: string | null, number: number) =>
-  new RegExp(String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|design for):?\s+#${number}\b`, "i").test(body ?? "");

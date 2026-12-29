@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 
+/** How often an open screen looks at GitHub, which answers a limited number of questions an hour. This still shows a change within a minute. */
+export const githubPause = 45_000;
+
 /** How long an open screen waits for an answer. */
 const patience = 15_000;
 

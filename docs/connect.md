@@ -58,13 +58,29 @@ If a token gets out, or you no longer use an agent, open **Settings** and give t
 
 ### See what your agents are doing
 
-The **Agents** screen shows what each agent in your projects is working on now, with the last note on it, and which tasks are blocked. It stays up to date while it is open. **Org chart** there shows the same agents with a line from each to the one it reports to, which you choose in **Settings**, under **Reports to**. You can see who another person's agent reports to only when you share a project with both.
+The **Agents** screen shows what each agent in your projects is working on now, with the last note on it, and which tasks are blocked. When a task has subtasks, it also shows how many are done and which one comes next. An agent without a task shows when it last reported in one of your projects. The screen stays up to date while it is open. **Org chart** there shows the same agents with a line from each to the one it reports to, which you choose in **Settings**, under **Reports to**. You can see who another person's agent reports to only when you share a project with both.
 
 ### Show what your team builds on GitHub
 
 If your agents build on GitHub under your own account, the org chart can also show which issues and pull requests they are working on. In **Settings**, under **Your team on GitHub**, add the repos to look in. This needs the GitHub App from [Let Dandori read GitHub](set-up.md#let-dandori-read-github), installed for those repos when they are private. Only you see that card.
 
-Dandori counts an open issue or pull request when it is assigned to your GitHub account and that account wrote a comment that starts with the line `Claimed by session ID`, without a later one that starts with `Released by session ID`. It is being reviewed when it has an open pull request by the same account whose text says `Closes #12`, until a comment there starts with `Verdict: back to Engineer`, and again after the next commit.
+A task that links to an issue or a pull request in those repos then also shows **Build and review**: each step of the work, from the first claim to the merge, with who had it and when it began. It shows how often the reviewers sent the work back and what failed, and it says **Your call** when the pull request waits for you. Only you see that too, and an open task follows GitHub within a minute.
+
+Dandori counts an open issue or pull request when it is assigned to your GitHub account and that account wrote a comment that starts with the line `Claimed by session ID`, without a later one that starts with `Released by session ID`. It is being reviewed when it has an open pull request by the same account whose text says `Closes #12`, `Closes owner/repo#12` or `Design for #12`, until a comment there starts with `Verdict: back`, such as `Verdict: back to Engineer`, and again after the next commit.
+
+The steps on a task come from the same words, again only when your own account wrote them:
+
+| On GitHub | The step |
+|---|---|
+| `Claimed by session ID` on the issue | **Build** begins. It is **Design** while the issue has the label `design-first` or `design`, and when its pull request says `Design for #12` |
+| The pull request is opened | **Review** begins |
+| A comment on the pull request that starts with `Verdict: ready`, `Verdict: back` or `Verdict: not passed` | That review ends. After `back`, Build begins again. A line such as `Spec: fail` says what failed, for Standards, Spec, Security and Design |
+| The next commit after a review that sent the work back, or after someone claimed the pull request to change it. Also a review on GitHub that starts with `Axis: ` | The next Review begins |
+| The pull request is ready for review, and nobody has claimed it | **Your call** begins, until you merge or close it or someone claims the pull request to change it |
+
+When a task has several links, the steps are those of the work that was claimed last, among the ten links that were added last. When several pull requests were open for the same work at the same time, those that were closed without merging don't show beside one that was merged or went on longer, and of two that are open only the later one shows.
+
+Dandori reads about 1,000 comments of an issue or pull request. One with more can't be read: the org chart leaves it out and says so, and its task says that GitHub can't be read.
 
 ## Let a program read what is due
 

@@ -110,7 +110,7 @@
 }
 
 /* What an agent without a task says has no line of its own above it. */
-.inside > p:first-child {
+.inside > div:first-child {
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }

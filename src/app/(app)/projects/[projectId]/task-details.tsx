@@ -50,6 +50,7 @@ import {
 import { attempt } from "../attempt";
 import { Assignees, findAssignable } from "./assignees";
 import { Attachments } from "./attachments";
+import { BuildAndReview } from "./build-and-review";
 import type { CircleClick } from "./complete";
 import { DeleteTask } from "./delete-task";
 import { EditableField, parseNumber } from "./editable-field";
@@ -93,6 +94,8 @@ type TaskDetailsProps = {
   allTags: Tag[];
   /** Who is looking at it, which decides what they can change. */
   viewer: Member;
+  /** The repos on GitHub that the viewer's own team builds in. */
+  teamRepos: string[];
   /** Why the last move was refused. */
   moveRefusal: string | null;
   /** Forgets that refusal, and not one that came after it. */
@@ -141,6 +144,7 @@ export function TaskDetails({
   sprints,
   allTags,
   viewer,
+  teamRepos,
   moveRefusal,
   onCloseMoveRefusal,
   click,
@@ -256,6 +260,7 @@ export function TaskDetails({
             onApprove={onApprove}
             onSendBack={onSendBack}
           />
+          <BuildAndReview task={task} teamRepos={teamRepos} />
           {!isMilestone(task) && (
             <Assignees
               task={task}

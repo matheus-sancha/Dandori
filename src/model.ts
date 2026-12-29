@@ -327,8 +327,12 @@ export type AgentWork = {
   tasks: (Pick<Task, "id" | "title" | "status"> & {
     project: Pick<Project, "id" | "name">;
     isBlocked: boolean;
+    /** In the order they were added. */
+    subtasks: Pick<Subtask, "title" | "status">[];
     lastNote: LastNote | null;
   })[];
+  /** How many seconds ago it last did something in a project of whoever is looking, or null when it never did. */
+  lastReport: number | null;
 };
 
 /** The last note of a task, which anyone in its project can have posted. */
@@ -351,6 +355,38 @@ export type TeamWork = {
   missing: string[];
   /** Whether GitHub couldn't be asked about some repo, so that work can be left out. */
   isIncomplete: boolean;
+};
+
+/** What the reviewers of a team look at, each on their own. */
+export const reviewAxes = ["Standards", "Spec", "Security", "Design"] as const;
+export type ReviewAxis = (typeof reviewAxes)[number];
+
+/** A step in the path of a piece of work to the person who merges it. */
+export type WorkStep = {
+  name: "Design" | "Build" | "Review" | "Your call";
+  /** Whether the work is at this step now. That is the last one, or none when the work is over. */
+  isCurrent: boolean;
+  /**
+   * What came of it. Your call was sent back when the person asked for changes. The current step has one only when there is
+   * more to say: its review is over but the work isn't handed over yet, the last review before Your call wasn't passed, or
+   * nobody has the work, which is not started when nobody had it at all.
+   */
+  outcome: "done" | "passed" | "sent back" | "not passed" | "merged" | "closed without merging" | "closed" | "unclaimed" | "not started" | null;
+  /** The reviews that failed, when it says which. */
+  failed: ReviewAxis[];
+  /** The number of the pull request that Your call is about. */
+  pull: number | null;
+  /** How many seconds ago it began. */
+  age: number;
+};
+
+/** The path of the work that a task is about, as far as the person's own team did it. */
+export type WorkPath = {
+  /** The issue that the steps are about, or a pull request without one. It is null when nothing is claimed. */
+  item: GitHubAddress | null;
+  steps: WorkStep[];
+  /** The repos of the task's links that aren't on GitHub, or are private ones that Dandori may not read. */
+  missing: string[];
 };
 
 /** What came of asking for a change: the changed thing, or why it was refused. */
