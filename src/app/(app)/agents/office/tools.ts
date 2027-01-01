@@ -9,7 +9,7 @@ export type Tool = "laptop" | "notepad" | "brush";
 export const toolOf: Record<Job, Tool | null> = {
   Engineer: "laptop", Analyst: "laptop", Assistant: "laptop",
   Writer: "notepad", Reviewer: "notepad", Researcher: "notepad", Planner: "notepad", Teacher: "notepad", Lead: "notepad",
-  Designer: "brush", viewer: null,
+  Guard: "notepad", Designer: "brush", viewer: null,
 };
 
 /** Whether someone has their tool in their hands. On a desk there is already something to work with, except for a brush. */
@@ -49,23 +49,24 @@ export function createTools({ paint, box, tube, ball, put }: Parts) {
       }
       return whole;
     },
-    /** Puts a tool in the hands of someone, who holds it with the left one and uses it with the right one. */
-    give(tool: Tool, [left, right]: [Group, Group]): Group[] {
-      // An arm that is stretched out to the front has what it holds on its back.
-      const hold = (thing: Group, x: number, tilt: number) => {
-        put(left, thing, -x, -0.42, 0.1);
+    /** Puts a tool in front of someone, between their hands. What they write or paint with is apart, so that it can move. */
+    give(tool: Tool, body: Group): { thing: Group; pen: Group | null } {
+      const hold = (thing: Group, [x, y, z]: [number, number, number], tilt: number) => {
+        put(body, thing, x, y, z);
         thing.rotation.x = tilt;
         return thing;
       };
-      const draw = (pen: Group) => {
-        put(right, pen, 0, -0.4, 0.1);
-        pen.rotation.set(0.9, 0, 0.25);
+      const write = (pen: Group, [x, y, z]: [number, number, number]) => {
+        put(body, pen, x, y, z);
+        pen.rotation.set(-0.5, 0, 0.5);
+        // Where it is when it rests.
+        pen.userData = { across: x, height: y };
         return pen;
       };
       if (tool === "laptop") {
         const laptop = makeLaptop();
         laptop.scale.setScalar(0.72);
-        return [hold(laptop, 0.34, 1.15)];
+        return { thing: hold(laptop, [0, 0.52, 0.82], 0.15), pen: null };
       }
       if (tool === "notepad") {
         const pad = new Group();
@@ -73,7 +74,7 @@ export function createTools({ paint, box, tube, ball, put }: Parts) {
         put(pad, box(0.34, 0.02, 0.42, paint("paper"), 0), 0, 0.022, -0.01);
         put(pad, box(0.16, 0.04, 0.05, shiny(), 0.01), 0, 0.03, 0.22);
         for (const line of [0, 1, 2, 3]) put(pad, box(line === 3 ? 0.14 : 0.25, 0.006, 0.022, paint("metal"), 0), line === 3 ? 0.055 : 0, 0.035, 0.12 - line * 0.08);
-        return [hold(pad, 0.14, 0.75), draw(makePen("yellow", "dark-screen", 0.02))];
+        return { thing: hold(pad, [0.08, 0.6, 0.72], 0.45), pen: write(makePen("yellow", "dark-screen", 0.02), [-0.1, 0.72, 0.72]) };
       }
       const palette = new Group();
       put(palette, tube(0.25, 0.25, 0.035, paint("wood")), 0, 0, 0).scale.x = 1.25;
@@ -81,7 +82,7 @@ export function createTools({ paint, box, tube, ball, put }: Parts) {
         const around = index * 0.95 - 0.4;
         put(palette, ball(0.055, paint(colour)), Math.cos(around) * 0.2, 0.025, Math.sin(around) * 0.16).scale.y = 0.5;
       }
-      return [hold(palette, 0.1, 0.8), draw(makePen("dark-wood", "red", 0.024))];
+      return { thing: hold(palette, [0.2, 0.6, 0.72], 0.45), pen: write(makePen("dark-wood", "red", 0.024), [-0.22, 0.78, 0.74]) };
     },
   };
 }

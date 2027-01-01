@@ -2,6 +2,8 @@ import {
   MathUtils, Mesh, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer, type Group, type Material, type Object3D,
 } from "three";
 import { createBuilding, drawSurroundings } from "./building";
+import type { Characters } from "./characters";
+import type { Job } from "./clothes";
 import type { OfficeColours, RoomColour } from "./colours";
 import { createFigures, lift, pose, type Body } from "./figures";
 import { createParts } from "./parts";
@@ -10,7 +12,7 @@ import {
   wallHeight, type Place, type Point, type Pose,
 } from "./plan";
 import { drawScreen, round } from "./screens";
-import { isDesigner, type Figure, type Screen } from "./rooms";
+import { isDesigner, isGuard, type Figure, type Screen } from "./rooms";
 
 /** Who is where in the office, and what they do. */
 export type OfficeState = {
@@ -42,6 +44,7 @@ export type Mark = { name: string; x: number; y: number; height?: number };
 
 type OfficeOptions = {
   colours: OfficeColours;
+  characters: Characters;
   isDark: boolean;
   /** Nothing moves for someone who wants less motion. */
   isStill: boolean;
@@ -62,12 +65,14 @@ const pace = 4.6;
 /** Milliseconds between two pictures. Three that are slow are enough to stand still, and so is one that is far too slow. */
 const tooSlow = { thrice: 400, once: 1_200 };
 
+/** What someone is dressed for. */
+const jobOf = (figure: Figure): Job => (isDesigner(figure) ? "Designer" : isGuard(figure) ? "Guard" : figure.icon);
 const vector = ({ x, y, z }: Point) => new Vector3(x, y, z);
 /** The shortest way to turn from one direction to another. */
 const turnBetween = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** Draws the office on a canvas, and keeps it alive until it is taken down. Throws when the browser can't draw in 3D. */
-export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isStill: isAskedToBeStill, onMarks }: OfficeOptions) {
+export function createOffice(canvas: HTMLCanvasElement, { colours, characters, isDark, isStill: isAskedToBeStill, onMarks }: OfficeOptions) {
   let isStill = isAskedToBeStill;
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.shadowMap.enabled = true;
@@ -77,7 +82,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
   const scene = new Scene();
   const camera = new PerspectiveCamera(view.lens, 1.7, 1, 400);
   const parts = createParts(colours);
-  const figures = createFigures(parts);
+  const figures = createFigures(parts, characters);
   const surroundings = drawSurroundings(colours, isDark);
 
   const put = (thing: Object3D, { x, y, z }: Point) => {
@@ -86,8 +91,8 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
   };
   const viewer = figures.makePerson("viewer");
   viewer.root.scale.setScalar(1.05);
-  put(viewer.root, { ...atOwnDesk, y: 0.3 });
-  pose(viewer, "sit", 0);
+  put(viewer.root, { ...atOwnDesk, y: 0.6 });
+  pose(viewer, "sit", 0, 1);
 
   let state: OfficeState = { rooms: [], lounge: [], lead: null, onOwnDesk: [], looks: {}, chosen: null };
   let house: ReturnType<typeof createBuilding> | null = null;
@@ -132,7 +137,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
       if (!known) {
         const isInPlace = isFirst || isStill || isLead || goal.room === null;
         const from = isInPlace ? goal : seatOf(figure);
-        const body = figures.makePerson(isLead ? "Lead" : isDesigner(figure) ? "Designer" : figure.icon, isLead ? 0 : state.looks[name]);
+        const body = figures.makePerson(isLead ? "Lead" : jobOf(figure), isLead ? 0 : state.looks[name]);
         const path = isInPlace ? [] : findWay(from, goal, count).map(vector);
         walkers.set(name, { figure, body, at: vector(from), turn: from.turn, path, doing: from.pose, goal, isLeaving: false, offset: walkers.size * 1.7 });
         put(body.root, from);
@@ -326,8 +331,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
     setCamera(look);
     let isMoving = Math.abs(wanted.distance - look.distance) > 0.02 || look.at.distanceTo(wanted.at) > 0.02;
     for (const [name, walker] of walkers) if (moveWalker(name, walker, passed, near)) isMoving = true;
-    viewer.head.rotation.y = Math.sin(clock * 0.45) * 0.2;
-    viewer.eyes.scale.y = clock % 5.1 > 4.95 ? 0.1 : 1;
+    pose(viewer, "sit", clock, 1);
     for (const paper of papers.values()) {
       if (paper.progress === 1) continue;
       isMoving = true;
@@ -377,12 +381,9 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
     } else walker.turn += turnBetween(walker.turn, goal.turn) * near(8);
     walker.doing = path.length > 0 ? "walk" : goal.pose;
     const moment = clock + walker.offset;
-    const swing = Math.sin(moment * 11);
-    const high = walker.doing === "walk" ? Math.abs(swing) * 0.09 : lift[walker.doing];
-    body.root.position.set(at.x, at.y + high, at.z);
-    body.root.rotation.set(0, walker.turn, walker.doing === "walk" ? swing * 0.05 : 0);
-    pose(body, walker.doing, moment);
-    if (isStill) body.eyes.scale.y = 1;
+    body.root.position.set(at.x, at.y + lift[walker.doing], at.z);
+    body.root.rotation.y = walker.turn;
+    pose(body, walker.doing, moment, near(12));
     return path.length > 0;
   }
 

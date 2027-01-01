@@ -49,6 +49,8 @@ const roles = {
 } satisfies Record<TeamWork["items"][number]["step"], { named: RegExp; otherwise: Figure }>;
 /** Whether someone designs, for which there is no icon of its own. */
 export const isDesigner = ({ name }: Figure) => roles.Design.named.test(name);
+/** Whether someone looks after security, for which there is none either. */
+export const isGuard = ({ name }: Figure) => /security/i.test(name);
 const mostReviewers = 3;
 
 const screens: Record<AgentIcon, Screen> = {
