@@ -353,13 +353,25 @@ export type LastNote = Authorship & {
   age: number;
 };
 
-/** What a person's team is building now, by what it claimed on GitHub. */
+/** What a person's own team of agents does on GitHub now, in the repos that this person chose. */
 export type TeamWork = {
-  /** The one that was claimed first comes first. */
+  /** What is claimed. The one that was claimed first comes first. */
   items: (GitHubAddress & {
     title: string;
-    isInReview: boolean;
+    step: Extract<WorkStep["name"], "Design" | "Build" | "Review">;
+    /** Whether a design is made or reviewed, and not what is built after it. */
+    isDesign: boolean;
+    /** Which review this is, or the last one that there was. It is 0 before the first one. */
+    round: number;
+    /** The number of its pull request, when there is one. */
+    pull: number | null;
     /** How many seconds ago it was claimed. */
+    age: number;
+  })[];
+  /** The pull requests that the reviewers are done with and nobody has claimed, so that they wait for the person. */
+  waiting: (GitHubAddress & {
+    title: string;
+    /** How many seconds ago the reviewers gave their verdict. */
     age: number;
   })[];
   /** The repos that aren't on GitHub, or are private ones that Dandori may not read. */

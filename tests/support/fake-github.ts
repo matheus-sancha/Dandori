@@ -32,6 +32,9 @@ type Said = { by: string; body: string; at: string };
 type Repo = { isPrivate?: boolean; hasApp?: boolean; items: Record<number, Item> };
 
 const time = "2026-01-05T10:00:00Z";
+/** When something last happened to an item, which GitHub keeps itself. */
+const findLastChange = ({ updatedAt, createdAt = time, comments = [], pull }: Item) =>
+  updatedAt ?? [createdAt, ...comments.map(({ at }) => at), ...(pull?.commits ?? [])].toSorted((a, b) => Date.parse(a) - Date.parse(b)).at(-1)!;
 const web = "https://github.com";
 const api = "https://api.github.com";
 
@@ -59,7 +62,7 @@ const describeUser = (login: string) => ({
 
 /** What GitHub answers about an issue, or about a pull request when it is asked for as an issue. */
 function describeItem(repo: string, number: number, item: Item) {
-  const { title, state, pull, createdAt = time, updatedAt = time, assignees = [], labels = [], comments = [] } = item;
+  const { title, state, pull, createdAt = time, assignees = [], labels = [], comments = [] } = item;
   const url = `${api}/repos/${repo}/issues/${number}`;
   const page = `${web}/${repo}/${pull ? "pull" : "issues"}/${number}`;
   const user = describeUser(pull?.by ?? repo.split("/")[0]!);
@@ -83,7 +86,7 @@ function describeItem(repo: string, number: number, item: Item) {
     milestone: null,
     comments: comments.length,
     created_at: createdAt,
-    updated_at: updatedAt,
+    updated_at: findLastChange(item),
     closed_at: closedAt,
     assignee: assignees[0] ? describeUser(assignees[0]) : null,
     author_association: "OWNER",

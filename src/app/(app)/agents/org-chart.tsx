@@ -8,14 +8,12 @@ import { BenchPlace, ChartCard, Status } from "./chart-card";
 import { LastContact, listInTouch } from "./contacts";
 import styles from "./org-chart.module.css";
 import { Signals } from "./signals";
-import { TeamCard } from "./team-card";
 import { isWorking, Workbench } from "./workbench";
 
 type OrgChartProps = {
   agents: AgentWork[];
   /** The id of the person who is looking. */
   viewer: string;
-  teamRepoCount: number;
   /** What is said above the chart. */
   children: ReactNode;
 };
@@ -24,7 +22,7 @@ type OrgChartProps = {
  * The agents with a line from each to the one it reports to. They are in the order of their names, and not of what they do,
  * so that a card keeps its place when that changes.
  */
-export function OrgChart({ agents, viewer, teamRepoCount, children }: OrgChartProps) {
+export function OrgChart({ agents, viewer, children }: OrgChartProps) {
   const reportsOf = (managerId: string | null) =>
     agents.filter(({ reportsTo }) => reportsTo === managerId).sort((a, b) => a.agent.name.localeCompare(b.agent.name, "en"));
   const top = reportsOf(null);
@@ -62,11 +60,6 @@ export function OrgChart({ agents, viewer, teamRepoCount, children }: OrgChartPr
         <Signals agents={agents} />
         <ul className={styles.chart}>
           {[...top.filter(hasReports), ...top.filter((work) => !hasReports(work))].map((work) => drawBranch(work, true))}
-          {teamRepoCount > 0 && (
-            <li className={styles.top}>
-              <TeamCard repoCount={teamRepoCount} />
-            </li>
-          )}
         </ul>
       </div>
     </section>

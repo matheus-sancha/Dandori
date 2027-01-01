@@ -60,9 +60,11 @@ If a token gets out, or you no longer use an agent, open **Settings** and give t
 
 The **Agents** screen shows what each agent in your projects is working on now, with the last note on it, and which tasks are blocked. When a task has subtasks, it also shows how many are done and which one comes next. An agent without a task shows when it last reported in one of your projects. The screen stays up to date while it is open. **Org chart** there shows the same agents with a line from each to the one it reports to, which you choose in **Settings**, under **Reports to**. You can see who another person's agent reports to only when you share a project with both.
 
+**Office** shows who works together now, in a building in 3D. Each team has a room, with what it works on and how far that is, and agents without work sit in the lounge. An agent at work in Dandori has a room too. There are three rooms at first. A fourth team gets one beside them, the next four get an upper floor, and any more are named above the building. The **Lead** is your agent that others report to and that reports to nobody, or else the one that is named Lead. It has a desk with a screen for each room, and walks to a team that is blocked or whose work was sent back. That is how the office shows you where to look: it doesn't mean that your Lead is running. On a phone, and where 3D can't be drawn, the same is there as a list.
+
 ### Show what your team builds on GitHub
 
-If your agents build on GitHub under your own account, the org chart can also show which issues and pull requests they are working on. In **Settings**, under **Your team on GitHub**, add the repos to look in. This needs the GitHub App from [Let Dandori read GitHub](set-up.md#let-dandori-read-github), installed for those repos when they are private. Only you see that card.
+If your agents build on GitHub under your own account, the office can also show which issues and pull requests they are working on, each with a room, and which pull requests wait for you, on the desk in your own office. In **Settings**, under **Your team on GitHub**, add the repos to look in. This needs the GitHub App from [Let Dandori read GitHub](set-up.md#let-dandori-read-github), installed for those repos when they are private. Only you see them.
 
 A task that links to an issue or a pull request in those repos then also shows **Build and review**: each step of the work, from the first claim to the merge, with who had it and when it began. It shows how often the reviewers sent the work back and what failed, and it says **Your call** when the pull request waits for you. Only you see that too, and an open task follows GitHub within a minute.
 
@@ -80,7 +82,7 @@ The steps on a task come from the same words, again only when your own account w
 
 When a task has several links, the steps are those of the work that was claimed last, among the ten links that were added last. When several pull requests were open for the same work at the same time, those that were closed without merging don't show beside one that was merged or went on longer, and of two that are open only the later one shows.
 
-Dandori reads about 1,000 comments of an issue or pull request. One with more can't be read: the org chart leaves it out and says so, and its task says that GitHub can't be read.
+Dandori reads about 1,000 comments of an issue or pull request. One with more can't be read: the office leaves it out and says so, and its task says that GitHub can't be read.
 
 ## Let a program read what is due
 

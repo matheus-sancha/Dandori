@@ -4,46 +4,22 @@ import { migrate } from "../db/migrate.ts";
 import { startApp } from "./support/app.ts";
 import { launchChrome } from "./support/chrome.ts";
 import { createDatabase, query } from "./support/database.ts";
-import { githubAppSettings, startFakeGithub } from "./support/fake-github.ts";
 import { expectAccentToBeReplaceable, findSidewaysScrolling, phone, signIn } from "./support/screens.ts";
 
-/* The Agents screen as an org chart, with what Ada's team is building on a stand-in for GitHub. */
+/* The Agents screen as an org chart. */
 
 let database: Awaited<ReturnType<typeof createDatabase>>;
 let app: Awaited<ReturnType<typeof startApp>>;
 let chrome: Browser;
-let github: Awaited<ReturnType<typeof startFakeGithub>>;
 let session: Awaited<ReturnType<typeof signIn>>;
 let graces: Awaited<ReturnType<typeof signIn>>;
 let ada: Page;
 let fair: string;
 
-type Repos = Parameters<typeof startFakeGithub>[0];
-type Items = Repos[string]["items"];
-/** What is on GitHub, which each test fills. */
-const repos: Repos = {
-  "ada-l/website": { items: {} },
-  "ada-l/budget": { isPrivate: true, hasApp: true, items: {} },
-  "ada-l/surprise": { isPrivate: true, items: {} },
-};
-const put = (repo: string, items: Items) => (repos[repo]!.items = items);
-
-const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-const say = (body: string, minutes: number, by = "ada-l") => ({ by, body, at: minutesAgo(minutes) });
-/** With the line that is under everything an agent writes there. */
-const claim = (session: string, minutes: number, by?: string) => say(`Claimed by session ${session}\n\n---\n_Generated_`, minutes, by);
-const release = (session: string, minutes: number, by?: string) => say(`Released by session ${session}`, minutes, by);
-const issue = (title: string, comments: Items[number]["comments"], more: Partial<Items[number]> = {}): Items[number] => ({
-  title, state: "open", assignees: ["ada-l"], comments, ...more,
-});
-
 beforeAll(async () => {
-  github = await startFakeGithub(repos);
   database = await createDatabase();
   await migrate(database.url);
-  app = await startApp({
-    ...inject("appSettings"), DATABASE_URL: database.url, ALLOWED_GITHUB_ACCOUNTS: "ada-l,grace-h", GITHUB_API_URL: github.url, ...githubAppSettings,
-  });
+  app = await startApp({ ...inject("appSettings"), DATABASE_URL: database.url, ALLOWED_GITHUB_ACCOUNTS: "ada-l,grace-h" });
   chrome = await launchChrome();
   session = await signIn(chrome, app.url, "ada-l");
   graces = await signIn(chrome, app.url, "grace-h");
@@ -52,13 +28,10 @@ beforeAll(async () => {
 afterAll(async () => {
   await chrome.close();
   app.stop();
-  github.stop();
   await database.drop();
 });
 
 beforeEach(async () => {
-  github.isDown = false;
-  for (const repo of Object.keys(repos)) put(repo, {});
   await run("truncate dandori.projects cascade");
   await run("delete from dandori.people where kind = 'agent'");
   await run("update dandori.people set team_repos = '{}'");
@@ -107,21 +80,11 @@ async function addTask(title: string, holder: string, question?: string) {
   );
 }
 
-const chooseRepos = (...names: string[]) => run("update dandori.people set team_repos = $1 where github_login = 'ada-l'", [names]);
-
 const chart = (page = ada) => page.getByRole("region", { name: "Org chart" });
 const card = (name: string, page = ada) => chart(page).getByRole("button", { name: new RegExp(`^${name}`) });
 /** The cards from top to bottom, each with all that it says. */
 const cards = async (page = ada) => (await chart(page).getByRole("button").allInnerTexts()).map((text) => text.split("\n").filter(Boolean).join(", "));
 const reportsTo = (name: string) => chart().getByRole("list", { name: `Reports to ${name}`, exact: true });
-/** What the card of Ada's team says inside, once GitHub answered. */
-async function openTeam(page = ada) {
-  await page.goto("/agents?view=chart");
-  await expect.poll(() => card("Team", page).innerText()).not.toContain("Looking");
-  await card("Team", page).click();
-  return (await chart(page).locator("div:has(> button[aria-expanded=true])").innerText()).split("\n").filter(Boolean);
-}
-
 test("the chart shows who reports to whom, each with one status, and a card opens to its tasks", async () => {
   await addTask("Sell tickets", "Engineer");
   await addTask("Show the hours", "Engineer");
@@ -177,23 +140,24 @@ test("the screen opens in the view that was open last", async () => {
   await ada.goto("/agents");
   await ada.getByRole("heading", { name: "Reviewer" }).waitFor();
   expect(await chart().count()).toBe(0);
+
+  await ada.getByRole("link", { name: "Office" }).click();
+  await ada.getByRole("region", { name: "Office" }).waitFor();
+  await ada.goto("/agents");
+  await ada.getByRole("region", { name: "Office" }).waitFor();
 });
 
 test("the open chart follows what happens within a minute, and an open card stays open", async () => {
   await addTask("Sell tickets", "Engineer");
-  await chooseRepos("ada-l/website");
   await ada.clock.install();
   await ada.goto("/agents?view=chart");
-  await card("Team").getByText("Nothing being built").waitFor();
   await card("Engineer").click();
   await chart().getByText("Sell tickets").waitFor();
   await addTask("Draw the map", "Designer", "Which side?");
   await run("update dandori.people set reports_to = (select id from dandori.people where name = 'Professor') where name = 'Reviewer'");
-  put("ada-l/website", { 1: issue("Send the ticket", [claim("cse_1", 5)]) });
   await ada.clock.runFor(50_000);
   await card("Designer").getByText("Blocked").waitFor();
   await reportsTo("Professor").getByText("Reviewer").waitFor();
-  await card("Team").getByText("Building 1 item").waitFor();
   expect(await chart().getByRole("link", { name: "Sell tickets" }).isVisible()).toBe(true);
   await ada.context().setOffline(true);
   await ada.clock.runFor(50_000);
@@ -273,105 +237,6 @@ test("nothing moves for someone who wants less motion, and the words are still t
   await card("Engineer").getByText("Worked with Designer").waitFor();
 });
 
-test("the team's card shows what is claimed now, whether it is built or reviewed, and since when", async () => {
-  await chooseRepos("ada-l/website", "ada-l/budget");
-  const pull = (body: string, comments: Items[number]["comments"] = [], more = {}) =>
-    issue("A pull request", comments, { assignees: [], pull: { draft: true, body, ...more } });
-  put("ada-l/website", {
-    1: issue("Send the ticket", [claim("cse_1", 25)]),
-    2: issue("Show the map", [claim("cse_0", 200), release("cse_0", 190), claim("cse_2", 120), claim("cse_3", 110)]),
-    3: pull("Closes #2"),
-    4: issue("Fix the date", [claim("cse_4", 90)]),
-    5: pull("Fixes #4", [say("Verdict: back to Designer\nSpec: fail", 30)], { commits: [minutesAgo(80)] }),
-    6: issue("Sort the stalls", [claim("cse_5", 80)]),
-    7: pull("Closes ada-l/website#6", [say("Verdict: back to Engineer", 30)], { commits: [minutesAgo(70), minutesAgo(10)] }),
-    8: issue("Change the colours", [say("Verdict: ready for Ada", 300), claim("cse_6", 70)], { pull: { commits: [minutesAgo(310)] } }),
-  });
-  put("ada-l/budget", { 1: issue("Pay the band", [claim("cse_7", 60)]) });
-  expect(await openTeam()).toEqual([
-    "Team", "From GitHub", "Building 6 items",
-    "Show the map", "ada-l/website", "Being reviewed · started 2 hours ago",
-    "Fix the date", "ada-l/website", "Being built · started 1 hour ago",
-    "Sort the stalls", "ada-l/website", "Being reviewed · started 1 hour ago",
-    "Change the colours", "ada-l/website", "Being built · started 1 hour ago",
-    "Pay the band", "ada-l/budget", "Being built · started 1 hour ago",
-    "Send the ticket", "ada-l/website", "Being built · started 25 minutes ago",
-  ]);
-  expect(await chart().getByRole("link", { name: "Pay the band" }).getAttribute("href")).toBe("https://github.com/ada-l/budget/issues/1");
-});
-
-test("only an open claim by the person's own account counts", async () => {
-  await chooseRepos("ada-l/website");
-  put("ada-l/website", {
-    1: issue("Released", [claim("cse_1", 25), release("cse_1", 5)]),
-    2: issue("Claimed by someone else", [claim("cse_2", 25, "mallory")]),
-    3: issue("Only assigned", [say("I'll look. > Claimed by session cse_3", 5)]),
-    4: issue("Closed", [claim("cse_4", 25)], { state: "closed" }),
-    5: issue("Not assigned", [claim("cse_5", 25)], { assignees: ["mallory"] }),
-    6: issue("Mine", [claim("cse_6", 25), release("cse_6", 5, "mallory")]),
-    7: issue("Many comments", [...Array.from({ length: 130 }, () => say("Hello", 60, "mallory")), claim("cse_7", 9)]),
-    8: issue("Someone else's pull request", [claim("cse_8", 8)]),
-    9: issue("A trap", [], { assignees: [], pull: { body: "Closes #8", by: "mallory" } }),
-  });
-  expect((await openTeam()).slice(2)).toEqual([
-    "Building 3 items",
-    "Mine", "ada-l/website", "Being built · started 25 minutes ago",
-    "Many comments", "ada-l/website", "Being built · started 9 minutes ago",
-    "Someone else's pull request", "ada-l/website", "Being built · started 8 minutes ago",
-  ]);
-});
-
-test("an item with more comments than Dandori reads is left out, and the others still show", async () => {
-  await chooseRepos("ada-l/website");
-  put("ada-l/website", {
-    1: issue("Send the ticket", [claim("cse_1", 25)]),
-    2: issue("Buried", [claim("cse_2", 20), ...Array.from({ length: 1_100 }, () => say("Hello", 10, "mallory"))]),
-  });
-  expect((await openTeam()).slice(2)).toEqual([
-    "Can’t read GitHub", "Send the ticket", "ada-l/website", "Being built · started 25 minutes ago",
-    "Dandori tries again by itself. The rest of the chart still works.",
-  ]);
-});
-
-test("only the person whose team it is gets that card, or an answer about it", async () => {
-  await chooseRepos("ada-l/website");
-  put("ada-l/website", { 1: issue("Send the ticket", [claim("cse_1", 25)]) });
-  expect(await (await ada.request.get("/agents/team")).text()).toContain("Send the ticket");
-  const grace = await openAs(graces);
-  await grace.goto("/agents?view=chart");
-  await card("Scout", grace).waitFor();
-  expect(await card("Team", grace).count()).toBe(0);
-  expect(await (await grace.request.get("/agents/team")).json()).toEqual({ items: [], missing: [], isIncomplete: false });
-
-  // Also when she looks in the same repo.
-  await run("update dandori.people set team_repos = '{ada-l/website}' where github_login = 'grace-h'");
-  expect((await (await grace.request.get("/agents/team")).json()).items).toEqual([]);
-  await grace.context().close();
-  expect((await fetch(`${app.url}/agents/team`)).status).toBe(401);
-});
-
-test("the card says when nothing is claimed and when GitHub can't be read, and the rest still works", async () => {
-  await ada.goto("/agents?view=chart");
-  await card("Lead").waitFor();
-  expect(await card("Team").count()).toBe(0);
-
-  await chooseRepos("ada-l/website");
-  expect((await openTeam()).slice(2)).toEqual(["Nothing being built", "No issue or pull request is claimed in the repo you chose."]);
-
-  await chooseRepos("ada-l/website", "ada-l/surprise");
-  put("ada-l/website", { 1: issue("Send the ticket", [claim("cse_1", 25)]) });
-  expect((await openTeam()).slice(2)).toEqual([
-    "Can’t read GitHub", "Send the ticket", "ada-l/website", "Being built · started 25 minutes ago",
-    "Dandori can’t find ada-l/surprise. If it is private, the Dandori GitHub App has to be installed there.",
-  ]);
-
-  await chooseRepos("ada-l/website");
-  github.isDown = true;
-  expect((await openTeam()).slice(2)).toEqual(["Can’t read GitHub", "Dandori tries again by itself. The rest of the chart still works."]);
-  await card("Lead").click();
-  expect(await card("Lead").getAttribute("aria-expanded")).toBe("true");
-});
-
 test("without reports the chart says where to choose them, and without agents it says how to get one", async () => {
   await run("update dandori.people set reports_to = null");
   await ada.goto("/agents?view=chart");
@@ -433,24 +298,24 @@ test("on a phone the chart hangs and nothing scrolls sideways, also with long wo
     boss = name;
   }
   await run("insert into dandori.memberships (project_id, person_id, role) select $1, id, 'Member' from dandori.people where kind = 'agent' and name <> 'Mole' on conflict do nothing", [fair]);
-  await chooseRepos("ada-l/surprise");
   await ada.setViewportSize(phone);
-  await openTeam();
+  await ada.goto("/agents?view=chart");
+  await card("Lead").waitFor();
   for (const name of ["Reviewer", "Extra", "Eight"]) await card(name).click();
   expect(await findSidewaysScrolling(ada)).toEqual([]);
   const { x, width } = (await card("Eight").boundingBox())!;
   expect(x).toBeGreaterThan(0);
   expect(x + width).toBeLessThanOrEqual(phone.width);
   // Each card takes the width that is left, at the right of the one it hangs under.
-  const boxes = await Promise.all(["Lead", "Designer", "Reviewer", "Team"].map(async (name) => (await card(name).boundingBox())!));
-  expect(boxes.map(({ x }) => Math.round(x))).toEqual([13, 33, 53, 13]);
+  const boxes = await Promise.all(["Lead", "Designer", "Reviewer"].map(async (name) => (await card(name).boundingBox())!));
+  expect(boxes.map(({ x }) => Math.round(x))).toEqual([13, 33, 53]);
   expect(new Set(boxes.map(({ x, width }) => Math.round(x + width))).size).toBe(1);
 });
 
 test.each(["light", "dark"] as const)("replacing the accent leaves none of the old %s one on the org chart", async (colorScheme) => {
   await addTask("Sell tickets", "Engineer");
-  await chooseRepos("ada-l/website");
   await ada.emulateMedia({ colorScheme });
-  await openTeam();
+  await ada.goto("/agents?view=chart");
+  await card("Lead").waitFor();
   await expectAccentToBeReplaceable(ada);
 });

@@ -1,0 +1,302 @@
+.office {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 45%, light-dark(#fff, #2b3036), var(--page) 72%);
+}
+
+.words > p:not(:empty) {
+  margin: 12px 24px 0;
+}
+
+.words > p:not([role]) {
+  color: var(--text-soft);
+}
+
+.words a {
+  color: var(--accent);
+}
+
+.picture {
+  flex: 1;
+}
+
+.picture[data-words="placed"] {
+  container-type: size;
+  position: relative;
+  min-width: 900px;
+  min-height: 480px;
+  overflow: hidden;
+}
+
+.canvas:not([hidden]),
+.canvas canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.rooms {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each goes to where it belongs in the picture, and isn't there before that is known. */
+.picture [data-mark] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  visibility: hidden;
+}
+
+.picture [data-placed] {
+  visibility: visible;
+}
+
+.rooms li {
+  z-index: 3;
+  transform: translate(-50%, -100%);
+}
+
+.rooms a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
+  width: 216px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--team);
+  border-radius: var(--corner-large);
+  background: var(--surface);
+  box-shadow: var(--shadow-high);
+  color: inherit;
+  text-decoration: none;
+}
+
+.rooms a:hover {
+  background: var(--surface-hover);
+}
+
+.rooms strong,
+.place strong {
+  font-weight: 600;
+}
+
+.rooms strong {
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rooms small,
+.title,
+.state,
+.who {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.rooms small,
+.title,
+.who {
+  color: var(--text-soft);
+}
+
+.title,
+.state,
+.who {
+  grid-column: 1 / -1;
+}
+
+.title {
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  font-weight: 600;
+}
+
+.state[data-trouble="sent back"] {
+  color: var(--warning);
+}
+
+.state[data-trouble="blocked"] {
+  color: var(--danger);
+}
+
+.rooms .free {
+  z-index: 1;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-large);
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* With an upper floor there is less place above each room. */
+.picture[data-words="placed"] .rooms[data-small] a {
+  width: 148px;
+  padding: 2px 8px 4px;
+}
+
+/* Who is there is in the picture too, by their heads. */
+.picture[data-words="placed"] :is(.who, .rooms[data-small] small, .rooms[data-small] .title) {
+  position: absolute;
+  overflow: clip;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.picture[data-words="placed"] .rooms[data-small] .state {
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place {
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transform: translate(-50%, -50%);
+  padding: 3px 10px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-low);
+  white-space: nowrap;
+}
+
+/* They are beside each other, on a slope. This keeps them apart where the picture is narrow. */
+.picture[data-words="placed"] .place[data-mark="lead's desk"] {
+  margin-top: 12px;
+}
+
+.picture[data-words="placed"] .place[data-mark="own office"] {
+  margin-top: 26px;
+}
+
+.place p {
+  margin: 0;
+}
+
+.place a {
+  padding: 0 6px;
+  border-left: 4px solid var(--team);
+  border-radius: var(--corner);
+  background: var(--surface-hover);
+  color: inherit;
+  font-weight: 600;
+}
+
+.more {
+  display: none;
+}
+
+.names span {
+  transform: translate(-50%, -100%);
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-low);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* In a small picture there is less place for words. */
+@container (max-width: 1250px) or (max-height: 640px) {
+  .rooms a {
+    width: 168px;
+    padding: 4px 8px;
+  }
+
+  .rooms small {
+    position: absolute;
+    overflow: clip;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+/* The words as a list, below the picture when there is one. */
+.picture[data-words="list"] {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 24px 24px;
+}
+
+.picture[data-words="list"] .canvas:not([hidden]) {
+  position: relative;
+  inset: auto;
+  height: auto;
+  aspect-ratio: 1.5;
+}
+
+.picture[data-words="list"] [data-mark] {
+  position: static;
+  visibility: visible;
+  /* It is also written on the element itself. */
+  translate: none !important;
+  transform: none;
+}
+
+.picture[data-words="list"] .rooms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 8px;
+}
+
+.picture[data-words="list"] .rooms a {
+  width: auto;
+  height: 100%;
+  padding: 8px 12px;
+}
+
+.picture[data-words="list"] .title {
+  white-space: normal;
+}
+
+.picture[data-words="list"] :is(.free, .names) {
+  display: none;
+}
+
+.picture[data-words="list"] .place {
+  justify-content: start;
+  white-space: normal;
+}
+
+.picture[data-words="list"] .place a {
+  width: 100%;
+  font-weight: 400;
+}
+
+.picture[data-words="list"] .more {
+  display: inline;
+}
+
+@media (max-width: 700px) {
+  .picture[data-words="list"] {
+    padding: 0 12px 24px;
+  }
+
+  .words > p:not(:empty) {
+    margin: 12px 12px 0;
+  }
+}

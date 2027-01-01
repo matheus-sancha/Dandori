@@ -35,6 +35,9 @@ export function readVerdict(text: string): Verdict | null {
   return { result, failed: [...new Set(failed)] };
 }
 
+/** Whether it says that the design of an issue was handed over, after which comes its build. */
+export const isDesignReady = (text: string) => /^Status: design ready\b/.test(text);
+
 /** Whether a review is that of one axis, and not something that a person wrote. */
 export const isAxisReview = (text: string) => text.startsWith("Axis: ");
 

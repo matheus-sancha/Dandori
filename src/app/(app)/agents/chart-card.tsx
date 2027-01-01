@@ -4,11 +4,11 @@ import styles from "./chart-card.module.css";
 import inTouch from "./in-touch.module.css";
 
 type ChartCardProps = {
-  /** Someone who is stuck, or a card that isn't about an agent. */
-  look?: "blocked" | "outside" | "in touch";
+  /** Someone who is stuck, or had to do with another one a moment ago. */
+  look?: "blocked" | "in touch";
   picture: ReactNode;
   name: string;
-  /** Whose it is, or where what it says comes from. */
+  /** Whose it is. */
   from?: string;
   status: ReactNode;
   /** What shows below that, also while it is closed. */
@@ -42,7 +42,7 @@ export function ChartCard({ look, picture, name, from, status, more, children }:
 export const BenchPlace = ({ children }: { children: ReactNode }) => <span className={styles.bench}>{children}</span>;
 
 /** What someone is doing, in a few words that don't need their colour. */
-export const Status = ({ look, icon, children }: { look?: "idle" | "blocked" | "warning"; icon?: ReactNode; children: ReactNode }) => (
+export const Status = ({ look, icon, children }: { look?: "idle" | "blocked"; icon?: ReactNode; children: ReactNode }) => (
   <span className={styles.status} data-look={look}>
     {icon}
     {children}

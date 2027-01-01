@@ -12,11 +12,6 @@
   box-shadow: 0 0 0 1px var(--danger);
 }
 
-.card[data-look="outside"] {
-  border-style: dashed;
-  border-color: var(--text-soft);
-}
-
 .card > button {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) 16px;
@@ -110,10 +105,6 @@
   box-shadow: inset 0 0 0 1px var(--danger-line);
   color: var(--danger);
   font-weight: 600;
-}
-
-.status[data-look="warning"] {
-  color: var(--warning);
 }
 
 /* What an agent without a task says has no line of its own above it. */
