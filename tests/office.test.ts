@@ -1,5 +1,5 @@
 import type { Browser, Page } from "playwright-core";
-import { afterAll, beforeAll, beforeEach, expect, inject, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, inject, onTestFinished, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
 import { chooseColours } from "@/app/(app)/agents/office/colours";
 import { atDesk, atLeadsDesk, cornerOf, findWay, inLounge, widthOf } from "@/app/(app)/agents/office/plan";
@@ -264,15 +264,38 @@ test.each([
   await chooseRepos("ada-l/website");
   put("ada-l/website", Object.fromEntries([1, 2, 3, 4, 5].map((number) => [number, issue(`Item ${number}`, [claim(`cse_${number}`, 30 - number)])])));
   const page = await openAs(session, screen);
+  // Also when this test fails, because an open office takes time from the tests after it.
+  onTestFinished(() => page.context().close());
   const errors: string[] = [];
   page.on("pageerror", ({ message }) => errors.push(message));
   await openOffice(page);
-  await expect.poll(() => teams(page).last().isVisible()).toBe(true);
+  await teams(page).last().waitFor();
   expect(await teams(page).count()).toBe(5);
   expect(await findSidewaysScrolling(page)).toEqual([]);
   await expectAccentToBeReplaceable(page);
   expect(errors).toEqual([]);
-  await page.context().close();
+});
+
+test("a computer that is too slow for it gets an office that stands still", async () => {
+  await addTask("Find a tent", "Researcher", 10);
+  const page = await openAs(session, { reducedMotion: "no-preference" });
+  onTestFinished(() => page.context().close());
+  await page.addInitScript(() => {
+    window.requestAnimationFrame = (draw) => {
+      document.documentElement.dataset.pictures = String(Number(document.documentElement.dataset.pictures ?? 0) + 1);
+      return window.setTimeout(() => draw(performance.now()), 500);
+    };
+  });
+  await openOffice(page);
+  await teams(page).first().waitFor();
+  const countPictures = () => page.evaluate(() => Number(document.documentElement.dataset.pictures));
+  await expect.poll(async () => {
+    const before = await countPictures();
+    await page.waitForTimeout(1_200);
+    return (await countPictures()) - before;
+  }, { timeout: 10_000 }).toBe(0);
+  expect(await countPictures()).toBeGreaterThan(3);
+  expect(await teams(page).count()).toBe(1);
 });
 
 test("where it can't be drawn in 3D the office is a list", async () => {

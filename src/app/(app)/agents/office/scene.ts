@@ -46,13 +46,16 @@ const view = { angle: 13, angleWhenWide: 8, height: 40, lens: 17 };
 const margin = { side: 0.03, below: 0.07, above: 0.13 };
 /** Metres in a second. */
 const pace = 4.6;
+/** Milliseconds between two pictures. */
+const tooSlow = 400;
 
 const vector = ({ x, y, z }: Point) => new Vector3(x, y, z);
 /** The shortest way to turn from one direction to another. */
 const turnBetween = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** Draws the office on a canvas, and keeps it alive until it is taken down. Throws when the browser can't draw in 3D. */
-export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isStill, faces, initial, onMarks }: OfficeOptions) {
+export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isStill: isAskedToBeStill, faces, initial, onMarks }: OfficeOptions) {
+  let isStill = isAskedToBeStill;
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
@@ -262,10 +265,24 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
   let isShown = true;
   let lastPicture = -1;
   let mustDrawScreens = true;
+  let slowPictures = 0;
+
+  /** Puts everything where it was going, and from then on draws only what changed. */
+  function standStill() {
+    isStill = true;
+    for (const name of [...walkers.keys()]) remove(name);
+    for (const { sheet } of papers.values()) scene.remove(sheet);
+    papers.clear();
+    isFirst = true;
+    update(state);
+  }
 
   function draw(now: number) {
     frame = 0;
     if (!isShown || !width || !house) return;
+    // A computer that can't keep up, such as one without a graphics card, has better things to do than this.
+    slowPictures = last && now - last > tooSlow ? slowPictures + 1 : 0;
+    if (slowPictures === 3 && !isStill) return standStill();
     const passed = Math.min(0.06, last ? (now - last) / 1000 : 0.016);
     last = now;
     if (!isStill) clock += passed;
@@ -299,8 +316,9 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
     lastPicture = picture;
     mustDrawScreens = false;
 
-    renderer.render(scene, camera);
+    // The words come first, because the first picture can take a while.
     onMarks(listMarks());
+    renderer.render(scene, camera);
     if (isStill) return;
     // Without anyone at work only the heads turn a little, for which fewer pictures are enough.
     if (isMoving || state.rooms.some(Boolean)) frame = requestAnimationFrame(draw);
