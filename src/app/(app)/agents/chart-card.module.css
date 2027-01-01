@@ -1,4 +1,5 @@
 .card {
+  --inset: 12px;
   border: 1px solid var(--line);
   border-radius: var(--corner-large);
   background: var(--surface);
@@ -63,6 +64,16 @@
   line-height: 16px;
 }
 
+/* Below the status. */
+.card > button > .status ~ small {
+  margin-top: 4px;
+}
+
+.bench {
+  grid-column: 1 / -1;
+  margin: 10px 2px 2px 0;
+}
+
 .status {
   display: inline-flex;
   grid-column: 2 / 4;
@@ -103,10 +114,6 @@
 
 .status[data-look="warning"] {
   color: var(--warning);
-}
-
-.inside {
-  --inset: 12px;
 }
 
 /* What an agent without a task says has no line of its own above it. */

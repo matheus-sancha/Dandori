@@ -214,6 +214,65 @@ test("the chart works with only a keyboard", async () => {
   expect(await card("Engineer").getAttribute("aria-expanded")).toBe("true");
 });
 
+/** One agent leaves a note on a task of the other. */
+async function getInTouch(from: string, to: string) {
+  await addTask(`From ${from} to ${to}`, to);
+  await run(
+    `insert into dandori.activity_entries (project_id, task_id, author_id, action, changes, note)
+     select project_id, tasks.id, people.id, 'posted a note', '{}', 'Look at this.' from dandori.tasks, dandori.people where title = $1 and people.name = $2`,
+    [`From ${from} to ${to}`, from],
+  );
+}
+
+/** Between which cards the pulses run, by what is at both ends of each. */
+const pulses = () =>
+  chart().evaluate((chart) => {
+    const names = (x: number, y: number) =>
+      [...chart.querySelectorAll("button")]
+        .filter((button) => {
+          const { left, right, top, bottom } = button.parentElement!.getBoundingClientRect();
+          return x > left - 2 && x < right + 2 && y > top - 2 && y < bottom + 2;
+        })
+        .map((button) => button.querySelector("strong")!.textContent);
+    return [...chart.querySelectorAll<SVGPathElement>("svg path[style]")].map((path) => {
+      const { left, top } = path.ownerSVGElement!.getBoundingClientRect();
+      return [0, path.getTotalLength()].map((at) => path.getPointAtLength(at)).map(({ x, y }) => names(x + left, y + top).join()).join(" to ");
+    });
+  });
+
+test.each([
+  ["a computer", { width: 1280, height: 900 }],
+  ["a phone", phone],
+])("on %s a pulse runs along the lines between agents that are in touch, also after a card opens", async (_, viewport) => {
+  await getInTouch("Reviewer", "Designer");
+  await getInTouch("Engineer", "Lead");
+  await getInTouch("Lead", "Reviewer");
+  // No line goes there.
+  await getInTouch("Professor", "Lead");
+  await ada.setViewportSize(viewport);
+  await ada.goto("/agents?view=chart");
+  const expected = ["Engineer to Lead", "Lead to Reviewer", "Reviewer to Designer"];
+  await expect.poll(async () => (await pulses()).sort()).toEqual(expected);
+  await card("Lead").getByText("Worked with Reviewer · Just now").waitFor();
+  await card("Professor").getByText("Worked with Lead · Just now").waitFor();
+  const before = (await card("Reviewer").boundingBox())!.y;
+  await card("Lead").click();
+  await card("Designer").click();
+  await expect.poll(async () => (await card("Reviewer").boundingBox())!.y).toBeGreaterThan(before);
+  await expect.poll(async () => (await pulses()).sort()).toEqual(expected);
+});
+
+test("nothing moves for someone who wants less motion, and the words are still there", async () => {
+  await getInTouch("Engineer", "Designer");
+  await addTask("Sell tickets", "Engineer");
+  const moving = () => ada.evaluate(() => document.getAnimations().length);
+  await ada.goto("/agents?view=chart");
+  await expect.poll(moving).toBeGreaterThan(0);
+  await ada.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(moving).toBe(0);
+  await card("Engineer").getByText("Worked with Designer").waitFor();
+});
+
 test("the team's card shows what is claimed now, whether it is built or reviewed, and since when", async () => {
   await chooseRepos("ada-l/website", "ada-l/budget");
   const pull = (body: string, comments: Items[number]["comments"] = [], more = {}) =>

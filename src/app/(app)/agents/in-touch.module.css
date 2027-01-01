@@ -1,0 +1,35 @@
+@property --turn {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* The edge of an agent that is in touch with another one. */
+.edge {
+  position: relative;
+}
+
+.edge::after {
+  position: absolute;
+  inset: -1px;
+  padding: 2px;
+  border-radius: var(--corner-large);
+  background: conic-gradient(from var(--turn), var(--on-agent) 0 8%, var(--agent) 30% 70%, var(--on-agent) 100%);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  content: "";
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .edge::after {
+    animation: turn 3.2s linear infinite;
+  }
+
+  @keyframes turn {
+    to {
+      --turn: 360deg;
+    }
+  }
+}

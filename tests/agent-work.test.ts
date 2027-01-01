@@ -1,5 +1,6 @@
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, expect, inject, test } from "vitest";
+import { agentIcons, type AgentWork } from "@/model";
 import { describeAge } from "@/ui/day";
 import { migrate } from "../db/migrate.ts";
 import { startApp } from "./support/app.ts";
@@ -177,6 +178,88 @@ test("a task says how many of its subtasks are done and which comes next, withou
   await ada.goto("/agents?view=chart");
   await ada.getByRole("button", { name: /^Builder/ }).click();
   await ada.getByRole("region", { name: "Org chart" }).getByText("Next: Sign the contract").waitFor();
+});
+
+/** The strip in which an agent's work is being done. */
+const strip = (name: string) => agent(name).locator("[viewBox='0 0 184 44']");
+
+test("only an agent with a task On Going that reported in the last hour is shown at work", async () => {
+  await addTask(fair, "Book the hall", "Builder");
+  await post("Book the hall", "Builder", "I called them.", { minutesAgo: 61 });
+  await post("Book the hall", "Ada Lovelace", "And?");
+  await addTask(fair, "Count the chairs", "Scout", "In Review");
+  await post("Count the chairs", "Scout", "There are 80.");
+  await addTask(playground, "Choose the swings", "Writer");
+  await addTask(playground, "Mow the lawn", "Writer");
+  await post("Choose the swings", "Writer", "Which colour?", { isBlocked: true });
+  await openAndFollow();
+  for (const name of ["Builder", "Scout", "Writer"]) expect(await strip(name).count()).toBe(0);
+
+  await post("Book the hall", "Builder", "They said yes.", { minutesAgo: 58 });
+  await post("Choose the swings", "Writer", "I take the red ones.");
+  await letTimePass();
+  await strip("Builder").waitFor();
+  await strip("Writer").waitFor();
+  expect(await strip("Scout").count()).toBe(0);
+});
+
+test("for every kind of agent its own work is being done", async () => {
+  const pictures = new Set<string>();
+  await addTask(fair, "Book the hall", "Builder");
+  await post("Book the hall", "Builder", "I called them.");
+  for (const icon of agentIcons) {
+    await run("update dandori.people set icon = $1 where name = 'Builder'", [icon]);
+    await ada.goto("/agents");
+    await strip("Builder").waitFor();
+    pictures.add(await strip("Builder").innerHTML());
+    // Its parts move, and not only the picture as a whole.
+    expect(await strip("Builder").evaluate((strip) => strip.getAnimations({ subtree: true }).length)).toBeGreaterThan(2);
+  }
+  expect(pictures.size).toBe(agentIcons.length);
+  await run("update dandori.people set icon = 'Assistant' where name = 'Builder'");
+});
+
+test("an agent that had to do with another one a moment ago says so", async () => {
+  const contacts = async () => {
+    const work = (await (await ada.request.get("/agents/work")).json()) as AgentWork[];
+    const nameOf = (id: string) => work.find(({ agent }) => agent.id === id)!.agent.name;
+    return work.flatMap(({ agent, contacts }) => contacts.map(({ kind, to }) => `${agent.name} ${kind} ${nameOf(to)}`)).sort();
+  };
+  await addTask(playground, "Choose the swings", "Writer");
+  await addTask(playground, "Hang the swings", "Scout", "Not Started");
+  await run(
+    `insert into dandori.dependencies (project_id, predecessor_id, successor_id, type)
+     select before.project_id, before.id, after.id, 'Finish to Start' from dandori.tasks before, dandori.tasks after
+     where before.title = 'Choose the swings' and after.title = 'Hang the swings'`,
+  );
+  await post("Choose the swings", "Writer", "Red or blue?");
+  await post("Choose the swings", "Ada Lovelace", "Red.");
+  await post("Choose the swings", "Scout", "An old note.", { minutesAgo: 16 });
+  // Ada isn't in this project.
+  await addTask(garden, "Dig a tunnel", "Mole");
+  await post("Dig a tunnel", "Scout", "How deep?");
+  expect(await contacts()).toEqual([]);
+
+  await post("Choose the swings", "Scout", "Blue ones fade.", { minutesAgo: 5 });
+  expect(await contacts()).toEqual(["Scout took part Writer"]);
+  await ada.goto("/agents");
+  await agent("Scout").getByText("Worked with Writer · 5 minutes ago").waitFor();
+
+  // Whoever completes it, the next one can start because of Writer.
+  await move("Choose the swings", "Ada Lovelace", "In Review", "Completed");
+  expect(await contacts()).toEqual(["Scout took part Writer", "Writer handed over Scout"]);
+  await ada.goto("/agents");
+  await agent("Writer").getByText("Handed work to Scout · Just now").waitFor();
+  await run("update dandori.tasks set status = 'Cancelled' where title = 'Hang the swings'");
+  expect(await contacts()).toEqual(["Scout took part Writer"]);
+
+  await addTask(playground, "Mow the lawn", "Writer", "In Review");
+  await run("update dandori.tasks set reviewer_id = (select id from dandori.people where name = 'Scout') where title = 'Mow the lawn'");
+  await run(
+    `insert into dandori.activity_entries (project_id, task_id, author_id, action, changes)
+     select project_id, tasks.id, people.id, 'handed the task over for review', '{}' from dandori.tasks, dandori.people where title = 'Mow the lawn' and people.name = 'Writer'`,
+  );
+  expect(await contacts()).toEqual(["Scout took part Writer", "Writer handed over Scout"]);
 });
 
 test("an agent without a task says when it last reported in a project of yours", async () => {

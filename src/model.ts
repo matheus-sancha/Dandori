@@ -333,6 +333,17 @@ export type AgentWork = {
   })[];
   /** How many seconds ago it last did something in a project of whoever is looking, or null when it never did. */
   lastReport: number | null;
+  /** The agents it was in touch with a moment ago, each once. The latest comes first. */
+  contacts: AgentContact[];
+};
+
+/** That an agent handed work to another one, or did something on a task that the other one is on. */
+export type AgentContact = {
+  kind: "handed over" | "took part";
+  /** The id of the other agent, which is in the same list. */
+  to: string;
+  /** How many seconds ago. */
+  age: number;
 };
 
 /** The last note of a task, which anyone in its project can have posted. */

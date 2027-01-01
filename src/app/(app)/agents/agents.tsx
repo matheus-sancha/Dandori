@@ -11,8 +11,11 @@ import { Tabs } from "@/ui/tabs";
 import { useLatest } from "../use-latest";
 import { AgentTasks } from "./agent-tasks";
 import styles from "./agents.module.css";
+import { LastContact, listInTouch } from "./contacts";
+import inTouchStyles from "./in-touch.module.css";
 import { OrgChart } from "./org-chart";
 import { readView, viewCookie, type AgentsView } from "./view";
+import { isWorking, Workbench } from "./workbench";
 
 type AgentsProps = {
   fromServer: AgentWork[];
@@ -82,18 +85,30 @@ export function Agents({ fromServer, viewer, lastView, teamRepoCount }: AgentsPr
 }
 
 function Cards({ agents, viewer }: { agents: AgentWork[]; viewer: string }) {
+  const inTouch = listInTouch(agents);
   return (
     <ul className={styles.agents}>
-      {agents.map(({ agent, tasks, lastReport }) => (
-        <li key={agent.id} className={styles.agent} data-blocked={tasks.some(({ isBlocked }) => isBlocked) || undefined}>
-          <header>
-            <Avatar who={agent} />
-            <h2>{agent.name}</h2>
-            {agent.owner.id !== viewer && <small>Agent of {agent.owner.name}</small>}
-          </header>
-          <AgentTasks tasks={tasks} lastReport={lastReport} />
-        </li>
-      ))}
+      {agents.map((work) => {
+        const { agent, tasks, lastReport } = work;
+        const isBlocked = tasks.some(({ isBlocked }) => isBlocked);
+        const look = inTouch.has(agent.id) && !isBlocked ? `${styles.agent} ${inTouchStyles.edge}` : styles.agent;
+        return (
+          <li key={agent.id} className={look} data-blocked={isBlocked || undefined}>
+            <header>
+              <Avatar who={agent} />
+              <h2>{agent.name}</h2>
+              {agent.owner.id !== viewer && <small>Agent of {agent.owner.name}</small>}
+              <LastContact work={work} agents={agents} />
+            </header>
+            {isWorking(work) && (
+              <div className={styles.bench}>
+                <Workbench icon={agent.icon} />
+              </div>
+            )}
+            <AgentTasks tasks={tasks} lastReport={lastReport} />
+          </li>
+        );
+      })}
     </ul>
   );
 }
