@@ -26,6 +26,13 @@
   color: var(--accent);
 }
 
+/* Where the pulses are drawn too, as wide as the chart. */
+.sheet {
+  position: relative;
+  width: fit-content;
+  min-width: 100%;
+}
+
 /* What doesn't fit beside the others goes on a row of its own. Only a tree that is wider than the window scrolls sideways. */
 .chart {
   --card: 208px;
@@ -36,8 +43,6 @@
   align-items: flex-start;
   justify-content: safe center;
   gap: 32px var(--gap);
-  width: fit-content;
-  min-width: 100%;
   padding: 24px;
 }
 
@@ -141,11 +146,14 @@
     margin: 12px 12px 0;
   }
 
+  .sheet {
+    width: auto;
+  }
+
   .chart {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
-    width: auto;
     padding: 12px;
   }
 

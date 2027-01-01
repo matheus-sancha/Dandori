@@ -1,0 +1,387 @@
+.bench {
+  display: block;
+  width: 100%;
+  height: 44px;
+  border-radius: var(--corner);
+  background: var(--bench);
+  fill: var(--on-agent);
+}
+
+.scene rect {
+  transform-box: fill-box;
+}
+
+.soft {
+  opacity: 0.35;
+}
+
+.pen {
+  fill: none;
+  stroke: var(--on-agent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+}
+
+.box {
+  opacity: 0.55;
+}
+
+.lens {
+  fill: var(--bench);
+  fill-opacity: 0.6;
+}
+
+/* Without motion each strip shows the work as it is when it is done. */
+@media (prefers-reduced-motion: no-preference) {
+  /* A round builds the work up, rests, and clears the strip. */
+  .scene {
+    animation: clear 6s linear infinite;
+  }
+
+  @keyframes clear {
+    0%,
+    92% {
+      opacity: 1;
+    }
+
+    97%,
+    100% {
+      opacity: 0;
+    }
+  }
+
+  /* Not in one line, because the build drops a line that names no animation. */
+  .grow,
+  .rise,
+  .draw {
+    animation-duration: 6s;
+    animation-timing-function: ease-out;
+    animation-iteration-count: infinite;
+  }
+
+  .grow {
+    transform-origin: left;
+  }
+
+  .rise {
+    transform-origin: bottom;
+  }
+
+  /* The gap is longer than the line, so that no dot of it shows before it is drawn. */
+  .draw {
+    stroke-dasharray: 1 2;
+  }
+
+  .grow.first {
+    animation-name: grow-first;
+  }
+
+  .grow.second {
+    animation-name: grow-second;
+  }
+
+  .grow.third {
+    animation-name: grow-third;
+  }
+
+  .grow.fourth {
+    animation-name: grow-fourth;
+  }
+
+  .rise.first {
+    animation-name: rise-first;
+  }
+
+  .rise.second {
+    animation-name: rise-second;
+  }
+
+  .rise.third {
+    animation-name: rise-third;
+  }
+
+  .rise.fourth {
+    animation-name: rise-fourth;
+  }
+
+  .draw.first {
+    animation-name: draw-first;
+  }
+
+  .draw.second {
+    animation-name: draw-second;
+  }
+
+  .draw.third {
+    animation-name: draw-third;
+  }
+
+  .draw.fourth {
+    animation-name: draw-fourth;
+  }
+
+  @keyframes grow-first {
+    0% {
+      transform: scaleX(0);
+    }
+
+    16%,
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes grow-second {
+    0%,
+    18% {
+      transform: scaleX(0);
+    }
+
+    36%,
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes grow-third {
+    0%,
+    38% {
+      transform: scaleX(0);
+    }
+
+    56%,
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes grow-fourth {
+    0%,
+    58% {
+      transform: scaleX(0);
+    }
+
+    78%,
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes rise-first {
+    0% {
+      transform: scaleY(0);
+    }
+
+    16%,
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes rise-second {
+    0%,
+    18% {
+      transform: scaleY(0);
+    }
+
+    36%,
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes rise-third {
+    0%,
+    38% {
+      transform: scaleY(0);
+    }
+
+    56%,
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes rise-fourth {
+    0%,
+    58% {
+      transform: scaleY(0);
+    }
+
+    78%,
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes draw-first {
+    0% {
+      stroke-dashoffset: 1.1;
+    }
+
+    16%,
+    100% {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes draw-second {
+    0%,
+    18% {
+      stroke-dashoffset: 1.1;
+    }
+
+    36%,
+    100% {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes draw-third {
+    0%,
+    38% {
+      stroke-dashoffset: 1.1;
+    }
+
+    56%,
+    100% {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes draw-fourth {
+    0%,
+    58% {
+      stroke-dashoffset: 1.1;
+    }
+
+    78%,
+    100% {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  /* The cursor is at the end of the line that is typed. */
+  .cursor {
+    animation: type 6s ease-out infinite;
+  }
+
+  @keyframes type {
+    0% {
+      transform: translate(-82px, -24px);
+    }
+
+    16% {
+      transform: translate(-47px, -24px);
+    }
+
+    18% {
+      transform: translate(-72px, -16px);
+    }
+
+    36% {
+      transform: translate(-9px, -16px);
+    }
+
+    38% {
+      transform: translate(-72px, -8px);
+    }
+
+    56% {
+      transform: translate(15px, -8px);
+    }
+
+    58% {
+      transform: translate(-82px, 0);
+    }
+
+    78%,
+    100% {
+      transform: none;
+    }
+  }
+
+  .magnifier {
+    animation: search 6s ease-in-out infinite;
+  }
+
+  @keyframes search {
+    22% {
+      transform: translate(48px, -3px);
+    }
+
+    45% {
+      transform: translate(118px, 1px);
+    }
+
+    52% {
+      transform: translate(112px, 13px);
+    }
+
+    75% {
+      transform: translate(58px, 14px);
+    }
+
+    90% {
+      transform: translate(2px, 12px);
+    }
+  }
+
+  .found {
+    opacity: 0.35;
+    animation: find 6s infinite;
+  }
+
+  .found.later {
+    animation-name: find-later;
+  }
+
+  @keyframes find {
+    0%,
+    17% {
+      opacity: 0.35;
+    }
+
+    23%,
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes find-later {
+    0%,
+    69% {
+      opacity: 0.35;
+    }
+
+    75%,
+    100% {
+      opacity: 1;
+    }
+  }
+
+  .dot {
+    animation: bounce 1.2s ease-in-out infinite;
+  }
+
+  .dot + .dot {
+    animation-delay: 0.15s;
+  }
+
+  .dot + .dot + .dot {
+    animation-delay: 0.3s;
+  }
+
+  @keyframes bounce {
+    0%,
+    60%,
+    100% {
+      transform: none;
+    }
+
+    30% {
+      transform: translateY(-5px);
+    }
+  }
+}
