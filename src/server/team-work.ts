@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isSameRepo, readRepo } from "@/github-address";
-import type { Outcome, Person, TeamWork } from "@/model";
+import type { Outcome, Person, TeamRepo, TeamWork } from "@/model";
 import { isDesignReady, listIssuesOf, readClaim, readVerdict } from "@/team-words";
 import { database } from "./database";
 import { openRepo } from "./github";
@@ -37,8 +37,36 @@ const commit = z.object({ commit: z.object({ committer: z.object({ date: z.strin
 type Comment = z.infer<typeof comment>;
 type Claimable = z.infer<typeof claimable>;
 
-/** The repos that this person's team builds in, in the order they were added. */
-export async function listTeamRepos(person: Person): Promise<string[]> {
+/**
+ * The repos that this person's team works in. For someone with agents those are the repos that their projects list, and those
+ * that the tasks there link to. The ones that they added in their own Settings come with them. A repo is for the project that
+ * lists it, or else for the one with the most links to it.
+ */
+export async function listTeamRepos(person: Person): Promise<TeamRepo[]> {
+  const { rows } = await database().query<TeamRepo>(
+    `with own as (
+       select projects.* from dandori.projects
+       join dandori.memberships on memberships.project_id = projects.id and memberships.person_id = $1
+       where exists (select from dandori.people where owner_id = $1)
+     ), found as (
+       select repo, own.id, own.name, 1 as place, 0 as links from own, unnest(own.repos) as repo
+       union all
+       select min(repo), own.id, own.name, 2, count(*) from own
+       join dandori.tasks on tasks.project_id = own.id
+       join dandori.github_links on github_links.task_id = tasks.id
+       group by own.id, own.name, lower(repo)
+       union all
+       select repo, null, null, 3, 0 from dandori.people, unnest(team_repos) as repo where people.id = $1
+     )
+     select distinct on (lower(repo)) repo, case when id is not null then jsonb_build_object('id', id, 'name', name) end as project
+     from found order by lower(repo), place, links desc, name, id`,
+    [person.id],
+  );
+  return rows;
+}
+
+/** The repos that this person added in their own Settings, in the order they were added. */
+export async function listAddedRepos(person: Person): Promise<string[]> {
   const { rows } = await database().query<{ repos: string[] }>("select team_repos as repos from dandori.people where id = $1", [person.id]);
   return rows[0]?.repos ?? [];
 }
@@ -52,7 +80,7 @@ export async function addTeamRepo(person: Person, text: string): Promise<Outcome
     [person.id, repo],
   );
   if (rowCount === 1) return { ok: true, value: null };
-  const listed = (await listTeamRepos(person)).find((other) => isSameRepo(other, repo)) ?? repo;
+  const listed = (await listAddedRepos(person)).find((other) => isSameRepo(other, repo)) ?? repo;
   return { ok: false, reason: `${listed} is already in the list.` };
 }
 
@@ -65,24 +93,29 @@ export async function removeTeamRepo(person: Person, repo: string): Promise<Outc
 export async function readTeamWork(person: Person): Promise<TeamWork> {
   const signal = AbortSignal.timeout(patience);
   const read = await Promise.all(
-    (await listTeamRepos(person)).map(async (repo) => {
+    (await listTeamRepos(person)).map(async ({ repo, project }) => {
       try {
-        return { repo, ...((await readRepoWork(repo, person.githubLogin, signal)) ?? { ...nothing, isMissing: true }) };
+        return { repo, project, ...((await readRepoWork(repo, person.githubLogin, signal)) ?? { ...nothing, isMissing: true }) };
       } catch (error) {
         console.error(`Couldn't read from GitHub what is claimed in ${repo}:`, error);
-        return { repo, ...nothing, isIncomplete: true };
+        return { repo, project, ...nothing, isIncomplete: true };
       }
     }),
   );
   return {
-    items: read.flatMap(({ items }) => items).sort((a, b) => b.age - a.age),
-    waiting: read.flatMap(({ waiting }) => waiting).sort((a, b) => b.age - a.age),
+    items: read.flatMap(({ items, project }) => items.map((item) => ({ ...item, project }))).sort((a, b) => b.age - a.age),
+    waiting: read.flatMap(({ waiting, project }) => waiting.map((item) => ({ ...item, project }))).sort((a, b) => b.age - a.age),
     missing: read.filter(({ isMissing }) => isMissing).map(({ repo }) => repo),
     isIncomplete: read.some(({ isIncomplete }) => isIncomplete),
   };
 }
 
-type RepoWork = Pick<TeamWork, "items" | "waiting" | "isIncomplete"> & { isMissing: boolean };
+type RepoWork = {
+  items: Omit<TeamWork["items"][number], "project">[];
+  waiting: Omit<TeamWork["waiting"][number], "project">[];
+  isIncomplete: boolean;
+  isMissing: boolean;
+};
 const nothing: RepoWork = { items: [], waiting: [], isIncomplete: false, isMissing: false };
 
 /**

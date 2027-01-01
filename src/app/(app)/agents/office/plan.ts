@@ -1,13 +1,13 @@
 /*
- * Where everything in the office is, in metres: x goes to the right, y up and z to the front. The rooms of the teams are at
- * the back, and the lounge, the Lead and the viewer are in front of them. After three rooms the office gets wider for a
+ * Where everything in the office is, in metres: x goes to the right, y up and z to the front. The rooms of the projects are
+ * at the back, and the lounge, the Lead and the viewer are in front of them. After three rooms the office gets wider for a
  * fourth, and after those it gets an upper floor behind the first one.
  */
 
 export type Point = { x: number; y: number; z: number };
 const at = (x: number, y: number, z: number): Point => ({ x, y, z });
 
-/** How wide and how deep the room of a team is. */
+/** How wide and how deep the room of a project is. */
 export const room = { width: 8, depth: 7 };
 const inARow = 4;
 /** How high the walls are, and how much higher the upper floor is. */
@@ -54,14 +54,15 @@ const inRoom = (index: number, x: number, z: number): Point => {
 
 export const atDesk = (index: number, isWaiting: boolean): Place => ({ ...inRoom(index, desk.x, 2.62), turn: 0, pose: isWaiting ? "sit" : "type", room: index });
 
-const aroundTable = [[4.55, 3.2, 0.3], [5.75, 2.75, 0], [6.95, 3.2, -0.3]] as const;
-/** The place of one of the reviewers, who leave the one in the middle free when they are two. */
-export function atTable(index: number, reviewer: number, of: number): Place {
-  const [x, z, turn] = aroundTable[of === 1 ? 1 : of === 2 ? reviewer * 2 : reviewer % 3]!;
+const aroundTable = [[4.55, 3.2, 0.3], [5.75, 2.75, 0], [6.95, 3.2, -0.3], [7.25, 4.5, -1.4]] as const;
+export const mostAtTable = aroundTable.length;
+/** The place of one of those at the table, who leave the one in the middle free when they are two. */
+export function atTable(index: number, which: number, of: number): Place {
+  const [x, z, turn] = aroundTable[of === 1 ? 1 : of === 2 ? which * 2 : which]!;
   return { ...inRoom(index, x, z), turn, pose: "check", room: index };
 }
 
-/** Where the Lead stands with a team, looking at who sits at the desk. */
+/** Where the Lead stands in a room, looking at who sits at the desk. */
 export const besideDesk = (index: number): Place => ({ ...inRoom(index, 3.95, 4.95), turn: -2.5, pose: "check", room: index });
 export const atLeadsDesk: Place = { ...at(leadsDesk.x, 0, 12.95), turn: Math.PI, pose: "check", room: null };
 export const atOwnDesk: Place = { ...at(ownDesk.x, 0, 10.95), turn: 0, pose: "sit", room: null };

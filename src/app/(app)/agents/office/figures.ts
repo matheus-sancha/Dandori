@@ -79,7 +79,7 @@ export function createFigures(parts: Parts, colours: OfficeColours, faces: Recor
       head.add(face);
       return makeBody(head, skin, skin, skin);
     },
-    /** A pull request, as a sheet of paper with a strip in the colour of its team. */
+    /** A pull request, as a sheet of paper with a strip in the colour of its project. */
     makePaper(colour: keyof OfficeColours) {
       const paper = new Group();
       put(paper, parts.box(0.62, 0.03, 0.82, paint("paper"), 0.01), 0, 0, 0);

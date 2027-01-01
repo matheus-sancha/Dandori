@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, inject, onTestFinished, test }
 import { migrate } from "../db/migrate.ts";
 import { chooseColours } from "@/app/(app)/agents/office/colours";
 import { atDesk, atLeadsDesk, cornerOf, findWay, inLounge, widthOf } from "@/app/(app)/agents/office/plan";
-import { giveRooms } from "@/app/(app)/agents/office/teams";
+import { giveRooms } from "@/app/(app)/agents/office/rooms";
 import { startApp } from "./support/app.ts";
 import { launchChrome } from "./support/chrome.ts";
 import { createDatabase, query } from "./support/database.ts";
@@ -78,26 +78,34 @@ beforeEach(async () => {
       [name, icon, boss],
     );
   }
-  const [project] = (await run("insert into dandori.projects (name, start_date) values ('Spring fair', '2026-01-05') returning id")) as [{ id: string }];
-  fair = project.id;
-  await run(
-    `insert into dandori.memberships (project_id, person_id, role)
-     select $1, id, case kind when 'agent' then 'Member' else 'Lead' end from dandori.people where name <> 'Grace Hopper'`,
-    [fair],
-  );
+  fair = await addProject("Spring fair");
   ada = await openAs(session);
   return () => ada.context().close();
 });
 
 const run = (text: string, values: unknown[] = []) => query(database.url, text, values);
-/** Without motion, which is a lot of work for a computer that draws in 3D without a graphics card. */
-const openAs = (storageState: typeof session, screen = {}) =>
-  chrome.newPage({ baseURL: app.url, storageState, viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...screen });
+/** In 3D only where a test is about that, because it takes long on a computer without a graphics card. The words are the same. */
+async function openAs(storageState: typeof session, screen?: object) {
+  const page = await chrome.newPage({ baseURL: app.url, storageState, viewport: { width: 1280, height: 900 }, ...screen });
+  if (!screen) await page.addInitScript(() => (HTMLCanvasElement.prototype.getContext = () => null));
+  return page;
+}
 const chooseRepos = (...names: string[]) => run("update dandori.people set team_repos = $1 where github_login = 'ada-l'", [names]);
 
+/** A project that all of Ada's agents are in. */
+async function addProject(name: string): Promise<string> {
+  const [{ id }] = (await run("insert into dandori.projects (name, start_date) values ($1, '2026-01-05') returning id", [name])) as [{ id: string }];
+  await run(
+    `insert into dandori.memberships (project_id, person_id, role)
+     select $1, id, case kind when 'agent' then 'Member' else 'Lead' end from dandori.people where name <> 'Grace Hopper'`,
+    [id],
+  );
+  return id;
+}
+
 /** Puts an agent on a task, with a note from a while ago, which can say that it is blocked. */
-async function addTask(title: string, holder: string, minutes: number, isBlocked = false) {
-  await run("insert into dandori.tasks (project_id, title, duration, status) values ($1, $2, 2, 'On Going')", [fair, title]);
+async function addTask(title: string, holder: string, minutes: number, isBlocked = false, project = fair) {
+  await run("insert into dandori.tasks (project_id, title, duration, status) values ($1, $2, 2, 'On Going')", [project, title]);
   const holding = "dandori.tasks, dandori.people where title = $1 and people.name = $2";
   await run(`insert into dandori.task_assignees (task_id, project_id, person_id) select tasks.id, project_id, people.id from ${holding}`, [title, holder]);
   await run(
@@ -108,16 +116,22 @@ async function addTask(title: string, holder: string, minutes: number, isBlocked
 }
 
 const office = (page = ada) => page.getByRole("region", { name: "Office" });
-const teams = (page = ada) => office(page).getByRole("list", { name: "Teams at work" }).getByRole("link");
-/** Each room in which there is a team, with all that it says. */
-const readTeams = (page = ada) =>
-  teams(page).evaluateAll((links) => links.map((link) => [...link.children].map(({ textContent }) => textContent).join(", ")));
+const rooms = (page = ada) => office(page).getByRole("list", { name: "Projects at work" });
+const works = (page = ada) => rooms(page).getByRole("link");
+/** Each room in which someone is, with all that it says: the project, what is worked on there and by whom. */
+const readRooms = (page = ada) =>
+  rooms(page).locator("> li:not([aria-hidden])").evaluateAll((items) =>
+    items.map((item) => {
+      const works = [...item.querySelectorAll("a")].map((link) => [...link.children].map(({ textContent }) => textContent).join(", "));
+      return [item.querySelector("strong")!.textContent, ...works, item.querySelector("strong")!.parentElement!.lastElementChild!.textContent];
+    }),
+  );
 async function openOffice(page = ada) {
   await page.goto("/agents?view=office");
   await office(page).getByText("Lounge").waitFor();
 }
 
-test("each team has a room that says what it builds, how far it is, and who is there", async () => {
+test("each project has a room that says what is worked on, how far that is, and who is there", async () => {
   await chooseRepos("ada-l/website", "ada-l/budget");
   put("ada-l/website", {
     1: issue("Send the ticket", [claim("cse_1", 25)]),
@@ -132,16 +146,21 @@ test("each team has a room that says what it builds, how far it is, and who is t
   });
   put("ada-l/budget", { 1: issue("Pay the band", [claim("cse_7", 60)]) });
   await openOffice();
-  expect(await readTeams()).toEqual([
-    "website, Started 2 hours ago, Show the map, Being reviewed, round 1, Engineer, Reviewer and Security Reviewer",
-    "website, Started 1 hour ago, Fix the date, Sent back, being fixed, Engineer",
-    "website, Started 1 hour ago, Sort the stalls, Being reviewed, round 2, Engineer, Reviewer and Security Reviewer",
-    "website, Started 1 hour ago, Change the colours, Being built, Engineer",
-    "website, Started 1 hour ago, Draw the poster, Being designed, Designer",
-    "budget, Started 1 hour ago, Pay the band, Being built, Engineer",
-    "website, Started 25 minutes ago, Send the ticket, Being built, Engineer",
+  // What was sent back comes first, and then what was begun first.
+  expect(await readRooms()).toEqual([
+    [
+      "website",
+      "Fix the date, Sent back, being fixed, Started 1 hour ago",
+      "Show the map, Being reviewed, round 1, Started 2 hours ago",
+      "Sort the stalls, Being reviewed, round 2, Started 1 hour ago",
+      "Change the colours, Being built, Started 1 hour ago",
+      "Draw the poster, Being designed, Started 1 hour ago",
+      "Send the ticket, Being built, Started 25 minutes ago",
+      "Engineer, Designer, Reviewer and Security Reviewer",
+    ],
+    ["budget", "Pay the band, Being built, Started 1 hour ago", "Engineer"],
   ]);
-  expect(await teams().filter({ hasText: "Pay the band" }).getAttribute("href")).toBe("https://github.com/ada-l/budget/issues/1");
+  expect(await works().filter({ hasText: "Pay the band" }).getAttribute("href")).toBe("https://github.com/ada-l/budget/issues/1");
   // The Lead goes to the one that was sent back, and who does nothing is in the lounge.
   await office().getByText("Planner With website: sent back").waitFor();
   await office().getByText("Lounge 1 without work").waitFor();
@@ -161,20 +180,24 @@ test("only an open claim by the person's own account counts", async () => {
     9: issue("A trap", [], { assignees: [], pull: { body: "Closes #8", by: "mallory" } }),
   });
   await openOffice();
-  expect(await readTeams()).toEqual([
-    "website, Started 25 minutes ago, Mine, Being built, Engineer",
-    "website, Started 9 minutes ago, Many comments, Being built, Engineer",
-    "website, Started 8 minutes ago, Someone else's pull request, Being built, Engineer",
+  expect(await readRooms()).toEqual([
+    [
+      "website",
+      "Mine, Being built, Started 25 minutes ago",
+      "Many comments, Being built, Started 9 minutes ago",
+      "Someone else's pull request, Being built, Started 8 minutes ago",
+      "Engineer",
+    ],
   ]);
 });
 
-test("an agent at work in Dandori has a room too, and the Lead goes to one that is blocked first", async () => {
+test("what agents do in Dandori is in the rooms too, and the Lead goes to one that is blocked first", async () => {
   await addTask("Find a tent", "Researcher", 10);
   await addTask("Sell tickets", "Engineer", 200);
   await openOffice();
-  expect(await readTeams()).toEqual(["Spring fair, Find a tent, At work, Researcher"]);
-  await office().getByText("Planner Watches over 1 team").waitFor();
-  await office().getByText("choose its repos in Settings").waitFor();
+  expect(await readRooms()).toEqual([["Spring fair", "Find a tent, At work", "Researcher"]]);
+  await office().getByText("Planner Watches over 1 project").waitFor();
+  await office().getByText("add the repos of a project in its Settings").waitFor();
 
   await chooseRepos("ada-l/website");
   put("ada-l/website", {
@@ -183,14 +206,37 @@ test("an agent at work in Dandori has a room too, and the Lead goes to one that 
   });
   await addTask("Draw the map", "Designer", 300, true);
   await openOffice();
-  expect(await readTeams()).toEqual([
-    "website, Started 1 hour ago, Fix the date, Sent back, being fixed, Engineer",
-    "Spring fair, Draw the map, Blocked, waits for an answer, Designer",
-    "Spring fair, Find a tent, At work, Researcher",
+  expect(await readRooms()).toEqual([
+    ["website", "Fix the date, Sent back, being fixed, Started 1 hour ago", "Engineer"],
+    ["Spring fair", "Draw the map, Blocked, waits for an answer", "Find a tent, At work", "Designer and Researcher"],
   ]);
   await office().getByText("Planner With Spring fair: blocked").waitFor();
-  await teams().filter({ hasText: "Draw the map" }).click();
+  await works().filter({ hasText: "Draw the map" }).click();
   await ada.getByRole("dialog").getByRole("log", { name: "Activity" }).getByText("A note.").waitFor();
+});
+
+test("a project's repos are found by themselves, and what is done there is in the room of that project", async () => {
+  put("ada-l/website", { 1: issue("Send the ticket", [claim("cse_1", 25)]), 2: pull("", [say("Verdict: ready for Ada", 50)], { draft: false }) });
+  put("ada-l/budget", { 1: issue("Pay the band", [claim("cse_2", 20)]) });
+  await run("update dandori.projects set repos = '{Ada-L/Website}' where id = $1", [fair]);
+  // Another project lists no repos, but its tasks link to one of its own and to that of the fair.
+  const party = await addProject("Party");
+  await addTask("Plan the party", "Designer", 10, false, party);
+  for (const [repo, number] of [["ada-l/budget", 1], ["ada-l/website", 1]])
+    await run("insert into dandori.github_links (task_id, repo, number) select id, $1, $2 from dandori.tasks where title = 'Plan the party'", [repo, number]);
+  // The Engineer's task is what it builds on GitHub, and the Researcher has something else.
+  await addTask("Send tickets", "Engineer", 10);
+  await addTask("Find a tent", "Researcher", 10);
+  await openOffice();
+  expect(await readRooms()).toEqual([
+    ["Spring fair", "Send the ticket, Being built, Started 25 minutes ago", "Find a tent, At work", "Engineer and Researcher"],
+    ["Party", "Pay the band, Being built, Started 20 minutes ago", "Plan the party, At work", "Engineer and Designer"],
+  ]);
+  await office().getByText("1 waiting for you").waitFor();
+
+  // Who isn't in a project gets nothing from its repos.
+  await run("delete from dandori.memberships where person_id in (select id from dandori.people where name = 'Ada Lovelace')");
+  expect((await (await ada.request.get("/agents/team")).json()).items).toEqual([]);
 });
 
 test("pull requests that the reviewers are done with lie on the person's desk", async () => {
@@ -208,20 +254,20 @@ test("pull requests that the reviewers are done with lie on the person's desk", 
   await office().getByText("1 waiting for you").waitFor();
   const link = office().getByRole("link", { name: "#1" });
   expect(await link.getAttribute("href")).toBe("https://github.com/ada-l/website/issues/1");
-  expect(await teams().count()).toBe(0);
+  expect(await works().count()).toBe(0);
 });
 
 test("the open office follows what happens within a minute", async () => {
   await chooseRepos("ada-l/website");
   await ada.clock.install();
   await openOffice();
-  await office().getByText("No team at work").waitFor();
+  await office().getByText("Nobody is at work").waitFor();
   put("ada-l/website", { 1: issue("Send the ticket", [claim("cse_1", 5)]) });
   await ada.clock.fastForward(50_000);
-  await teams().getByText("Send the ticket").waitFor();
+  await works().getByText("Send the ticket").waitFor();
   put("ada-l/website", { 1: issue("Send the ticket", [claim("cse_1", 6)]), 2: pull("Closes #1") });
   await ada.clock.fastForward(50_000);
-  await teams().getByText("Being reviewed, round 1").waitFor();
+  await works().getByText("Being reviewed, round 1").waitFor();
 });
 
 test("the office says what it can't read on GitHub, and the rest still shows", async () => {
@@ -232,14 +278,14 @@ test("the office says what it can't read on GitHub, and the rest still shows", a
     2: issue("Buried", [claim("cse_2", 20), ...Array.from({ length: 1_100 }, () => say("Hello", 10, "mallory"))]),
   });
   await openOffice();
-  expect(await readTeams()).toEqual(["website, Started 25 minutes ago, Send the ticket, Being built, Engineer"]);
+  expect(await readRooms()).toEqual([["website", "Send the ticket, Being built, Started 25 minutes ago", "Engineer"]]);
   await incomplete.waitFor();
   await office().getByText("Dandori can’t find ada-l/surprise.").waitFor();
 
   github.isDown = true;
   await addTask("Find a tent", "Researcher", 10);
   await openOffice();
-  expect(await readTeams()).toEqual(["Spring fair, Find a tent, At work, Researcher"]);
+  expect(await readRooms()).toEqual([["Spring fair", "Find a tent, At work", "Researcher"]]);
   await incomplete.waitFor();
 });
 
@@ -258,23 +304,24 @@ test("only the person whose team it is gets an answer about it", async () => {
 
 test.each([
   ["a computer", { reducedMotion: "no-preference" }],
-  ["a phone", { viewport: phone }],
-  ["a computer in the dark that wants less motion", { colorScheme: "dark" }],
+  ["a phone that wants less motion", { viewport: phone, reducedMotion: "reduce" }],
+  ["a computer in the dark that wants less motion", { colorScheme: "dark", reducedMotion: "reduce" }],
 ])("on %s the office is drawn without trouble, and its words fit", async (_, screen) => {
   await chooseRepos("ada-l/website");
-  put("ada-l/website", Object.fromEntries([1, 2, 3, 4, 5].map((number) => [number, issue(`Item ${number}`, [claim(`cse_${number}`, 30 - number)])])));
+  put("ada-l/website", Object.fromEntries([1, 2, 3].map((number) => [number, issue(`Item ${number}`, [claim(`cse_${number}`, 30 - number)])])));
+  for (const number of [1, 2, 3, 4]) await addTask(`Task ${number}`, "Researcher", 10, false, await addProject(`Project ${number}`));
   const page = await openAs(session, screen);
   // Also when this test fails, because an open office takes time from the tests after it.
   onTestFinished(() => page.context().close());
   const errors: string[] = [];
   page.on("pageerror", ({ message }) => errors.push(message));
   await openOffice(page);
-  await teams(page).last().waitFor();
-  expect(await teams(page).count()).toBe(5);
+  await works(page).last().waitFor();
+  expect((await readRooms(page)).map(([name]) => name).sort()).toEqual(["Project 1", "Project 2", "Project 3", "Project 4", "website"]);
   expect(await findSidewaysScrolling(page)).toEqual([]);
   await expectAccentToBeReplaceable(page);
   expect(errors).toEqual([]);
-});
+}, 45_000);
 
 test("a computer that is too slow for it gets an office that stands still", async () => {
   await addTask("Find a tent", "Researcher", 10);
@@ -287,7 +334,7 @@ test("a computer that is too slow for it gets an office that stands still", asyn
     };
   });
   await openOffice(page);
-  await teams(page).first().waitFor();
+  await works(page).first().waitFor();
   const countPictures = () => page.evaluate(() => Number(document.documentElement.dataset.pictures));
   await expect.poll(async () => {
     const before = await countPictures();
@@ -295,26 +342,25 @@ test("a computer that is too slow for it gets an office that stands still", asyn
     return (await countPictures()) - before;
   }, { timeout: 10_000 }).toBe(0);
   expect(await countPictures()).toBeGreaterThan(3);
-  expect(await teams(page).count()).toBe(1);
+  expect(await works(page).count()).toBe(1);
 });
 
 test("where it can't be drawn in 3D the office is a list", async () => {
-  await ada.addInitScript(() => (HTMLCanvasElement.prototype.getContext = () => null));
   await addTask("Find a tent", "Researcher", 10);
   await openOffice();
-  await teams().getByText("Find a tent").waitFor();
+  await works().getByText("Find a tent").waitFor();
   await office().getByText("Lounge 4 without work").waitFor();
   expect(await office().locator("canvas").isVisible()).toBe(false);
 });
 
 const named = (...ids: string[]) => ids.map((id) => ({ id }));
 
-test("a team keeps its room, and the office only grows when all rooms are taken", () => {
+test("a project keeps its room, and the office only grows when all rooms are taken", () => {
   expect(giveRooms([], [])).toEqual([null, null, null]);
   expect(giveRooms([], named("a", "b"))).toEqual(["a", "b", null]);
   expect(giveRooms(["a", "b", null], named("c", "b"))).toEqual(["c", "b", null]);
   expect(giveRooms(["a", "b", "c"], named("a", "b", "c", "d", "e"))).toEqual(["a", "b", "c", "d", "e"]);
-  // An empty room stays while there is a team behind it.
+  // An empty room stays while there is someone in one behind it.
   expect(giveRooms(["a", "b", "c", "d", "e"], named("a", "e"))).toEqual(["a", null, null, null, "e"]);
   expect(giveRooms(["a", "b", "c", "d", "e"], named("a", "d"))).toEqual(["a", null, null, "d"]);
   expect(giveRooms([], named(..."abcdefghij"))).toEqual([..."abcdefgh"]);

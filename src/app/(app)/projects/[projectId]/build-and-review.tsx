@@ -1,5 +1,5 @@
 import { isSameRepo, nameGitHubItem, writeGitHubAddress } from "@/github-address";
-import type { Task, WorkPath, WorkStep } from "@/model";
+import type { Task, TeamRepo, WorkPath, WorkStep } from "@/model";
 import { describeAge } from "@/ui/day";
 import { describeMissingRepos } from "@/ui/github-words";
 import { CancelIcon, CheckmarkIcon, HalfCircleIcon, SentBackIcon, WarningIcon } from "@/ui/icons";
@@ -7,9 +7,9 @@ import { githubPause, useLatest } from "../../use-latest";
 import { TaskSection } from "./task-section";
 import styles from "./build-and-review.module.css";
 
-/** How the viewer's own team brought the work of a task to where it is on GitHub. Without a link to one of their repos there is nothing to ask. */
-export function BuildAndReview({ task, teamRepos }: { task: Task; teamRepos: string[] }) {
-  const links = task.githubLinks.filter(({ repo }) => teamRepos.some((other) => isSameRepo(other, repo)));
+/** How the viewer's own team brought the work of a task to where it is on GitHub. Without a link to a repo where it works there is nothing to ask. */
+export function BuildAndReview({ task, teamRepos }: { task: Task; teamRepos: TeamRepo[] }) {
+  const links = task.githubLinks.filter(({ repo }) => teamRepos.some((other) => isSameRepo(other.repo, repo)));
   // Another link can lead to other work, which it looks for at once.
   return links.length > 0 && <FollowedWork key={links.map(({ id }) => id).join()} taskId={task.id} />;
 }

@@ -241,7 +241,7 @@ test("without reports the chart says where to choose them, and without agents it
   await run("update dandori.people set reports_to = null");
   await ada.goto("/agents?view=chart");
   await ada.getByText("Nobody reports to anyone yet.").getByRole("link", { name: "Settings" }).click();
-  await ada.getByRole("heading", { name: "Your team on GitHub" }).waitFor();
+  await ada.getByRole("heading", { name: "Other repos your agents work in" }).waitFor();
   await run("delete from dandori.memberships where role = 'Member'");
   await ada.goto("/agents?view=chart");
   await ada.getByRole("heading", { name: "No agents yet" }).waitFor();
@@ -271,7 +271,7 @@ test("in Settings someone chooses who an agent reports to, and the repos of thei
   await list.getByText("Reports to Engineer").nth(1).waitFor();
   expect(await create.getByLabel("Reports to").inputValue()).toBe("");
 
-  const team = ada.getByRole("region", { name: "Your team on GitHub" });
+  const team = ada.getByRole("region", { name: "Other repos your agents work in" });
   const add = async (repo: string) => {
     await team.getByLabel("New repo").fill(repo);
     await team.getByRole("button", { name: "Add repo" }).click();

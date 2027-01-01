@@ -3,24 +3,35 @@ import {
 } from "three";
 import type { AgentIcon } from "@/model";
 import { createBuilding, drawSurroundings } from "./building";
-import type { OfficeColours, TeamColour } from "./colours";
+import type { OfficeColours, RoomColour } from "./colours";
 import { createFigures, lift, pose, type Body, type Face } from "./figures";
 import { createParts } from "./parts";
 import {
-  atDesk, atLeadsDesk, atOwnDesk, atTable, besideDesk, cornerOf, countColumns, findWay, front, inLounge, leadsDesk, outline, ownDesk, paperOnDesk, paperOnOwnDesk, paperOnTable, room,
+  atDesk, atLeadsDesk, atOwnDesk, atTable, besideDesk, cornerOf, countColumns, findWay, front, inLounge, leadsDesk, mostAtTable, outline, ownDesk, paperOnDesk, paperOnOwnDesk, paperOnTable, room,
   wallHeight, type Place, type Point, type Pose,
 } from "./plan";
 import { drawScreen, round } from "./screens";
-import type { Figure, Screen } from "./teams";
+import type { Figure, Screen } from "./rooms";
 
 /** Who is where in the office, and what they do. */
 export type OfficeState = {
-  rooms: ({ id: string; colour: TeamColour; screen: Screen; isBlocked: boolean; maker: Figure; reviewers: Figure[]; paper: string | null } | null)[];
+  rooms: ({
+    id: string;
+    colour: RoomColour;
+    screen: Screen;
+    /** Who sits at the desk, and whether there is nothing to do there but wait. */
+    maker: Figure;
+    isWaiting: boolean;
+    /** Who stands at the table. */
+    others: Figure[];
+    /** A pull request, which the reviewers have on the table. */
+    paper: { id: string; isReviewed: boolean } | null;
+  } | null)[];
   lounge: Figure[];
   /** The Lead, and the room that it went to. */
   lead: { figure: Figure; room: number | null } | null;
   /** The pull requests on the viewer's desk. */
-  onOwnDesk: { id: string; colour: TeamColour }[];
+  onOwnDesk: { id: string; colour: RoomColour }[];
 };
 
 /** Where something is in the picture, in pixels. What belongs there is known by its name. */
@@ -46,8 +57,8 @@ const view = { angle: 13, angleWhenWide: 8, height: 40, lens: 17 };
 const margin = { side: 0.03, below: 0.07, above: 0.13 };
 /** Metres in a second. */
 const pace = 4.6;
-/** Milliseconds between two pictures. */
-const tooSlow = 400;
+/** Milliseconds between two pictures. Three that are slow are enough to stand still, and so is one that is far too slow. */
+const tooSlow = { thrice: 400, once: 1_200 };
 
 const vector = ({ x, y, z }: Point) => new Vector3(x, y, z);
 /** The shortest way to turn from one direction to another. */
@@ -94,9 +105,9 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
       }
       house = createBuilding({ parts, colours, isDark, ...surroundings }, next.rooms.length);
       scene.add(house.building);
-      lit = next.rooms.map((team, index) => lit[index] ?? (isFirst && team ? 1 : 0));
+      lit = next.rooms.map((project, index) => lit[index] ?? (isFirst && project ? 1 : 0));
     }
-    next.rooms.forEach((team, index) => house!.paintRoom(index, team?.colour ?? null));
+    next.rooms.forEach((project, index) => house!.paintRoom(index, project?.colour ?? null));
     house!.pointOut(next.lead?.room ?? null);
     placeWalkers();
     placePapers();
@@ -131,11 +142,11 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
       known.goal = goal;
     };
 
-    state.rooms.forEach((team, index) => {
-      if (!team) return;
-      const { maker, reviewers, isBlocked } = team;
-      send(`${team.id}/${maker.id}`, maker, atDesk(index, reviewers.length > 0 || isBlocked));
-      reviewers.forEach((reviewer, place) => send(`${team.id}/${reviewer.id}`, reviewer, atTable(index, place, reviewers.length)));
+    state.rooms.forEach((project, index) => {
+      if (!project) return;
+      const { id, maker, others, isWaiting } = project;
+      send(`${id}/${maker.id}`, maker, atDesk(index, isWaiting));
+      others.slice(0, mostAtTable).forEach((other, place, { length }) => send(`${id}/${other.id}`, other, atTable(index, place, length)));
     });
     if (state.lead) send("lead", state.lead.figure, state.lead.room === null ? atLeadsDesk : besideDesk(state.lead.room), true);
     state.lounge.forEach((figure, seat) => {
@@ -164,9 +175,9 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
   }
 
   function placePapers() {
-    const wanted = new Map<string, { from: Point; to: Point; colour: TeamColour }>();
-    state.rooms.forEach((team, index) => {
-      if (team?.paper) wanted.set(team.paper, { from: paperOnDesk(index), to: team.reviewers.length > 0 ? paperOnTable(index) : paperOnDesk(index), colour: team.colour });
+    const wanted = new Map<string, { from: Point; to: Point; colour: RoomColour }>();
+    state.rooms.forEach((project, index) => {
+      if (project?.paper) wanted.set(project.paper.id, { from: paperOnDesk(index), to: project.paper.isReviewed ? paperOnTable(index) : paperOnDesk(index), colour: project.colour });
     });
     state.onOwnDesk.forEach(({ id, colour }, index) => wanted.set(id, { from: paperOnOwnDesk(index), to: paperOnOwnDesk(index), colour }));
     for (const [id, { sheet }] of papers) {
@@ -265,6 +276,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
   let isShown = true;
   let lastPicture = -1;
   let mustDrawScreens = true;
+  let pictures = 0;
   let slowPictures = 0;
 
   /** Puts everything where it was going, and from then on draws only what changed. */
@@ -281,8 +293,10 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
     frame = 0;
     if (!isShown || !width || !house) return;
     // A computer that can't keep up, such as one without a graphics card, has better things to do than this.
-    slowPictures = last && now - last > tooSlow ? slowPictures + 1 : 0;
-    if (slowPictures === 3 && !isStill) return standStill();
+    // The first picture is always slow, because everything has to get to the graphics card.
+    const wait = pictures++ > 1 && last ? now - last : 0;
+    slowPictures = wait > tooSlow.thrice ? slowPictures + 1 : 0;
+    if (!isStill && (slowPictures === 3 || wait > tooSlow.once)) return standStill();
     const passed = Math.min(0.06, last ? (now - last) / 1000 : 0.016);
     last = now;
     if (!isStill) clock += passed;
@@ -303,14 +317,14 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
 
     const picture = Math.floor(clock * 20);
     const mustDraw = picture !== lastPicture || mustDrawScreens;
-    state.rooms.forEach((team, index) => {
-      const wanted = team ? 1 : 0;
+    state.rooms.forEach((project, index) => {
+      const wanted = project ? 1 : 0;
       if (Math.abs(wanted - lit[index]!) > 0.01) isMoving = true;
       lit[index]! += (wanted - lit[index]!) * near(4);
       house!.lightRoom(index, lit[index]!);
       if (!mustDraw) return;
       const { pen, texture } = house!.screens[index]!;
-      drawScreen(pen, team?.screen ?? null, isStill ? 0.9 : (clock / round + index * 0.37) % 1, colours);
+      drawScreen(pen, project?.screen ?? null, isStill ? 0.9 : (clock / round + index * 0.37) % 1, colours);
       texture.needsUpdate = true;
     });
     lastPicture = picture;

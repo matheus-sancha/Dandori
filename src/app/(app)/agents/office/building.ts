@@ -1,7 +1,7 @@
 import {
   Color, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, RepeatWrapping, type Object3D, type Texture,
 } from "three";
-import type { OfficeColours, TeamColour } from "./colours";
+import type { OfficeColours, RoomColour } from "./colours";
 import { drawPicture, type Parts } from "./parts";
 import {
   cornerOf, countColumns, countFloors, desk, deskHeight, floorHeight, front, leadsDesk, leadsPlace, lounge, ownDesk, ownOffice, room, rowDepth, stairs, table, wallHeight, widthOf,
@@ -277,8 +277,8 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
   return {
     building,
     screens: rooms.map(({ screen }) => screen),
-    /** Gives a room the colour of its team, or its own when it is free. */
-    paintRoom(index: number, colour: TeamColour | null) {
+    /** Gives a room the colour of its project, or its own when it is free. */
+    paintRoom(index: number, colour: RoomColour | null) {
       const { wall, rug } = rooms[index]!;
       wall.color.set(colour ? colours[colour] : colours.wall).lerp(wallColour, colour ? 0.25 : 0);
       rug.color.set(colour ? colours[colour] : colours.rug).lerp(rugColour, colour ? 0.5 : 0);

@@ -61,12 +61,12 @@ type Work = {
 };
 
 /**
- * The path of the work that was claimed last, of all that a task links to in the repos that this person chose. There is none
+ * The path of the work that was claimed last, of all that a task links to in the repos where this person's team works. There is none
  * for someone who isn't a member of the task's project, and GitHub isn't asked for them. When GitHub can't be read, this throws.
  */
 export async function readWorkPath(person: Person, taskId: string): Promise<WorkPath> {
   const [links, teamRepos] = await Promise.all([readGitHubLinks(person, taskId), listTeamRepos(person)]);
-  const chosen = links.filter(({ repo }) => teamRepos.some((other) => isSameRepo(other, repo))).slice(-most);
+  const chosen = links.filter(({ repo }) => teamRepos.some((other) => isSameRepo(other.repo, repo))).slice(-most);
   const signal = AbortSignal.timeout(patience);
   const login = person.githubLogin.toLowerCase();
   const read = await Promise.all(

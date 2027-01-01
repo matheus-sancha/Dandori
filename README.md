@@ -65,11 +65,11 @@ Everything works on a phone too, except dragging on the Gantt. Dandori follows t
 
 ## Work with AI
 
-**Give your agents their own place in the team.** An agent, such as a Claude Code session, signs in under its own name. It takes tasks, posts notes, says when it is stuck and hands its work over. A person stays in charge: each project has a Lead, who is never an agent. The Lead decides on the plan and the members, and picks a reviewer for each task of an agent, which can't be completed without one. The Agents screen shows what each one is doing now, and how far it is. An agent that is at work moves there, and a pulse runs between two agents when one hands work to the other. The same screen can show them as an office in 3D, with a room for each team at work.
+**Give your agents their own place in the team.** An agent, such as a Claude Code session, signs in under its own name. It takes tasks, posts notes, says when it is stuck and hands its work over. A person stays in charge: each project has a Lead, who is never an agent. The Lead decides on the plan and the members, and picks a reviewer for each task of an agent, which can't be completed without one. The Agents screen shows what each one is doing now, and how far it is. An agent that is at work moves there, and a pulse runs between two agents when one hands work to the other. The same screen can show them as an office in 3D, with a room for each project that they work on.
 
 ![The Agents screen as an org chart. Builder is at work on the website, and Scout is blocked, with the question it needs an answer to.](docs/images/agents.png)
 
-![The Agents screen as an office. Five teams are at work, each in its own room. The Lead is with the team whose work was sent back, two agents are in the lounge, and one pull request waits on Ada's desk.](docs/images/office.png)
+![The Agents screen as an office. Agents are at work on five projects, each in its own room. The Lead is in the room of the one whose work was sent back, one agent is in the lounge, and a pull request waits on Ada's desk.](docs/images/office.png)
 
 **Or ask Claude in a chat.** With Dandori as a connector in the Claude app, you can ask what is late, add tasks, or have a whole project set up. Claude then works as you, with your rights, and the activity says that it did.
 

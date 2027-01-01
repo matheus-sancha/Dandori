@@ -1,5 +1,5 @@
 import type { OfficeColours } from "./colours";
-import type { Screen } from "./teams";
+import type { Screen } from "./rooms";
 
 /** How many dots the screen on the wall of a room has. */
 export const screenSize = { width: 368, height: 176 };

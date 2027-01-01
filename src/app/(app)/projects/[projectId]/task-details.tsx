@@ -16,7 +16,7 @@ import {
   type Priority,
   type Sprint,
   type Tag,
-  type Task,
+  type Task, TeamRepo,
   type TaskStatus,
 } from "@/model";
 import { may } from "@/rights";
@@ -95,7 +95,7 @@ type TaskDetailsProps = {
   /** Who is looking at it, which decides what they can change. */
   viewer: Member;
   /** The repos on GitHub that the viewer's own team builds in. */
-  teamRepos: string[];
+  teamRepos: TeamRepo[];
   /** Why the last move was refused. */
   moveRefusal: string | null;
   /** Forgets that refusal, and not one that came after it. */

@@ -353,10 +353,13 @@ export type LastNote = Authorship & {
   age: number;
 };
 
-/** What a person's own team of agents does on GitHub now, in the repos that this person chose. */
+/** A repo where a person's own team of agents works, and which of this person's projects that is for, if any. */
+export type TeamRepo = { repo: string; project: Pick<Project, "id" | "name"> | null };
+
+/** What a person's own team of agents does on GitHub now. */
 export type TeamWork = {
   /** What is claimed. The one that was claimed first comes first. */
-  items: (GitHubAddress & {
+  items: (GitHubAddress & TeamRepo & {
     title: string;
     step: Extract<WorkStep["name"], "Design" | "Build" | "Review">;
     /** Whether a design is made or reviewed, and not what is built after it. */
@@ -369,7 +372,7 @@ export type TeamWork = {
     age: number;
   })[];
   /** The pull requests that the reviewers are done with and nobody has claimed, so that they wait for the person. */
-  waiting: (GitHubAddress & {
+  waiting: (GitHubAddress & TeamRepo & {
     title: string;
     /** How many seconds ago the reviewers gave their verdict. */
     age: number;
