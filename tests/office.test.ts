@@ -1,10 +1,11 @@
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, expect, inject, onTestFinished, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
+import { chooseLook } from "@/app/(app)/agents/office/clothes";
 import { chooseColours } from "@/app/(app)/agents/office/colours";
 import { chooseLooks } from "@/app/(app)/agents/office/people";
 import { atDesk, atLeadsDesk, cornerOf, findWay, inLounge, widthOf } from "@/app/(app)/agents/office/plan";
-import { giveRooms, type Figure } from "@/app/(app)/agents/office/rooms";
+import { giveRooms, mostRooms, type Figure } from "@/app/(app)/agents/office/rooms";
 import { startApp } from "./support/app.ts";
 import { launchChrome } from "./support/chrome.ts";
 import { createDatabase, query } from "./support/database.ts";
@@ -484,6 +485,16 @@ test("everyone with the same kind of work looks different, and keeps their looks
   // Who goes somewhere else is still the same person, and the others don't change.
   expect(chooseLooks(first, [at("two", ada), at("three", bob), at("lounge", cleo)], agents)).toEqual({ "two/ada": 2, "three/bob": 1, "lounge/cleo": 0 });
   expect(chooseLooks({ "two/ada": 2 }, [at("lounge", ada)], agents)).toEqual({ "lounge/ada": 2 });
+});
+
+test("those with the same work can be told apart, also when there are as many as there are rooms", () => {
+  const jobs = ["Engineer", "Writer", "Designer", "Guard", "Reviewer", "Researcher", "Planner", "Teacher", "Analyst", "Assistant"] as const;
+  for (const job of jobs) {
+    const looks = Array.from({ length: mostRooms }, (_, number) => chooseLook(job, number));
+    expect(new Set(looks.map(({ character, skin, hair, cloth }) => [character, skin, hair, cloth].join())).size).toBe(mostRooms);
+    // Hair in the colour of the skin would look like none.
+    for (const { skin, hair } of looks) expect(hair).not.toBe(skin);
+  }
 });
 
 const named = (...ids: string[]) => ids.map((id) => ({ id }));

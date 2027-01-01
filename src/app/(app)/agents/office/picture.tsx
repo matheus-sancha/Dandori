@@ -54,10 +54,11 @@ export function Picture({ state, children }: PictureProps) {
     // A new one each time, because a canvas can't be used again after its 3D was taken down.
     const canvas = place.current!.appendChild(document.createElement("canvas"));
     const open = async () => {
-      const { createOffice } = await import("./scene");
+      const [{ createOffice }, { openCharacters }] = await Promise.all([import("./scene"), import("./characters")]);
+      const characters = await openCharacters();
       if (closed.signal.aborted) return;
       const drawn = createOffice(canvas, {
-        colours: readColours(whole), isDark: isDark!, isStill: isStill!, onMarks: (marks) => moveWords(whole, marks),
+        colours: readColours(whole), characters, isDark: isDark!, isStill: isStill!, onMarks: (marks) => moveWords(whole, marks),
       });
       office.current = drawn;
       drawn.update(latest.current);

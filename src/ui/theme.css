@@ -125,18 +125,6 @@
   --office-soft-ink: light-dark(#4b8f8f, #4b8f8f);
   --office-lead: light-dark(#f2c55c, #c99a3c);
   --office-person: light-dark(#8b9cf0, #5468c9);
-  --office-cloth: light-dark(#f7f8f8, #dfe3e5);
-  --office-suit: light-dark(#34435c, #2a374d);
-  --office-denim: light-dark(#4a78b0, #3a629a);
-  --office-fair-skin: light-dark(#f0c3a0, #d9a684);
-  --office-tan-skin: light-dark(#dca378, #c48a62);
-  --office-brown-skin: light-dark(#b87a50, #a06844);
-  --office-dark-skin: light-dark(#7d4f35, #6d4530);
-  --office-black-hair: light-dark(#2b2422, #1f1a19);
-  --office-brown-hair: light-dark(#5e3d28, #4b3020);
-  --office-red-hair: light-dark(#b4552c, #97451f);
-  --office-blond-hair: light-dark(#dfb562, #c29a4b);
-  --office-grey-hair: light-dark(#b9bcc0, #9a9da1);
   /* One for each project, and for what is on the walls and shelves. */
   --office-purple: light-dark(#a98bd6, #7a5bb0);
   --office-orange: light-dark(#f0a070, #b9652f);

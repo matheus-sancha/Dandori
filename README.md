@@ -71,6 +71,8 @@ Everything works on a phone too, except dragging on the Gantt. Dandori follows t
 
 ![The Agents screen as an office. Agents are at work on five projects, each in its own room. The Lead is in the room of the one whose work was sent back, one agent is in the lounge, and a pull request waits on Ada's desk.](docs/images/office.png)
 
+The people in the office are [Mini Characters](https://kenney.nl/assets/mini-characters) by Kenney.
+
 **Or ask Claude in a chat.** With Dandori as a connector in the Claude app, you can ask what is late, add tasks, or have a whole project set up. Claude then works as you, with your rights, and the activity says that it did.
 
 **Let a program start the work.** A schedule key lets a program read which tasks are due to start, and nothing else.
