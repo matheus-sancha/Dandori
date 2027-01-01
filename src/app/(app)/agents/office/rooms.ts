@@ -47,6 +47,8 @@ const roles = {
   Build: { named: /engineer|build|develop/i, otherwise: { id: "Engineer", name: "Engineer", icon: "Engineer" } },
   Review: { named: /review/i, otherwise: { id: "Reviewer", name: "Reviewer", icon: "Reviewer" } },
 } satisfies Record<TeamWork["items"][number]["step"], { named: RegExp; otherwise: Figure }>;
+/** Whether someone designs, for which there is no icon of its own. */
+export const isDesigner = ({ name }: Figure) => roles.Design.named.test(name);
 const mostReviewers = 3;
 
 const screens: Record<AgentIcon, Screen> = {

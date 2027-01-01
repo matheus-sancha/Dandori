@@ -28,7 +28,7 @@
   position: relative;
   min-width: 900px;
   min-height: 480px;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .canvas:not([hidden]),
@@ -83,7 +83,7 @@
   background: var(--surface-hover);
 }
 
-.wall a {
+.work {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -110,6 +110,7 @@
 }
 
 .wall small,
+.work small,
 .title,
 .state,
 .who {
@@ -118,6 +119,7 @@
 }
 
 .wall small,
+.work small,
 .title,
 .who {
   color: var(--text-soft);
@@ -264,7 +266,7 @@
   display: none;
 }
 
-.names span {
+.papers span {
   transform: translate(-50%, -100%);
   padding: 0 6px;
   border-radius: 8px;
@@ -336,7 +338,7 @@
   white-space: normal;
 }
 
-.picture[data-words="list"] :is(.free, .names, .count) {
+.picture[data-words="list"] :is(.free, .papers, .count) {
   display: none;
 }
 

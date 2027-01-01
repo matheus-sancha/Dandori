@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { AgentWork } from "@/model";
 import { findNextSubtask, listCountedSubtasks } from "@/subtasks";
 import { nameAuthor } from "@/ui/author-words";
@@ -8,11 +9,16 @@ import { SubtasksIcon } from "@/ui/icons";
 import { writeViewAddress } from "../projects/[projectId]/task-address";
 import styles from "./agent-tasks.module.css";
 
+type AgentTasksProps = Pick<AgentWork, "tasks" | "lastReport"> & {
+  /** What goes below a task. */
+  children?: (task: AgentWork["tasks"][number]) => ReactNode;
+};
+
 /**
  * What an agent is working on or stuck on, with how far each task is and the last note on it. A task opens its activity.
  * Without any it says when the agent last reported.
  */
-export function AgentTasks({ tasks, lastReport }: Pick<AgentWork, "tasks" | "lastReport">) {
+export function AgentTasks({ tasks, lastReport, children }: AgentTasksProps) {
   if (tasks.length === 0) {
     return (
       <div className={styles.none}>
@@ -23,26 +29,30 @@ export function AgentTasks({ tasks, lastReport }: Pick<AgentWork, "tasks" | "las
   }
   return (
     <ul className={styles.tasks}>
-      {tasks.map(({ id, title, status, project, isBlocked, subtasks, lastNote }) => (
-        <li key={id}>
-          <Link href={writeViewAddress(`/projects/${project.id}/board`, { task: id, tab: "activity" })} className={styles.task} prefetch={false}>
-            <strong>{title}</strong>
-            <small>{status === "On Going" ? project.name : `${project.name} · ${status}`}</small>
-            {isBlocked && <FlagLabel flag={{ name: "Blocked", label: "Blocked" }} />}
-            <Progress subtasks={subtasks} />
-            {lastNote ? (
-              <span className={styles.note}>
-                <span className={styles.text}>{lastNote.text}</span>
-                <small>
-                  {nameAuthor(lastNote)} · {describeAge(lastNote.age)}
-                </small>
-              </span>
-            ) : (
-              <small>No notes yet</small>
-            )}
-          </Link>
-        </li>
-      ))}
+      {tasks.map((task) => {
+        const { id, title, status, project, isBlocked, subtasks, lastNote } = task;
+        return (
+          <li key={id}>
+            <Link href={writeViewAddress(`/projects/${project.id}/board`, { task: id, tab: "activity" })} className={styles.task} prefetch={false}>
+              <strong>{title}</strong>
+              <small>{status === "On Going" ? project.name : `${project.name} · ${status}`}</small>
+              {isBlocked && <FlagLabel flag={{ name: "Blocked", label: "Blocked" }} />}
+              <Progress subtasks={subtasks} />
+              {lastNote ? (
+                <span className={styles.note}>
+                  <span className={styles.text}>{lastNote.text}</span>
+                  <small>
+                    {nameAuthor(lastNote)} · {describeAge(lastNote.age)}
+                  </small>
+                </span>
+              ) : (
+                <small>No notes yet</small>
+              )}
+            </Link>
+            {children?.(task)}
+          </li>
+        );
+      })}
     </ul>
   );
 }

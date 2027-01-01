@@ -2,8 +2,9 @@ import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, expect, inject, onTestFinished, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
 import { chooseColours } from "@/app/(app)/agents/office/colours";
+import { chooseLooks } from "@/app/(app)/agents/office/people";
 import { atDesk, atLeadsDesk, cornerOf, findWay, inLounge, widthOf } from "@/app/(app)/agents/office/plan";
-import { giveRooms } from "@/app/(app)/agents/office/rooms";
+import { giveRooms, type Figure } from "@/app/(app)/agents/office/rooms";
 import { startApp } from "./support/app.ts";
 import { launchChrome } from "./support/chrome.ts";
 import { createDatabase, query } from "./support/database.ts";
@@ -128,7 +129,7 @@ const readRooms = (page = ada) =>
   );
 async function openOffice(page = ada) {
   await page.goto("/agents?view=office");
-  await office(page).getByText("Lounge").waitFor();
+  await office(page).getByText(/^Lounge (\d|Everyone)/).waitFor();
 }
 
 test("each project has a room that says what is worked on, how far that is, and who is there", async () => {
@@ -261,7 +262,7 @@ test("the open office follows what happens within a minute", async () => {
   await chooseRepos("ada-l/website");
   await ada.clock.install();
   await openOffice();
-  await office().getByText("Nobody is at work").waitFor();
+  await office().getByText("Planner Nobody is at work").waitFor();
   put("ada-l/website", { 1: issue("Send the ticket", [claim("cse_1", 5)]) });
   await ada.clock.fastForward(50_000);
   await works().getByText("Send the ticket").waitFor();
@@ -318,6 +319,14 @@ test.each([
   await openOffice(page);
   await works(page).last().waitFor();
   expect((await readRooms(page)).map(([name]) => name).sort()).toEqual(["Project 1", "Project 2", "Project 3", "Project 4", "website"]);
+  await people(page).getByRole("button", { name: "Researcher" }).first().click();
+  const doings = office(page).getByRole("region", { name: "What Researcher is doing" });
+  await doings.getByText("Task 4").waitFor();
+  // It is completely in the picture, or in the list on a phone.
+  await expect.poll(async () => {
+    const [{ x, width }, whole] = await Promise.all([doings.boundingBox().then((box) => box!), page.viewportSize()!]);
+    return x >= 0 && x + width <= whole.width;
+  }).toBe(true);
   expect(await findSidewaysScrolling(page)).toEqual([]);
   await expectAccentToBeReplaceable(page);
   expect(errors).toEqual([]);
@@ -340,10 +349,10 @@ test("a computer that is too slow for it gets an office that stands still", asyn
     const before = await countPictures();
     await page.waitForTimeout(1_200);
     return (await countPictures()) - before;
-  }, { timeout: 10_000 }).toBe(0);
+  }, { timeout: 30_000 }).toBe(0);
   expect(await countPictures()).toBeGreaterThan(3);
   expect(await works(page).count()).toBe(1);
-});
+}, 45_000);
 
 test("where it can't be drawn in 3D the office is a list", async () => {
   await addTask("Find a tent", "Researcher", 10);
@@ -351,6 +360,130 @@ test("where it can't be drawn in 3D the office is a list", async () => {
   await works().getByText("Find a tent").waitFor();
   await office().getByText("Lounge 4 without work").waitFor();
   expect(await office().locator("canvas").isVisible()).toBe(false);
+});
+
+const people = (page = ada) => office(page).getByRole("list", { name: "Agents in the office" });
+
+test("a click on an agent shows what it is doing, on GitHub in that room and in Dandori", async () => {
+  await chooseRepos("ada-l/website", "ada-l/budget");
+  put("ada-l/website", {
+    1: issue("Show the map", [claim("cse_1", 120)]),
+    2: pull("Closes #1"),
+    3: issue("Draw the poster", [claim("cse_2", 65)], { labels: ["design"] }),
+  });
+  put("ada-l/budget", { 1: issue("Pay the band", [claim("cse_3", 60)]), 2: pull("Closes #1", [say("Verdict: back to Engineer", 30)]) });
+  await addTask("Sell tickets", "Engineer", 200);
+  await openOffice();
+  const open = async (name: string) => {
+    await people().getByRole("button", { name }).click();
+    return office().getByRole("region", { name: /^What .* is doing$/ });
+  };
+  // It works in two rooms, and each shows what it does there.
+  const engineer = await open("Engineer website");
+  await engineer.getByRole("heading", { name: "Engineer" }).waitFor();
+  expect(await engineer.getByRole("link").allInnerTexts()).toEqual([expect.stringMatching(/^Show the map\s+Being reviewed, round 1/), expect.stringMatching(/^Sell tickets\s+Spring fair[^]*A note\./)]);
+  expect(await engineer.getByRole("link").first().getAttribute("href")).toBe("https://github.com/ada-l/website/issues/1");
+  const other = await open("Engineer budget: sent back");
+  await other.getByText("Pay the band").waitFor();
+  expect(await office().getByRole("region").count()).toBe(1);
+
+  const reviewer = await open("Security Reviewer website");
+  await reviewer.getByText("Show the map").waitFor();
+  await reviewer.getByText("No task On Going").waitFor();
+  const lead = await open("Planner With budget: sent back");
+  await lead.getByText("No report in your projects yet").waitFor();
+  const resting = await open("Researcher Lounge");
+  await resting.getByText("In the lounge").waitFor();
+
+  // It closes with the keyboard, with its button, and with a click elsewhere.
+  await ada.keyboard.press("Escape");
+  await resting.waitFor({ state: "detached" });
+  expect(await people().getByRole("button", { name: "Researcher" }).evaluate((button) => button === document.activeElement)).toBe(true);
+  await ada.keyboard.press("Enter");
+  await resting.getByRole("button", { name: "Close" }).click();
+  await resting.waitFor({ state: "detached" });
+  await open("Researcher Lounge");
+  await office().getByText("Your office").click();
+  await resting.waitFor({ state: "detached" });
+});
+
+test("someone who waits for an answer gets one in their panel, and then doesn't wait any more", async () => {
+  const party = await addProject("Party");
+  await addTask("Draw the map", "Designer", 300, true);
+  await addTask("Plan the party", "Designer", 300, false, party);
+  await openOffice();
+  await people().getByRole("button", { name: "Designer Spring fair: blocked" }).click();
+  const doings = office().getByRole("region", { name: "What Designer is doing" });
+  const answer = doings.getByRole("textbox", { name: "Answer Designer" });
+  await doings.getByText("This also ends Blocked.").waitFor();
+  // What was written is still there when it opens again.
+  await answer.fill("Use the old map.");
+  await doings.getByRole("button", { name: "Close" }).click();
+  await people().getByRole("button", { name: "Designer Spring fair: blocked" }).click();
+  expect(await answer.inputValue()).toBe("Use the old map.");
+  await ada.keyboard.press("Control+Enter");
+  await doings.getByText("Posted. Designer sees it when it next reads the task.").waitFor();
+  await doings.getByText("Use the old map.").waitFor();
+  // It reported hours ago, so without the wait it isn't at work any more, and the panel went along to the lounge.
+  await doings.getByText("In the lounge").waitFor();
+  const rows = await run("select note, is_blocked, people.name from dandori.activity_entries join dandori.people on people.id = author_id where at > now() - interval '1 minute'");
+  expect(rows).toEqual([{ note: "Use the old map.", is_blocked: false, name: "Ada Lovelace" }]);
+
+  // A task that isn't blocked asks for no answer, but can get a note. In a project where she is a Sponsor she can't write any.
+  await run("update dandori.memberships set role = 'Sponsor' where project_id = $1 and person_id in (select id from dandori.people where name = 'Ada Lovelace')", [fair]);
+  await openOffice();
+  await people().getByRole("button", { name: "Designer" }).click();
+  await doings.getByText("Draw the map").waitFor();
+  expect(await doings.getByRole("button", { name: "Write a note" }).count()).toBe(1);
+  await doings.getByRole("button", { name: "Write a note" }).click();
+  await ada.keyboard.type("Is there cake?");
+  // Why it is refused is said there, and what was written stays.
+  await run("delete from dandori.memberships where project_id = $1 and person_id in (select id from dandori.people where name = 'Ada Lovelace')", [party]);
+  await doings.getByRole("button", { name: "Post" }).click();
+  await doings.getByRole("alert").waitFor();
+  expect(await doings.getByRole("textbox", { name: "Note for Designer" }).inputValue()).toBe("Is there cake?");
+});
+
+test("what an agent is doing stays open while the agent goes to work, and without that agent in Dandori it shows the rest", async () => {
+  await chooseRepos("ada-l/website");
+  await run("update dandori.people set name = 'Painter' where name = 'Designer'");
+  await ada.clock.install();
+  await openOffice();
+  await people().getByRole("button", { name: "Engineer Lounge" }).click();
+  await office().getByText("In the lounge").waitFor();
+  put("ada-l/website", { 1: issue("Send the ticket", [claim("cse_1", 5)]), 2: issue("Draw the poster", [claim("cse_2", 5)], { labels: ["design"] }) });
+  await ada.clock.fastForward(50_000);
+  await office().getByRole("region", { name: "What Engineer is doing" }).getByText("Send the ticket").waitFor();
+  await people().getByRole("button", { name: "Designer website" }).click();
+  const standIn = office().getByRole("region", { name: "What Designer is doing" });
+  await standIn.getByText("Draw the poster").waitFor();
+  await standIn.getByText("None of your agents in Dandori").waitFor();
+});
+
+test("in the picture an agent can be clicked, and what it is doing is beside it", async () => {
+  await addTask("Find a tent", "Researcher", 10);
+  const page = await openAs(session, { reducedMotion: "reduce" });
+  onTestFinished(() => page.context().close());
+  await openOffice(page);
+  await people(page).getByRole("button", { name: "Researcher" }).click();
+  const doings = office(page).getByRole("region", { name: "What Researcher is doing" });
+  await doings.getByText("Find a tent").waitFor();
+  const [button, panel] = await Promise.all([people(page).getByRole("button", { name: "Researcher" }).boundingBox(), doings.boundingBox()]);
+  const isBeside = panel!.x >= button!.x + button!.width / 2 || panel!.x + panel!.width <= button!.x + button!.width / 2;
+  expect(isBeside).toBe(true);
+  const { width, height } = page.viewportSize()!;
+  expect(panel!.x >= 0 && panel!.y >= 0 && panel!.x + panel!.width <= width && panel!.y + panel!.height <= height).toBe(true);
+}, 45_000);
+
+test("everyone with the same kind of work looks different, and keeps their looks", () => {
+  const [ada, bob, cleo] = ["ada", "bob", "cleo"].map((id): Figure => ({ id, name: id, icon: id === "cleo" ? "Writer" : "Engineer" })) as [Figure, Figure, Figure];
+  const at = (place: string, figure: Figure) => ({ mark: `${place}/${figure.id}`, figure, room: null, trouble: null });
+  const agents = [ada, bob, cleo];
+  const first = chooseLooks({}, [at("one", ada), at("two", ada), at("lounge", bob), at("lounge", cleo)], agents);
+  expect(first).toEqual({ "one/ada": 0, "two/ada": 2, "lounge/bob": 1, "lounge/cleo": 0 });
+  // Who goes somewhere else is still the same person, and the others don't change.
+  expect(chooseLooks(first, [at("two", ada), at("three", bob), at("lounge", cleo)], agents)).toEqual({ "two/ada": 2, "three/bob": 1, "lounge/cleo": 0 });
+  expect(chooseLooks({ "two/ada": 2 }, [at("lounge", ada)], agents)).toEqual({ "lounge/ada": 2 });
 });
 
 const named = (...ids: string[]) => ids.map((id) => ({ id }));

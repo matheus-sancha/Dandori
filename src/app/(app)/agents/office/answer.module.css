@@ -1,0 +1,48 @@
+.answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 0 16px 12px;
+}
+
+.answer > :first-child {
+  grid-column: 1 / -1;
+}
+
+.answer textarea {
+  min-height: 56px;
+  max-height: 30vh;
+}
+
+.answer small,
+.closed small {
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.answer button svg {
+  margin-right: 6px;
+}
+
+.closed {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  padding: 0 16px 12px;
+}
+
+.closed button {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.closed button:hover {
+  text-decoration: underline;
+}
