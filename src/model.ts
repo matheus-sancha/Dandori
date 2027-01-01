@@ -326,6 +326,8 @@ export type AgentWork = {
   /** Its tasks that are On Going, and those that are blocked in another status before they are over. The blocked ones come first. */
   tasks: (Pick<Task, "id" | "title" | "status"> & {
     project: Pick<Project, "id" | "name">;
+    /** What whoever is looking may do in that project. */
+    role: Role;
     isBlocked: boolean;
     /** In the order they were added. */
     subtasks: Pick<Subtask, "title" | "status">[];

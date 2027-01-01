@@ -22,6 +22,8 @@ type OfficeProps = {
   viewer: Pick<Person, "id" | "name">;
   /** In how many repos Dandori looks for what their own team builds. */
   teamRepoCount: number;
+  /** Called when the viewer wrote to an agent. */
+  onAnswered: () => void;
   /** What is said above the office. */
   children: ReactNode;
 };
@@ -38,7 +40,7 @@ const onlyNumber = (name: string) => name.slice(name.indexOf("#"));
  * The projects that are being worked on, each in a room of an office with who works on it. Who has nothing to do is in the
  * lounge, the Lead goes to the room that needs attention, and what waits for the viewer is on their desk.
  */
-export function Office({ agents, viewer, teamRepoCount, children }: OfficeProps) {
+export function Office({ agents, viewer, teamRepoCount, onAnswered, children }: OfficeProps) {
   const { latest, isBehind } = useLatest<TeamWork | null>("/agents/team", null, githubPause);
   const isLooking = teamRepoCount > 0 && latest === null && !isBehind;
   const work = latest ?? nothing;
@@ -124,7 +126,7 @@ export function Office({ agents, viewer, teamRepoCount, children }: OfficeProps)
               </a>
             ))}
           </div>
-          <People attendees={attendees} agents={agents} viewer={viewer.id} watch={watch} chosen={chosen} onChoose={setClicked} isSmall={rooms.length > mostLarge} />
+          <People attendees={attendees} agents={agents} viewer={viewer.id} watch={watch} chosen={chosen} onChoose={setClicked} onAnswered={onAnswered} isSmall={rooms.length > mostLarge} />
           <div className={styles.papers} aria-hidden="true">
             {state.rooms.map((room) => room?.paper && <span key={room.paper.id} data-mark={`paper ${room.paper.id}`}>{onlyNumber(room.paper.id)}</span>)}
           </div>

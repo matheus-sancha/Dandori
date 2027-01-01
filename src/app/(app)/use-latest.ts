@@ -8,10 +8,11 @@ const patience = 15_000;
 
 /**
  * What an address of Dandori answers, for as long as the screen stays open. It is asked again after every pause, and at once
- * when the screen didn't get a first answer from the server.
+ * when the screen didn't get a first answer from the server, or when it calls `lookAgain` because it changed something itself.
  */
-export function useLatest<T>(address: string, fromServer: T, pause: number): { latest: T; isBehind: boolean } {
+export function useLatest<T>(address: string, fromServer: T, pause: number): { latest: T; isBehind: boolean; lookAgain: () => void } {
   const [shown, setShown] = useState({ latest: fromServer, isBehind: false });
+  const [turn, setTurn] = useState(0);
   const isMissing = fromServer === null;
   useEffect(() => {
     const closed = new AbortController();
@@ -28,13 +29,13 @@ export function useLatest<T>(address: string, fromServer: T, pause: number): { l
     };
     const timer = setInterval(lookAgain, pause);
     document.addEventListener("visibilitychange", lookAgain, { signal: closed.signal });
-    if (isMissing) lookAgain();
+    if (isMissing || turn > 0) lookAgain();
     return () => {
       closed.abort();
       clearInterval(timer);
     };
-  }, [address, pause, isMissing]);
-  return shown;
+  }, [address, pause, isMissing, turn]);
+  return { ...shown, lookAgain: () => setTurn((turn) => turn + 1) };
 }
 
 async function ask<T>(address: string, signal: AbortSignal): Promise<T | null> {

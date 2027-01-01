@@ -7,6 +7,7 @@ import {
   cornerOf, countColumns, countFloors, desk, deskHeight, floorHeight, front, leadsDesk, leadsPlace, lounge, ownDesk, ownOffice, room, rowDepth, stairs, table, wallHeight, widthOf,
 } from "./plan";
 import { screenSize } from "./screens";
+import { createTools } from "./tools";
 
 /** The pictures that are in every room, which are drawn once. */
 export function drawSurroundings(colours: OfficeColours, isDark: boolean) {
@@ -34,6 +35,7 @@ type Setting = { parts: Parts; colours: OfficeColours; isDark: boolean; boards: 
 /** Puts up the building with this many rooms, and nobody in it. */
 export function createBuilding({ parts, colours, isDark, boards, view }: Setting, roomCount: number) {
   const { paint, box, tube, ball, put } = parts;
+  const { makeLaptop, makeDrawingBoard } = createTools(parts);
   const building = new Group();
   const add = <T extends Object3D>(thing: T, x: number, y: number, z: number) => put(building, thing, x, y, z);
   const width = widthOf(roomCount);
@@ -107,16 +109,6 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
     add(tube(radius * 0.5, radius * 0.55, 0.06, paint("metal")), x, y + 0.05, z);
   };
   const addCup = (colour: keyof OfficeColours, x: number, y: number, z: number) => add(tube(0.1, 0.08, 0.2, paint(colour)), x, y + 0.1, z);
-  const addLaptop = (x: number, y: number, z: number, turn = 0) => {
-    const laptop = new Group();
-    const shiny = paint("metal", { metalness: 0.4, roughness: 0.4 });
-    const lid = put(laptop, box(0.95, 0.62, 0.05, shiny, 0.03), 0, 0.33, 0.23);
-    lid.rotation.x = 0.28;
-    put(laptop, box(0.95, 0.04, 0.6, shiny, 0.02), 0, 0.03, -0.1);
-    laptop.rotation.y = turn;
-    add(laptop, x, y, z);
-  };
-
   // The ground, and the walls of each floor.
   const ground = hasUpperFloor ? front + rowDepth : front;
   add(box(width + 0.7 + (hasUpperFloor ? stairs : 0), 0.5, ground + 0.7, paint("ground"), 0.12), (width + (hasUpperFloor ? stairs : 0)) / 2, -0.26, front - ground / 2);
@@ -170,7 +162,8 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
     const [deskX, deskZ] = [left + desk.x, back + desk.z];
     add(box(2.7, 0.1, 1.15, paint("wood"), 0.04), deskX, y + deskHeight - 0.05, deskZ);
     for (const side of [-1.2, 1.2]) add(box(0.09, 0.88, 0.95, paint("metal"), 0.02), deskX + side, y + 0.45, deskZ);
-    addLaptop(deskX, y + deskHeight, deskZ);
+    const laptop = add(makeLaptop(), deskX, y + deskHeight, deskZ);
+    const drawing = add(makeDrawingBoard(), deskX, y + deskHeight, deskZ - 0.05);
     addCup("pot", deskX + 0.95, y + deskHeight, deskZ + 0.05);
     addRoundTable(left + table.x, y, back + table.z, 1.05, deskHeight);
 
@@ -179,7 +172,7 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
     addGlass(left + 4.9, y, back + room.depth, 3.1, 0.75);
     if (left > 0) addGlass(left, y, back, room.depth, 1.25, true);
     addPlant(left + 7.5, y, back + 0.62, 1.05);
-    return { floor, rug, wall, screen, shown, shade: addDeskLamp(deskX - 1.05, y, deskZ - 0.1, 1, 0), light: lamp(left + 4, y + 3.1, back + 3.6, 0, 11) };
+    return { laptop, drawing, floor, rug, wall, screen, shown, shade: addDeskLamp(deskX - 1.05, y, deskZ - 0.1, 1, 0), light: lamp(left + 4, y + 3.1, back + 3.6, 0, 11) };
   });
 
   // Pictures on the wall at the left.
@@ -218,7 +211,7 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
   add(box(4.6, 0.05, 3.9, paint("lead", { roughness: 1, opacity: 0.45, transparent: true }), 0.02), leadsDesk.x, 0.03, 12);
   add(box(3.4, 0.1, 0.9, paint("wood"), 0.04), leadsDesk.x, deskHeight - 0.05, leadsDesk.z);
   for (const side of [-1.5, 1.5]) add(box(0.09, 0.88, 0.75, paint("metal"), 0.02), leadsDesk.x + side, 0.45, leadsDesk.z);
-  addLaptop(leadsDesk.x - 0.9, deskHeight, leadsDesk.z, Math.PI);
+  add(makeLaptop(), leadsDesk.x - 0.9, deskHeight, leadsDesk.z).rotation.y = Math.PI;
   addCup("red", leadsDesk.x + 1.3, deskHeight, leadsDesk.z);
   const inRow = countColumns(roomCount);
   const rows = countFloors(roomCount);
@@ -283,6 +276,12 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
       wall.color.set(colour ? colours[colour] : colours.wall).lerp(wallColour, colour ? 0.25 : 0);
       rug.color.set(colour ? colours[colour] : colours.rug).lerp(rugColour, colour ? 0.5 : 0);
       monitors[index]!.frame.color.set(colour ? colours[colour] : colours["dark-screen"]);
+    },
+    /** Puts on a desk what someone who draws needs, or a laptop. */
+    setDesk(index: number, isForDrawing: boolean) {
+      const { laptop, drawing } = rooms[index]!;
+      laptop.visible = !isForDrawing;
+      drawing.visible = isForDrawing;
     },
     /** Turns the lights of a room on or off, from 0 to 1. */
     lightRoom(index: number, strength: number) {

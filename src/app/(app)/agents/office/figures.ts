@@ -4,18 +4,20 @@ import type { OfficeColours } from "./colours";
 import { createHeads } from "./heads";
 import type { Parts } from "./parts";
 import type { Pose } from "./plan";
+import { createTools, isInHand, toolOf } from "./tools";
 
 export type Body = ReturnType<ReturnType<typeof createFigures>["makePerson"]>;
 
 const headHeight = 1.58;
 /** Those with the same number in different jobs are different people too. */
-const firstPerson: Record<Job, number> = { Engineer: 0, Writer: 4, Reviewer: 3, Researcher: 1, Planner: 6, Teacher: 5, Analyst: 2, Assistant: 3, Lead: 2, viewer: 7 };
+const firstPerson: Record<Job, number> = { Engineer: 0, Writer: 4, Designer: 4, Reviewer: 3, Researcher: 1, Planner: 6, Teacher: 5, Analyst: 2, Assistant: 3, Lead: 2, viewer: 7 };
 
 /** Makes those who are in the office, and what they hand to each other. */
 export function createFigures(parts: Parts) {
   const { paint, box, ball, put } = parts;
   const chooseClothes = createWardrobe(parts);
   const makeHead = createHeads(parts);
+  const { give } = createTools(parts);
 
   return {
     /** Someone who is dressed for a job. Those with the same job look different when they have different numbers. */
@@ -41,7 +43,10 @@ export function createFigures(parts: Parts) {
         shoe.position.z = 0.05;
         return limb(0.1, 0.2, side * 0.14, 0.36, paint(trousers), shoe);
       };
-      return { root, head, eyes, arms: [arm(-1), arm(1)], legs: [leg(-1), leg(1)] };
+      // They look along z, so that their left arm is where x is higher.
+      const arms: [Group, Group] = [arm(1), arm(-1)];
+      const tool = toolOf[job];
+      return { root, head, eyes, arms, legs: [leg(1), leg(-1)], tool, held: tool ? give(tool, arms) : [] };
     },
     /** A pull request, as a sheet of paper with a strip in the colour of its project. */
     makePaper(colour: keyof OfficeColours) {
@@ -55,24 +60,39 @@ export function createFigures(parts: Parts) {
 }
 
 /** Moves the limbs of a figure to what it does at a moment, in seconds. */
-export function pose({ head, eyes, arms, legs }: Body, doing: Pose, moment: number) {
+export function pose({ head, eyes, arms: [left, right], legs, tool, held }: Body, doing: Pose, moment: number) {
   const swing = Math.sin(moment * 11);
   const isSeated = doing === "sit" || doing === "type";
   eyes.scale.y = moment % 4.3 > 4.15 ? 0.1 : 1;
   legs.forEach((leg, side) => (leg.rotation.x = doing === "walk" ? swing * (side ? 0.8 : -0.8) : isSeated ? -1.45 : 0));
-  arms.forEach((arm, side) => {
-    arm.rotation.x = {
-      walk: swing * (side ? -0.8 : 0.8),
-      type: -1.25 + Math.sin(moment * 13 + side * 2.4) * 0.16,
-      check: side ? -1.1 + Math.sin(moment * 2.2) * 0.3 : -0.35,
-      sit: -0.7,
-      stand: 0,
-    }[doing];
-    arm.rotation.z = (side ? 1 : -1) * (doing === "stand" ? 0.15 : 0.05);
-  });
+
+  const isHolding = tool !== null && isInHand(tool, doing);
+  for (const thing of held) thing.visible = isHolding;
+  const typing = (side: number) => Math.sin(moment * 13 + side * 2.4) * 0.16;
+  const move = (arm: Group, forward: number, inward: number) => arm.rotation.set(forward, 0, arm === left ? -inward : inward);
+  if (isHolding && doing !== "walk") {
+    move(left, -1.1, 0.25);
+    if (tool === "laptop") move(right, -1.2 + typing(1) * 0.6, 0.35);
+    else if (tool === "notepad") move(right, -1.2 + Math.sin(moment * 2) * 0.06, 0.5 + Math.sin(moment * 9) * 0.06);
+    // Long strokes, with a moment in between to look at them.
+    else move(right, -1.15 + Math.sin(moment * 1.9) * 0.22, 0.25 + Math.sin(moment * 3.1) * 0.3);
+  } else if (doing === "walk") {
+    // What they carry stays level.
+    move(left, isHolding ? -1.1 : swing * 0.8, isHolding ? 0.25 : -0.05);
+    move(right, swing * -0.8, -0.05);
+  } else if (doing === "type") {
+    move(left, -1.25 + typing(0), -0.05);
+    move(right, -1.25 + typing(1), -0.05);
+  } else {
+    const forward = { check: -0.35, sit: -0.7, stand: 0 }[doing];
+    const inward = doing === "stand" ? -0.15 : -0.05;
+    move(left, forward, inward);
+    move(right, forward, inward);
+  }
+
   head.position.y = headHeight + Math.sin(moment * (doing === "type" ? 3.2 : 1.3)) * 0.02;
   head.rotation.x = doing === "type" ? 0.12 : doing === "check" ? 0.16 + Math.sin(moment * 1.5) * 0.07 : 0;
-  head.rotation.y = doing === "sit" || doing === "stand" ? Math.sin(moment * 0.5) * 0.3 : doing === "check" ? Math.sin(moment * 0.9) * 0.16 : 0;
+  head.rotation.y = doing === "check" ? Math.sin(moment * 0.9) * 0.16 : doing === "sit" || doing === "stand" ? Math.sin(moment * 0.5) * 0.3 : 0;
 }
 
 /** How much higher a figure is when it sits on a sofa or at a desk. */

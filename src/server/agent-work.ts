@@ -14,7 +14,7 @@ export async function listAgentWork(person: Participant): Promise<AgentWork[]> {
     `select ${participant} as agent, people.reports_to as "reportsTo", coalesce((
        select json_agg(json_build_object('id', tasks.id, 'title', tasks.title, 'status', tasks.status,
          'project', json_build_object('id', projects.id, 'name', projects.name),
-         'isBlocked', activity.blocked_by is not null, 'lastNote', activity.last_note,
+         'role', memberships.role, 'isBlocked', activity.blocked_by is not null, 'lastNote', activity.last_note,
          'subtasks', (select coalesce(json_agg(json_build_object('title', title, 'status', status) order by created_at, id), '[]')
            from dandori.subtasks where task_id = tasks.id))
          order by activity.blocked_by is null, tasks.actual_start, tasks.created_at, tasks.id)

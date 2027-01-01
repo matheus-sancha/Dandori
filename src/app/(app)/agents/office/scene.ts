@@ -10,7 +10,7 @@ import {
   wallHeight, type Place, type Point, type Pose,
 } from "./plan";
 import { drawScreen, round } from "./screens";
-import type { Figure, Screen } from "./rooms";
+import { isDesigner, type Figure, type Screen } from "./rooms";
 
 /** Who is where in the office, and what they do. */
 export type OfficeState = {
@@ -109,7 +109,10 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
       scene.add(house.building);
       lit = next.rooms.map((project, index) => lit[index] ?? (isFirst && project ? 1 : 0));
     }
-    next.rooms.forEach((project, index) => house!.paintRoom(index, project?.colour ?? null));
+    next.rooms.forEach((project, index) => {
+      house!.paintRoom(index, project?.colour ?? null);
+      house!.setDesk(index, project !== null && isDesigner(project.maker));
+    });
     house!.pointOut(next.lead?.room ?? null);
     placeWalkers();
     placePapers();
@@ -129,7 +132,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
       if (!known) {
         const isInPlace = isFirst || isStill || isLead || goal.room === null;
         const from = isInPlace ? goal : seatOf(figure);
-        const body = figures.makePerson(isLead ? "Lead" : figure.icon, isLead ? 0 : state.looks[name]);
+        const body = figures.makePerson(isLead ? "Lead" : isDesigner(figure) ? "Designer" : figure.icon, isLead ? 0 : state.looks[name]);
         const path = isInPlace ? [] : findWay(from, goal, count).map(vector);
         walkers.set(name, { figure, body, at: vector(from), turn: from.turn, path, doing: from.pose, goal, isLeaving: false, offset: walkers.size * 1.7 });
         put(body.root, from);

@@ -40,7 +40,7 @@ const tabs = [
 
 /** Every agent with what it is working on, as cards, as an org chart or as an office. It stays up to date while the screen is open. */
 export function Agents({ fromServer, viewer, lastView, teamRepoCount }: AgentsProps) {
-  const { latest: agents, isBehind } = useLatest("/agents/work", fromServer, pause);
+  const { latest: agents, isBehind, lookAgain } = useLatest("/agents/work", fromServer, pause);
   const view = readView(useSearchParams().get("view")) ?? lastView;
   useEffect(() => {
     document.cookie = `${viewCookie}=${view}; path=/agents; max-age=${365 * 24 * 60 * 60}; samesite=lax`;
@@ -66,7 +66,7 @@ export function Agents({ fromServer, viewer, lastView, teamRepoCount }: AgentsPr
       }
     >
       {view === "office" && !isEmpty ? (
-        <Office agents={agents} viewer={viewer} teamRepoCount={teamRepoCount}>
+        <Office agents={agents} viewer={viewer} teamRepoCount={teamRepoCount} onAnswered={lookAgain}>
           {behind}
         </Office>
       ) : view === "chart" && !isEmpty ? (

@@ -10,7 +10,7 @@ export const torso = { radius: 0.3, from: 0.54, to: 0.9 };
 
 type Colour = keyof OfficeColours;
 /** What someone is dressed for. */
-export type Job = AgentIcon | "Lead" | "viewer";
+export type Job = AgentIcon | "Designer" | "Lead" | "viewer";
 export type Outfit = {
   shirt: Colour;
   /** When they have another colour than the shirt, as those of a jacket do. */
@@ -24,7 +24,8 @@ export type Outfit = {
 /** In which colours the clothes for a job are there. The first one has the first. */
 const choices: Record<Job, [Colour, ...Colour[]]> = {
   Engineer: ["yellow", "red", "green", "purple", "cloth"],
-  Writer: ["red", "purple", "green", "blue", "pink"],
+  Writer: ["green", "orange", "purple", "red", "blue"],
+  Designer: ["red", "purple", "green", "blue", "pink"],
   Reviewer: ["orange", "green", "yellow", "pink", "blue"],
   Researcher: ["blue", "pink", "green", "orange", "purple"],
   Planner: ["green", "orange", "blue", "purple", "red"],
@@ -71,8 +72,16 @@ export function createWardrobe({ paint, box, tube, ball, put }: Parts) {
         for (const side of [-1, 1]) put(head, tube(0.12, 0.12, 0.09, paint("dark-screen")), side * 0.42, 0, 0).rotation.z = Math.PI / 2;
       },
     }),
-    // A striped shirt with a scarf, and a beret.
+    // A cardigan over a light shirt.
     Writer: (colour) => ({
+      shirt: "cloth", sleeves: colour, trousers: "denim", shoes: "dark-wood",
+      extras(body) {
+        jacket(body, colour, 0.8);
+        collar(body, colour, 0.05);
+      },
+    }),
+    // A striped shirt with a scarf, and a beret.
+    Designer: (colour) => ({
       shirt: "cloth", trousers: "suit", shoes: colour,
       extras(body, head) {
         for (const from of [0.57, 0.69, 0.81]) stripe(body, "suit", from, 0.05);

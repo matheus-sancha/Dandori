@@ -407,6 +407,43 @@ test("a click on an agent shows what it is doing, on GitHub in that room and in 
   await resting.waitFor({ state: "detached" });
 });
 
+test("someone who waits for an answer gets one in their panel, and then doesn't wait any more", async () => {
+  const party = await addProject("Party");
+  await addTask("Draw the map", "Designer", 300, true);
+  await addTask("Plan the party", "Designer", 300, false, party);
+  await openOffice();
+  await people().getByRole("button", { name: "Designer Spring fair: blocked" }).click();
+  const doings = office().getByRole("region", { name: "What Designer is doing" });
+  const answer = doings.getByRole("textbox", { name: "Answer Designer" });
+  await doings.getByText("This also ends Blocked.").waitFor();
+  // What was written is still there when it opens again.
+  await answer.fill("Use the old map.");
+  await doings.getByRole("button", { name: "Close" }).click();
+  await people().getByRole("button", { name: "Designer Spring fair: blocked" }).click();
+  expect(await answer.inputValue()).toBe("Use the old map.");
+  await ada.keyboard.press("Control+Enter");
+  await doings.getByText("Posted. Designer sees it when it next reads the task.").waitFor();
+  await doings.getByText("Use the old map.").waitFor();
+  // It reported hours ago, so without the wait it isn't at work any more, and the panel went along to the lounge.
+  await doings.getByText("In the lounge").waitFor();
+  const rows = await run("select note, is_blocked, people.name from dandori.activity_entries join dandori.people on people.id = author_id where at > now() - interval '1 minute'");
+  expect(rows).toEqual([{ note: "Use the old map.", is_blocked: false, name: "Ada Lovelace" }]);
+
+  // A task that isn't blocked asks for no answer, but can get a note. In a project where she is a Sponsor she can't write any.
+  await run("update dandori.memberships set role = 'Sponsor' where project_id = $1 and person_id in (select id from dandori.people where name = 'Ada Lovelace')", [fair]);
+  await openOffice();
+  await people().getByRole("button", { name: "Designer" }).click();
+  await doings.getByText("Draw the map").waitFor();
+  expect(await doings.getByRole("button", { name: "Write a note" }).count()).toBe(1);
+  await doings.getByRole("button", { name: "Write a note" }).click();
+  await ada.keyboard.type("Is there cake?");
+  // Why it is refused is said there, and what was written stays.
+  await run("delete from dandori.memberships where project_id = $1 and person_id in (select id from dandori.people where name = 'Ada Lovelace')", [party]);
+  await doings.getByRole("button", { name: "Post" }).click();
+  await doings.getByRole("alert").waitFor();
+  expect(await doings.getByRole("textbox", { name: "Note for Designer" }).inputValue()).toBe("Is there cake?");
+});
+
 test("what an agent is doing stays open while the agent goes to work, and without that agent in Dandori it shows the rest", async () => {
   await chooseRepos("ada-l/website");
   await run("update dandori.people set name = 'Painter' where name = 'Designer'");
