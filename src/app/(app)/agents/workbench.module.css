@@ -361,6 +361,97 @@
     }
   }
 
+  /* The page turns twice. Once it lies on the left, the next one is already on the right. */
+  .page {
+    transform-origin: 46px 22px;
+    animation: turn 6s ease-in-out infinite;
+  }
+
+  @keyframes turn {
+    0%,
+    4% {
+      transform: none;
+    }
+
+    22% {
+      transform: scaleX(-1);
+    }
+
+    22.01%,
+    28% {
+      transform: none;
+    }
+
+    46%,
+    100% {
+      transform: scaleX(-1);
+    }
+  }
+
+  .spark.first {
+    animation: spark-first 6s infinite;
+  }
+
+  .spark.second {
+    animation: spark-second 6s infinite;
+  }
+
+  .spark.third {
+    animation: spark-third 6s infinite;
+  }
+
+  .light {
+    animation: light 6s infinite;
+  }
+
+  @keyframes spark-first {
+    0%,
+    46% {
+      opacity: 0;
+    }
+
+    50%,
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes spark-second {
+    0%,
+    52% {
+      opacity: 0;
+    }
+
+    56%,
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes spark-third {
+    0%,
+    58% {
+      opacity: 0;
+    }
+
+    62%,
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes light {
+    0%,
+    64% {
+      opacity: 0;
+    }
+
+    70%,
+    100% {
+      opacity: 1;
+    }
+  }
+
   .dot {
     animation: bounce 1.2s ease-in-out infinite;
   }

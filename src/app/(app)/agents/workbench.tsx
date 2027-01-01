@@ -24,6 +24,8 @@ const Bar = ({ x, y, width, height = 4, look = "" }: { x: number; y: number; wid
   <rect x={x} y={y} width={width} height={height} rx={2} className={look} />
 );
 
+const bulb = "M140 30c0-4-5-6-5-12a9 9 0 0 1 18 0c0 6-5 8-5 12z";
+
 const scenes: Record<AgentIcon, ReactNode> = {
   // Lines of code are typed.
   Engineer: (
@@ -81,12 +83,18 @@ const scenes: Record<AgentIcon, ReactNode> = {
       <path d="M12 38q4-8 8 0t8 0 8 0 8 0 8 0h6q4-8 8 0t8 0" pathLength={1} className={`${pen} ${draw} ${third}`} />
     </>
   ),
-  // Shapes are drawn on a board.
+  // A book is read page by page, until the idea lights up.
   Teacher: (
     <>
-      <path d="m28 8 16 28H12z" pathLength={1} className={`${pen} ${draw} ${first}`} />
-      <path d="M76 8a14 14 0 1 1 0 28 14 14 0 0 1 0-28" pathLength={1} className={`${pen} ${draw} ${second}`} />
-      <path d="M108 9h27v27h-27z" pathLength={1} className={`${pen} ${draw} ${third}`} />
+      <path d="M46 12C39 8 29 8 20 10v24c9-2 19-2 26 2 7-4 17-4 26-2V10c-9-2-19-2-26 2v24" className={pen} />
+      <path d="M26 16q7-1 14 1M26 22q7-1 14 1M26 28q7-1 14 1M52 17q7-2 14-1M52 23q7-2 14-1M52 29q7-2 14-1" className={`${pen} ${soft}`} />
+      <path d="M46 12c7-4 17-4 26-2v24c-9-2-19-2-26 2" className={`${pen} ${styles.page}`} />
+      {[first, second, third].map((moment, index) => (
+        <circle key={moment} cx={88 + index * 13} cy={22} r={2} className={`${styles.spark} ${moment}`} />
+      ))}
+      <path d={`${bulb}M141 34.5h6`} className={pen} />
+      <path d={bulb} className={styles.light} />
+      <path d="M144 4.5v-2M130 8.5 128.2 7M158 8.5 159.8 7M128 19h-2.5M160 19h2.5" className={`${pen} ${styles.light}`} />
     </>
   ),
   // Figures rise, and a line shows where they go.
