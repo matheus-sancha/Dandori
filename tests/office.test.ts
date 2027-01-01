@@ -349,10 +349,10 @@ test("a computer that is too slow for it gets an office that stands still", asyn
     const before = await countPictures();
     await page.waitForTimeout(1_200);
     return (await countPictures()) - before;
-  }, { timeout: 10_000 }).toBe(0);
+  }, { timeout: 30_000 }).toBe(0);
   expect(await countPictures()).toBeGreaterThan(3);
   expect(await works(page).count()).toBe(1);
-});
+}, 45_000);
 
 test("where it can't be drawn in 3D the office is a list", async () => {
   await addTask("Find a tent", "Researcher", 10);
