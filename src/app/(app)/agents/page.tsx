@@ -15,7 +15,7 @@ export default async function AgentsPage() {
   return (
     <Agents
       fromServer={agents}
-      viewer={person.id}
+      viewer={{ id: person.id, name: person.name }}
       lastView={readView(kept.get(viewCookie)?.value) ?? "cards"}
       teamRepoCount={teamRepos.length}
     />

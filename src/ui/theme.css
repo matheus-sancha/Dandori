@@ -98,6 +98,47 @@
   --shadow-high: 0 0 2px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 24%)),
     0 8px 16px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 28%));
 
+  /* The office, which is drawn in 3D. Its light makes them brighter or darker. */
+  --office-ground: light-dark(#c9ced3, #15181b);
+  --office-wall: light-dark(#eef0f1, #3a4148);
+  --office-trim: light-dark(#fff, #c9ced2);
+  --office-floor: light-dark(#dcc4a4, #4a3d33);
+  --office-aisle: light-dark(#d5dadd, #2c3237);
+  --office-rug: light-dark(#b9c9d8, #31404d);
+  --office-wood: light-dark(#c99f74, #8a6244);
+  --office-dark-wood: light-dark(#9a7350, #5d412c);
+  --office-metal: light-dark(#8b959c, #59626a);
+  --office-glass: light-dark(#bfe0ea, #8fb6c4);
+  --office-sofa: light-dark(#7f9fbe, #3f5a73);
+  --office-other-sofa: light-dark(#86ab9d, #4b6b62);
+  --office-leaf: light-dark(#4aa564, #3f8a55);
+  --office-dark-leaf: light-dark(#3d9157, #327346);
+  --office-pot: light-dark(#cf8159, #a9694a);
+  --office-lamp: light-dark(#f7d9a0, #f7d9a0);
+  --office-paper: light-dark(#fff, #fff);
+  --office-sky: light-dark(#8fc9f3, #101b38);
+  --office-horizon: light-dark(#e6f5fd, #3b4d7c);
+  --office-city: light-dark(#b5cfdf, #1a2340);
+  --office-screen: light-dark(#04292b, #04292b);
+  --office-dark-screen: light-dark(#2a3438, #0c1214);
+  --office-ink: light-dark(#8fe3e0, #8fe3e0);
+  --office-soft-ink: light-dark(#4b8f8f, #4b8f8f);
+  --office-agent: light-dark(#7fd0d2, #2fa3a5);
+  --office-dark-agent: light-dark(#2b7f83, #0e5c60);
+  --office-on-agent: light-dark(#012f31, #012f31);
+  --office-lead: light-dark(#f2c55c, #c99a3c);
+  --office-person: light-dark(#8b9cf0, #5468c9);
+  --office-on-person: light-dark(#1f2c6b, #fff);
+  /* One for each team, and for what is on the walls and shelves. */
+  --office-purple: light-dark(#a98bd6, #7a5bb0);
+  --office-orange: light-dark(#f0a070, #b9652f);
+  --office-green: light-dark(#5fae6a, #3f8a4b);
+  --office-blue: light-dark(#7fb2dd, #3d76a8);
+  --office-red: light-dark(#d3625c, #b3423b);
+  --office-yellow: light-dark(#e2b24b, #b98a2c);
+  --office-pink: light-dark(#df8fbd, #a34f82);
+  --office-brown: light-dark(#b58a6a, #80593d);
+
   --shade: light-dark(rgb(0 0 0 / 40%), rgb(0 0 0 / 50%));
 
   --corner: 4px;

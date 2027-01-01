@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect } from "react";
-import type { AgentWork } from "@/model";
+import type { AgentWork, Person } from "@/model";
 import { Avatar } from "@/ui/avatar";
 import { EmptyState } from "@/ui/empty-state";
 import { AgentsIcon } from "@/ui/icons";
@@ -13,14 +13,15 @@ import { AgentTasks } from "./agent-tasks";
 import styles from "./agents.module.css";
 import { LastContact, listInTouch } from "./contacts";
 import inTouchStyles from "./in-touch.module.css";
+import { Office } from "./office/office";
 import { OrgChart } from "./org-chart";
 import { readView, viewCookie, type AgentsView } from "./view";
 import { isWorking, Workbench } from "./workbench";
 
 type AgentsProps = {
   fromServer: AgentWork[];
-  /** The id of the person who is looking. */
-  viewer: string;
+  /** The person who is looking. */
+  viewer: Pick<Person, "id" | "name">;
   /** What shows when the address doesn't say. */
   lastView: AgentsView;
   /** In how many repos the viewer's own team builds. */
@@ -34,9 +35,10 @@ const addressOf = (view: AgentsView) => `/agents?view=${view}`;
 const tabs = [
   { name: "Cards", path: addressOf("cards") },
   { name: "Org chart", path: addressOf("chart") },
+  { name: "Office", path: addressOf("office") },
 ];
 
-/** Every agent with what it is working on, as cards or as an org chart. It stays up to date while the screen is open. */
+/** Every agent with what it is working on, as cards, as an org chart or as an office. It stays up to date while the screen is open. */
 export function Agents({ fromServer, viewer, lastView, teamRepoCount }: AgentsProps) {
   const { latest: agents, isBehind } = useLatest("/agents/work", fromServer, pause);
   const view = readView(useSearchParams().get("view")) ?? lastView;
@@ -44,8 +46,7 @@ export function Agents({ fromServer, viewer, lastView, teamRepoCount }: AgentsPr
     document.cookie = `${viewCookie}=${view}; path=/agents; max-age=${365 * 24 * 60 * 60}; samesite=lax`;
   }, [view]);
 
-  const isEmpty = agents.length === 0 && (view === "cards" || teamRepoCount === 0);
-  const isChart = view === "chart" && !isEmpty;
+  const isEmpty = agents.length === 0 && (view !== "office" || teamRepoCount === 0);
   const behind = (
     <p role="status" className={styles.behind}>
       {isBehind && "Dandori can’t be reached, so this may be out of date."}
@@ -54,7 +55,7 @@ export function Agents({ fromServer, viewer, lastView, teamRepoCount }: AgentsPr
   return (
     <Page
       title="Agents"
-      fill={isChart}
+      fill={view !== "cards" && !isEmpty}
       tools={
         <Tabs
           label="Ways to see the agents"
@@ -64,8 +65,12 @@ export function Agents({ fromServer, viewer, lastView, teamRepoCount }: AgentsPr
         />
       }
     >
-      {isChart ? (
-        <OrgChart agents={agents} viewer={viewer} teamRepoCount={teamRepoCount}>
+      {view === "office" && !isEmpty ? (
+        <Office agents={agents} viewer={viewer} teamRepoCount={teamRepoCount}>
+          {behind}
+        </Office>
+      ) : view === "chart" && !isEmpty ? (
+        <OrgChart agents={agents} viewer={viewer.id}>
           {behind}
         </OrgChart>
       ) : (
@@ -76,7 +81,7 @@ export function Agents({ fromServer, viewer, lastView, teamRepoCount }: AgentsPr
               Create an agent in Settings and add it to a project under Members. What it is working on will show up here.
             </EmptyState>
           ) : (
-            <Cards agents={agents} viewer={viewer} />
+            <Cards agents={agents} viewer={viewer.id} />
           )}
         </>
       )}
