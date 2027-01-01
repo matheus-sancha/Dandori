@@ -1,10 +1,9 @@
 import {
   MathUtils, Mesh, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer, type Group, type Material, type Object3D,
 } from "three";
-import type { AgentIcon } from "@/model";
 import { createBuilding, drawSurroundings } from "./building";
 import type { OfficeColours, RoomColour } from "./colours";
-import { createFigures, lift, pose, type Body, type Face } from "./figures";
+import { createFigures, lift, pose, type Body } from "./figures";
 import { createParts } from "./parts";
 import {
   atDesk, atLeadsDesk, atOwnDesk, atTable, besideDesk, cornerOf, countColumns, findWay, front, inLounge, leadsDesk, mostAtTable, outline, ownDesk, paperOnDesk, paperOnOwnDesk, paperOnTable, room,
@@ -32,19 +31,20 @@ export type OfficeState = {
   lead: { figure: Figure; room: number | null } | null;
   /** The pull requests on the viewer's desk. */
   onOwnDesk: { id: string; colour: RoomColour }[];
+  /** How everyone looks, by the name of their place. */
+  looks: Record<string, number>;
+  /** The place of who was clicked. The camera is closer to them, and goes along when they walk. */
+  chosen: string | null;
 };
 
-/** Where something is in the picture, in pixels. What belongs there is known by its name. */
-export type Mark = { name: string; x: number; y: number };
+/** Where something is in the picture, in pixels. What belongs there is known by its name. A person also has a height. */
+export type Mark = { name: string; x: number; y: number; height?: number };
 
 type OfficeOptions = {
   colours: OfficeColours;
   isDark: boolean;
   /** Nothing moves for someone who wants less motion. */
   isStill: boolean;
-  faces: Record<AgentIcon, Face>;
-  /** The first letter of the name of who is looking. */
-  initial: string;
   onMarks: (marks: Mark[]) => void;
 };
 
@@ -55,6 +55,8 @@ type Paper = { sheet: Group; from: Vector3; to: Vector3; progress: number };
 const view = { angle: 13, angleWhenWide: 8, height: 40, lens: 17 };
 /** How much of the picture stays free at the sides, below and above, where the names of the rooms are. */
 const margin = { side: 0.03, below: 0.07, above: 0.13 };
+/** Which part of the way to the office the camera keeps when it is close to someone. */
+const closeBy = 0.55;
 /** Metres in a second. */
 const pace = 4.6;
 /** Milliseconds between two pictures. Three that are slow are enough to stand still, and so is one that is far too slow. */
@@ -65,7 +67,7 @@ const vector = ({ x, y, z }: Point) => new Vector3(x, y, z);
 const turnBetween = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** Draws the office on a canvas, and keeps it alive until it is taken down. Throws when the browser can't draw in 3D. */
-export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isStill: isAskedToBeStill, faces, initial, onMarks }: OfficeOptions) {
+export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isStill: isAskedToBeStill, onMarks }: OfficeOptions) {
   let isStill = isAskedToBeStill;
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.shadowMap.enabled = true;
@@ -75,19 +77,19 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
   const scene = new Scene();
   const camera = new PerspectiveCamera(view.lens, 1.7, 1, 400);
   const parts = createParts(colours);
-  const figures = createFigures(parts, colours, faces);
+  const figures = createFigures(parts);
   const surroundings = drawSurroundings(colours, isDark);
 
   const put = (thing: Object3D, { x, y, z }: Point) => {
     thing.position.set(x, y, z);
     scene.add(thing);
   };
-  const viewer = figures.makePerson(initial);
+  const viewer = figures.makePerson("viewer");
   viewer.root.scale.setScalar(1.05);
   put(viewer.root, { ...atOwnDesk, y: 0.3 });
   pose(viewer, "sit", 0);
 
-  let state: OfficeState = { rooms: [], lounge: [], lead: null, onOwnDesk: [] };
+  let state: OfficeState = { rooms: [], lounge: [], lead: null, onOwnDesk: [], looks: {}, chosen: null };
   let house: ReturnType<typeof createBuilding> | null = null;
   /** How brightly each room is lit. */
   let lit: number[] = [];
@@ -127,7 +129,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
       if (!known) {
         const isInPlace = isFirst || isStill || isLead || goal.room === null;
         const from = isInPlace ? goal : seatOf(figure);
-        const body = figures.makeAgent(figure.icon, isLead);
+        const body = figures.makePerson(isLead ? "Lead" : figure.icon, isLead ? 0 : state.looks[name]);
         const path = isInPlace ? [] : findWay(from, goal, count).map(vector);
         walkers.set(name, { figure, body, at: vector(from), turn: from.turn, path, doing: from.pose, goal, isLeaving: false, offset: walkers.size * 1.7 });
         put(body.root, from);
@@ -264,9 +266,21 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
       mark("lounge", 5.3, 0, front + 0.3),
       mark("lead's desk", leadsDesk.x, 0, front + 0.3),
       mark("own office", ownDesk.x, 0, front + 0.3),
-      ...[...walkers].map(([name, { body }]) => mark(name, body.root.position.x, body.root.position.y + 2.2, body.root.position.z)),
+      ...[...walkers].map(([name, walker]) => {
+        const { x, y, z } = walker.body.root.position;
+        const top = mark(placeOf(name, walker), x, y + 2.15, z);
+        return { ...top, height: mark("", x, y, z).y - top.y };
+      }),
       ...[...papers].filter(([, { progress }]) => progress === 1).map(([id, { sheet }]) => mark(`paper ${id}`, sheet.position.x, sheet.position.y + 0.1, sheet.position.z + 0.55)),
     ];
+  }
+
+  /** Who walks back to the lounge belongs there already. */
+  const placeOf = (name: string, { figure, isLeaving }: Walker) => (isLeaving ? `lounge/${figure.id}` : name);
+  /** Where the camera should be now. */
+  function findView(): typeof look {
+    const chosen = state.chosen && [...walkers].find(([name, walker]) => placeOf(name, walker) === state.chosen)?.[1];
+    return chosen ? { at: chosen.at.clone().setY(chosen.at.y + 1), distance: goal.distance * closeBy } : goal;
   }
 
   let clock = 0;
@@ -303,12 +317,14 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
     /** How far something gets in this picture that slows down towards its end. */
     const near = (speed: number) => (isStill ? 1 : Math.min(1, passed * speed));
 
-    look.at.lerp(goal.at, near(3));
-    look.distance += (goal.distance - look.distance) * near(3);
+    const wanted = findView();
+    look.at.lerp(wanted.at, near(3));
+    look.distance += (wanted.distance - look.distance) * near(3);
     setCamera(look);
-    let isMoving = Math.abs(goal.distance - look.distance) > 0.02;
+    let isMoving = Math.abs(wanted.distance - look.distance) > 0.02 || look.at.distanceTo(wanted.at) > 0.02;
     for (const [name, walker] of walkers) if (moveWalker(name, walker, passed, near)) isMoving = true;
     viewer.head.rotation.y = Math.sin(clock * 0.45) * 0.2;
+    viewer.eyes.scale.y = clock % 5.1 > 4.95 ? 0.1 : 1;
     for (const paper of papers.values()) {
       if (paper.progress === 1) continue;
       isMoving = true;
@@ -363,6 +379,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, isDark, isSti
     body.root.position.set(at.x, at.y + high, at.z);
     body.root.rotation.set(0, walker.turn, walker.doing === "walk" ? swing * 0.05 : 0);
     pose(body, walker.doing, moment);
+    if (isStill) body.eyes.scale.y = 1;
     return path.length > 0;
   }
 

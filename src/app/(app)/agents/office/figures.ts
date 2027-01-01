@@ -1,83 +1,47 @@
-import { CapsuleGeometry, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Shape, type Material } from "three";
-import type { AgentIcon } from "@/model";
+import { CapsuleGeometry, Group, Mesh, SphereGeometry, type Material } from "three";
+import { createWardrobe, torso, type Job } from "./clothes";
 import type { OfficeColours } from "./colours";
-import { drawPicture, type Parts } from "./parts";
+import { createHeads } from "./heads";
+import type { Parts } from "./parts";
 import type { Pose } from "./plan";
 
-/** An icon as it is drawn on a face: the path of it, and how wide the square is that the path is made for. */
-export type Face = { path: string; size: number };
-export type Body = ReturnType<ReturnType<typeof createFigures>["makeAgent"]>;
+export type Body = ReturnType<ReturnType<typeof createFigures>["makePerson"]>;
 
-/** Makes those who are in the office. An agent has its hexagon as its head, and a person a circle with their letter. */
-export function createFigures(parts: Parts, colours: OfficeColours, faces: Record<AgentIcon, Face>) {
-  const { paint, tube, ball, put } = parts;
-  const hexagon = new Shape();
-  for (let corner = 0; corner < 6; corner++) {
-    const around = Math.PI / 6 + (corner * Math.PI) / 3;
-    hexagon[corner === 0 ? "moveTo" : "lineTo"](Math.cos(around) * 0.5, Math.sin(around) * 0.5);
-  }
-  hexagon.closePath();
-  const headShape = new ExtrudeGeometry(hexagon, { depth: 0.3, bevelSize: 0.09, bevelThickness: 0.08, bevelSegments: 4 }).translate(0, 0, -0.15);
+const headHeight = 1.58;
+/** Those with the same number in different jobs are different people too. */
+const firstPerson: Record<Job, number> = { Engineer: 0, Writer: 4, Reviewer: 3, Researcher: 1, Planner: 6, Teacher: 5, Analyst: 2, Assistant: 3, Lead: 2, viewer: 7 };
 
-  const drawn = new Map<string, Material>();
-  const drawFace = (name: string, draw: (pen: CanvasRenderingContext2D) => void) => {
-    const face = drawn.get(name) ?? new MeshBasicMaterial({ map: drawPicture(128, 128, draw).texture, transparent: true, toneMapped: false });
-    drawn.set(name, face);
-    return new Mesh(new PlaneGeometry(0.62, 0.62), face);
-  };
-
-  const makeBody = (head: Group, skin: Material, belt: Material, feet: Material) => {
-    const root = new Group();
-    put(root, head, 0, 1.52, 0);
-    put(root, new Mesh(new CapsuleGeometry(0.27, 0.28, 6, 18), skin), 0, 0.72, 0);
-    put(root, tube(0.285, 0.285, 0.07, belt), 0, 0.66, 0);
-    const limb = (radius: number, length: number, x: number, y: number, material: Material) => {
-      const joint = new Group();
-      put(joint, new Mesh(new CapsuleGeometry(radius, length, 4, 10), material), 0, -length / 2, 0);
-      return put(root, joint, x, y, 0);
-    };
-    return {
-      root,
-      head,
-      arms: [limb(0.075, 0.3, -0.34, 0.92, belt), limb(0.075, 0.3, 0.34, 0.92, belt)],
-      legs: [limb(0.09, 0.2, -0.13, 0.36, feet), limb(0.09, 0.2, 0.13, 0.36, feet)],
-    };
-  };
+/** Makes those who are in the office, and what they hand to each other. */
+export function createFigures(parts: Parts) {
+  const { paint, box, ball, put } = parts;
+  const chooseClothes = createWardrobe(parts);
+  const makeHead = createHeads(parts);
 
   return {
-    makeAgent(icon: AgentIcon, isLead = false) {
-      const skin = paint(isLead ? "lead" : "agent", { roughness: 0.5 });
-      const head = new Group();
-      put(head, new Mesh(headShape, skin), 0, 0, 0);
-      // It is on the back too, so that one who stands with their back to the front still shows who they are.
-      for (const side of [1, -1]) {
-        const face = drawFace(icon, (pen) => {
-          const { path, size } = faces[icon];
-          pen.scale(128 / size, 128 / size);
-          pen.fillStyle = colours["on-agent"];
-          pen.fill(new Path2D(path));
-        });
-        face.position.z = 0.25 * side;
-        if (side < 0) face.rotation.y = Math.PI;
-        head.add(face);
-      }
-      return makeBody(head, skin, paint("dark-agent", { roughness: 0.6 }), paint("on-agent"));
-    },
-    makePerson(letter: string) {
-      const skin = paint("person", { roughness: 0.6 });
-      const head = new Group();
-      put(head, ball(0.5, skin), 0, 0, 0);
-      const face = drawFace("person", (pen) => {
-        pen.fillStyle = colours["on-person"];
-        pen.font = "600 84px Segoe UI, Selawik, system-ui, sans-serif";
-        pen.textAlign = "center";
-        pen.textBaseline = "middle";
-        pen.fillText(letter, 64, 70);
-      });
-      face.position.set(0, 0.17, 0.48);
-      face.rotation.x = -0.34;
-      head.add(face);
-      return makeBody(head, skin, skin, skin);
+    /** Someone who is dressed for a job. Those with the same job look different when they have different numbers. */
+    makePerson(job: Job, number = 0) {
+      const { shirt, sleeves = shirt, trousers, shoes, extras } = chooseClothes(job, number);
+      const { head, eyes, skin } = makeHead(firstPerson[job] + number);
+      const root = new Group();
+      put(root, head, 0, headHeight, 0);
+      const { radius, from, to } = torso;
+      put(root, new Mesh(new CapsuleGeometry(radius, to - from, 8, 24), paint(shirt)), 0, (from + to) / 2, 0);
+      // The trousers are the lower half of a ball, around the hips.
+      put(root, new Mesh(new SphereGeometry(radius + 0.01, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), paint(trousers)), 0, from, 0);
+      extras(root, head);
+      const limb = (radius: number, length: number, x: number, y: number, material: Material, end: Mesh) => {
+        const joint = new Group();
+        put(joint, new Mesh(new CapsuleGeometry(radius, length, 4, 12), material), 0, -length / 2, 0);
+        put(joint, end, 0, -length - radius / 2, end.position.z);
+        return put(root, joint, x, y, 0);
+      };
+      const arm = (side: number) => limb(0.09, 0.3, side * 0.36, 0.95, paint(sleeves), ball(0.085, skin));
+      const leg = (side: number) => {
+        const shoe = box(0.18, 0.12, 0.3, paint(shoes), 0.05);
+        shoe.position.z = 0.05;
+        return limb(0.1, 0.2, side * 0.14, 0.36, paint(trousers), shoe);
+      };
+      return { root, head, eyes, arms: [arm(-1), arm(1)], legs: [leg(-1), leg(1)] };
     },
     /** A pull request, as a sheet of paper with a strip in the colour of its project. */
     makePaper(colour: keyof OfficeColours) {
@@ -91,9 +55,10 @@ export function createFigures(parts: Parts, colours: OfficeColours, faces: Recor
 }
 
 /** Moves the limbs of a figure to what it does at a moment, in seconds. */
-export function pose({ head, arms, legs }: Body, doing: Pose, moment: number) {
+export function pose({ head, eyes, arms, legs }: Body, doing: Pose, moment: number) {
   const swing = Math.sin(moment * 11);
   const isSeated = doing === "sit" || doing === "type";
+  eyes.scale.y = moment % 4.3 > 4.15 ? 0.1 : 1;
   legs.forEach((leg, side) => (leg.rotation.x = doing === "walk" ? swing * (side ? 0.8 : -0.8) : isSeated ? -1.45 : 0));
   arms.forEach((arm, side) => {
     arm.rotation.x = {
@@ -105,7 +70,7 @@ export function pose({ head, arms, legs }: Body, doing: Pose, moment: number) {
     }[doing];
     arm.rotation.z = (side ? 1 : -1) * (doing === "stand" ? 0.15 : 0.05);
   });
-  head.position.y = 1.52 + Math.sin(moment * (doing === "type" ? 3.2 : 1.3)) * 0.02;
+  head.position.y = headHeight + Math.sin(moment * (doing === "type" ? 3.2 : 1.3)) * 0.02;
   head.rotation.x = doing === "type" ? 0.12 : doing === "check" ? 0.16 + Math.sin(moment * 1.5) * 0.07 : 0;
   head.rotation.y = doing === "sit" || doing === "stand" ? Math.sin(moment * 0.5) * 0.3 : doing === "check" ? Math.sin(moment * 0.9) * 0.16 : 0;
 }

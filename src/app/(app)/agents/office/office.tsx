@@ -4,15 +4,17 @@ import Link from "next/link";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { nameGitHubItem, writeGitHubAddress } from "@/github-address";
 import type { AgentWork, Person, TeamWork } from "@/model";
-import { describeAge } from "@/ui/day";
 import { describeMissingRepos } from "@/ui/github-words";
 import { githubPause, useLatest } from "../../use-latest";
 import { isWorking } from "../workbench";
 import { chooseColours, type RoomColour } from "./colours";
 import styles from "./office.module.css";
+import { chooseLooks, findChosen, listAttendees } from "./people";
+import { People } from "./people-words";
 import { Picture } from "./picture";
-import { findLead, findTrouble, giveRooms, listRooms, placeOf, type Room, type Work } from "./rooms";
+import { findLead, findTrouble, giveRooms, listRooms, placeOf, type Room } from "./rooms";
 import type { OfficeState } from "./scene";
+import { WorkLink } from "./work-link";
 
 type OfficeProps = {
   agents: AgentWork[];
@@ -24,8 +26,10 @@ type OfficeProps = {
   children: ReactNode;
 };
 
-/** With more rooms than this they get small, and there is no place for the names of everyone in them. */
-const mostWithNames = 4;
+/** With more rooms than this they get small, and there is less place for words in them. */
+const mostLarge = 4;
+/** What stays as it is for as long as it is there. */
+type Kept = { rooms: (string | null)[]; colours: Record<string, RoomColour>; looks: Record<string, number> };
 const nothing: TeamWork = { items: [], waiting: [], missing: [], isIncomplete: false };
 const inColour = (colour: RoomColour) => ({ "--room": `var(--office-${colour})` }) as CSSProperties;
 const onlyNumber = (name: string) => name.slice(name.indexOf("#"));
@@ -41,30 +45,32 @@ export function Office({ agents, viewer, teamRepoCount, children }: OfficeProps)
 
   const projects = listRooms(agents, viewer.id, work.items, isWorking);
   const places = [...projects, ...work.waiting.map(placeOf)].map(({ id }) => id);
-  // A project keeps its room and its colour for as long as someone works on it.
-  const [kept, setKept] = useState<{ rooms: (string | null)[]; colours: Record<string, RoomColour> }>({ rooms: [], colours: {} });
-  const now = { rooms: giveRooms(kept.rooms, projects), colours: chooseColours(kept.colours, places) };
-  if (!isLooking && JSON.stringify(now) !== JSON.stringify(kept)) setKept(now);
-
-  const rooms = now.rooms.map((id) => projects.find((project) => project.id === id) ?? null);
-  const outside = projects.filter(({ id }) => !now.rooms.includes(id));
+  // A project keeps its room and its colour for as long as someone works on it, and everyone keeps their looks.
+  const [kept, setKept] = useState<Kept>({ rooms: [], colours: {}, looks: {} });
+  const roomIds = giveRooms(kept.rooms, projects);
+  const rooms = roomIds.map((id) => projects.find((project) => project.id === id) ?? null);
+  const outside = projects.filter(({ id }) => !roomIds.includes(id));
   const lead = findLead(agents, viewer.id);
   const trouble = findTrouble(rooms.filter((room) => room !== null));
   const busy = new Set(projects.flatMap(({ people }) => people).map(({ id }) => id));
   const lounge = agents.map(({ agent }) => agent).filter(({ id }) => id !== lead?.id && !busy.has(id));
+  const attendees = listAttendees(rooms, lounge, lead);
+  const now: Kept = { rooms: roomIds, colours: chooseColours(kept.colours, places), looks: chooseLooks(kept.looks, attendees, agents.map(({ agent }) => agent)) };
+  if (!isLooking && JSON.stringify(now) !== JSON.stringify(kept)) setKept(now);
+  const [clicked, setClicked] = useState<string | null>(null);
+  const chosen = findChosen(attendees, clicked);
   const colourOf = (id: string) => now.colours[id]!;
   const waiting = work.waiting.map((item) => ({ ...item, id: nameGitHubItem(item), colour: colourOf(placeOf(item).id) }));
 
   const state: OfficeState = {
     rooms: rooms.map((room) => room && furnish(room, colourOf(room.id))),
     lounge,
-    lead: lead && { figure: lead, room: trouble && now.rooms.indexOf(trouble.id) },
+    lead: lead && { figure: lead, room: trouble && roomIds.indexOf(trouble.id) },
     onOwnDesk: waiting,
+    looks: now.looks,
+    chosen: chosen?.mark ?? null,
   };
-  const named = [
-    ...rooms.flatMap((room) => (room ? room.people.map(({ id, name }) => ({ mark: `${room.id}/${id}`, name })) : [])),
-    ...lounge.map(({ id, name }) => ({ mark: `lounge/${id}`, name })),
-  ];
+  const watch = trouble ? `With ${trouble.name}: ${trouble.works[0].trouble}` : describeWatch(projects.length);
   return (
     <section className={styles.office} aria-label="Office">
       <div className={styles.words}>
@@ -79,8 +85,8 @@ export function Office({ agents, viewer, teamRepoCount, children }: OfficeProps)
         {outside.length > 0 && <p>Also being worked on, without a room: {new Intl.ListFormat("en-GB").format(outside.map(({ name, works }) => `${name} (${works.map(({ title }) => title).join(", ")})`))}.</p>}
       </div>
       {!isLooking && (
-        <Picture state={state} viewer={viewer.name}>
-          <ul className={styles.rooms} aria-label="Projects at work" data-small={rooms.length > mostWithNames || undefined}>
+        <Picture state={state}>
+          <ul className={styles.rooms} aria-label="Projects at work" data-small={rooms.length > mostLarge || undefined}>
             {rooms.map((room, index) =>
               room ? (
                 <li key={index} data-mark={`room ${index}`} style={inColour(colourOf(room.id))}>
@@ -96,7 +102,7 @@ export function Office({ agents, viewer, teamRepoCount, children }: OfficeProps)
           <div className={styles.place} data-mark="lead's desk">
             {lead ? (
               <p>
-                <strong>{lead.name}</strong> {trouble ? `With ${trouble.name}: ${trouble.works[0].trouble}` : describeWatch(projects.length)}
+                <strong>{lead.name}</strong> {watch}
               </p>
             ) : (
               <p>Nobody leads the team</p>
@@ -118,8 +124,8 @@ export function Office({ agents, viewer, teamRepoCount, children }: OfficeProps)
               </a>
             ))}
           </div>
-          <div className={styles.names} aria-hidden="true">
-            {rooms.length <= mostWithNames && named.map(({ mark, name }) => <span key={mark} data-mark={mark}>{name}</span>)}
+          <People attendees={attendees} agents={agents} viewer={viewer.id} watch={watch} chosen={chosen} onChoose={setClicked} isSmall={rooms.length > mostLarge} />
+          <div className={styles.papers} aria-hidden="true">
             {state.rooms.map((room) => room?.paper && <span key={room.paper.id} data-mark={`paper ${room.paper.id}`}>{onlyNumber(room.paper.id)}</span>)}
           </div>
         </Picture>
@@ -167,24 +173,5 @@ function Wall({ room: { name, works, people } }: { room: Room }) {
       )}
       <span className={styles.who}>{new Intl.ListFormat("en-GB").format(people.map(({ name }) => name))}</span>
     </div>
-  );
-}
-
-function WorkLink({ work: { title, state, trouble, href, isOnGitHub, age } }: { work: Work }) {
-  const words = (
-    <>
-      <span className={styles.title}>{title}</span>
-      <span className={styles.state} data-trouble={trouble ?? undefined}>
-        {state}
-      </span>
-      {age !== null && <small>Started {describeAge(age).toLowerCase()}</small>}
-    </>
-  );
-  return isOnGitHub ? (
-    <a href={href} target="_blank" rel="noreferrer">
-      {words}
-    </a>
-  ) : (
-    <Link href={href}>{words}</Link>
   );
 }

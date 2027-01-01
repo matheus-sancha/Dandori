@@ -1,17 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { agentIcons, type AgentIcon } from "@/model";
-import { AgentPicture } from "@/ui/avatar";
 import { readColours } from "./colours";
-import type { Face } from "./figures";
 import styles from "./office.module.css";
 import type { Mark, Office, OfficeState } from "./scene";
 
 type PictureProps = {
   state: OfficeState;
-  /** The name of who is looking. */
-  viewer: string;
   /** The words of the picture. Each goes to the place of which it has the name as its `data-mark`. */
   children: ReactNode;
 };
@@ -20,7 +15,7 @@ type PictureProps = {
  * The office in 3D, with words on it that stay where they belong. On a phone they are a list below it, and that list is
  * also there when a browser can't draw it. What draws it is only fetched when the office is open.
  */
-export function Picture({ state, viewer, children }: PictureProps) {
+export function Picture({ state, children }: PictureProps) {
   const root = useRef<HTMLDivElement>(null);
   const place = useRef<HTMLDivElement>(null);
   const office = useRef<Office>(null);
@@ -28,7 +23,6 @@ export function Picture({ state, viewer, children }: PictureProps) {
   const [isFailed, setIsFailed] = useState(false);
   const [isNarrow, setIsNarrow] = useState(false);
   const [look, setLook] = useState<string>();
-  const [initial] = viewer;
 
   useEffect(() => {
     latest.current = state;
@@ -63,7 +57,7 @@ export function Picture({ state, viewer, children }: PictureProps) {
       const { createOffice } = await import("./scene");
       if (closed.signal.aborted) return;
       const drawn = createOffice(canvas, {
-        colours: readColours(whole), isDark: isDark!, isStill: isStill!, faces: readFaces(whole), initial: initial?.toUpperCase() ?? "", onMarks: (marks) => moveWords(whole, marks),
+        colours: readColours(whole), isDark: isDark!, isStill: isStill!, onMarks: (marks) => moveWords(whole, marks),
       });
       office.current = drawn;
       drawn.update(latest.current);
@@ -85,37 +79,33 @@ export function Picture({ state, viewer, children }: PictureProps) {
       closed.abort();
       canvas.remove();
     };
-  }, [look, initial]);
+  }, [look]);
 
   return (
     <div ref={root} className={styles.picture} data-words={isFailed || isNarrow ? "list" : "placed"}>
       <div ref={place} className={styles.canvas} aria-hidden="true" hidden={isFailed} />
       {children}
-      <div hidden>
-        {agentIcons.map((icon) => (
-          <span key={icon} data-face={icon}>
-            <AgentPicture icon={icon} />
-          </span>
-        ))}
-      </div>
     </div>
   );
 }
 
-/** The icons of agents, as they are drawn elsewhere in Dandori. */
-const readFaces = (whole: HTMLElement) =>
-  Object.fromEntries(
-    agentIcons.map((icon): [AgentIcon, Face] => {
-      const drawing = whole.querySelector(`[data-face="${icon}"] svg:last-of-type`)!;
-      return [icon, { path: drawing.querySelector("path")!.getAttribute("d")!, size: Number(drawing.getAttribute("viewBox")!.split(" ")[2]) }];
-    }),
-  ) as Record<AgentIcon, Face>;
-
 function moveWords(whole: HTMLElement, marks: Mark[]) {
-  const places = new Map(marks.map(({ name, x, y }) => [name, `${x.toFixed(1)}px ${y.toFixed(1)}px`]));
+  const places = new Map(marks.map((mark) => [mark.name, mark]));
   for (const words of whole.querySelectorAll<HTMLElement>("[data-mark]")) {
     const place = places.get(words.dataset.mark!);
-    words.style.translate = place ?? "";
+    words.style.translate = place ? `${place.x.toFixed(1)}px ${place.y.toFixed(1)}px` : "";
+    if (place?.height) words.style.setProperty("--height", `${place.height.toFixed(1)}px`);
+    words.toggleAttribute("data-placed", place !== undefined);
+  }
+  // What is about a person is beside them, on the side with the most place and never outside the picture.
+  for (const words of whole.querySelectorAll<HTMLElement>("[data-beside]")) {
+    const place = places.get(words.dataset.beside!);
+    if (place) {
+      const gap = (place.height ?? 0) * 0.35;
+      const isLeft = place.x > whole.clientWidth / 2;
+      const across = isLeft ? `calc(${(place.x - gap).toFixed(1)}px - 100%)` : `${(place.x + gap).toFixed(1)}px`;
+      words.style.translate = `${across} clamp(8px, ${place.y.toFixed(1)}px, calc(100cqh - 100% - 8px))`;
+    }
     words.toggleAttribute("data-placed", place !== undefined);
   }
 }
