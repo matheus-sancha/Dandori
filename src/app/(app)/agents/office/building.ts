@@ -3,6 +3,7 @@ import {
 } from "three";
 import type { OfficeColours, RoomColour } from "./colours";
 import { drawPicture, type Parts } from "./parts";
+import { makeOwnThings } from "./own-things";
 import {
   cornerOf, countColumns, countFloors, desk, deskHeight, floorHeight, front, leadsDesk, leadsPlace, lounge, ownDesk, ownOffice, room, rowDepth, stairs, table, wallHeight, widthOf,
 } from "./plan";
@@ -233,14 +234,15 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
   addGlass(ownOffice.from, 0, rowDepth, front - rowDepth, 1.25, true);
   addGlass(ownOffice.from, 0, rowDepth, 2.6, 0.75);
   addGlass(ownOffice.to - 3.4, 0, rowDepth, 3.4, 0.75);
-  add(box(6.2, 0.05, 3.7, paint("person", { roughness: 1, opacity: 0.55, transparent: true }), 0.02), ownDesk.x, 0.03, 11.7);
-  add(box(4.4, 0.12, 1.5, paint("wood")), ownDesk.x, deskHeight - 0.06, ownDesk.z);
-  for (const side of [-1.85, 1.85]) add(box(0.5, 0.9, 1.3, paint("dark-wood"), 0.03), ownDesk.x + side, 0.45, ownDesk.z);
+  add(box(6.2, 0.05, 3.7, paint("person", { roughness: 1, opacity: 0.55, transparent: true }), 0.02), ownDesk.x, 0.03, 11.85);
+  add(box(4.4, 0.12, 1.9, paint("wood")), ownDesk.x, deskHeight - 0.06, ownDesk.z + 0.2);
+  for (const side of [-1.85, 1.85]) add(box(0.5, 0.9, 1.7, paint("dark-wood"), 0.03), ownDesk.x + side, 0.45, ownDesk.z + 0.2);
   add(box(1.1, 1.5, 0.22, paint("dark-wood"), 0.1), ownDesk.x, 1.05, 10.35);
   add(box(1.1, 0.16, 0.9, paint("dark-wood"), 0.07), ownDesk.x, 0.55, 10.75);
   addDeskLamp(ownDesk.x + 1.8, 0, ownDesk.z - 0.3, 1.25, isDark ? 1.5 : 0.25);
-  addCup("red", ownDesk.x + 1.25, deskHeight, ownDesk.z - 0.35);
-  for (const [x, z, scale] of [[0.7, 9.5, 1.2], [5.55, 9.55, 1], [15, 13.4, 1.1], [23.3, 9.5, 1.2], [16.4, 13.3, 1]] as const) addPlant(x, 0, z, scale);
+  addCup("red", ownDesk.x + 0.65, deskHeight, ownDesk.z - 0.3);
+  building.add(makeOwnThings(parts));
+  for (const [x, z, scale] of [[0.7, 9.5, 1.2], [5.55, 9.55, 1], [15, 13.4, 1.1], [23.3, 13.5, 0.9], [16.4, 13.3, 1]] as const) addPlant(x, 0, z, scale);
 
   // Next to it there is place for a bar once the office is wider.
   if (width > ownOffice.to) {
@@ -261,7 +263,8 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
   if (isDark) {
     lamp(5.5, 3.2, 11.6, 24, 12);
     lamp(leadsDesk.x, 3.2, 12.6, 16, 9);
-    lamp(ownDesk.x, 3.2, 11.4, 20, 11);
+    // In front of the viewer, because right above them it would bleach their hair.
+    lamp(ownDesk.x, 3.6, 13.2, 20, 11);
     if (width > ownOffice.to) lamp(28, 3.2, 11.8, 18, 11);
   }
 

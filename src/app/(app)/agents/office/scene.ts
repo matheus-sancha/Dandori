@@ -91,8 +91,13 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
   };
   const viewer = figures.makePerson("viewer");
   viewer.root.scale.setScalar(1.05);
-  put(viewer.root, { ...atOwnDesk, y: 0.6 });
-  pose(viewer, "sit", 0, 1);
+  put(viewer.root, { ...atOwnDesk, y: lift[atOwnDesk.pose] });
+  const poseViewer = (moment: number) => {
+    pose(viewer, atOwnDesk.pose, moment, 1);
+    // They look up from their laptop, so that their face can be seen from above.
+    viewer.head.rotateX(-0.22);
+  };
+  poseViewer(0);
 
   let state: OfficeState = { rooms: [], lounge: [], lead: null, onOwnDesk: [], looks: {}, chosen: null };
   let house: ReturnType<typeof createBuilding> | null = null;
@@ -331,7 +336,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
     setCamera(look);
     let isMoving = Math.abs(wanted.distance - look.distance) > 0.02 || look.at.distanceTo(wanted.at) > 0.02;
     for (const [name, walker] of walkers) if (moveWalker(name, walker, passed, near)) isMoving = true;
-    pose(viewer, "sit", clock, 1);
+    poseViewer(clock);
     for (const paper of papers.values()) {
       if (paper.progress === 1) continue;
       isMoving = true;

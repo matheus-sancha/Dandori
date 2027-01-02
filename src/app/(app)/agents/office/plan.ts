@@ -65,7 +65,7 @@ export function atTable(index: number, which: number, of: number): Place {
 /** Where the Lead stands in a room, looking at who sits at the desk. */
 export const besideDesk = (index: number): Place => ({ ...inRoom(index, 3.95, 4.95), turn: -2.5, pose: "check", room: index });
 export const atLeadsDesk: Place = { ...at(leadsDesk.x, 0, 12.95), turn: Math.PI, pose: "check", room: null };
-export const atOwnDesk: Place = { ...at(ownDesk.x, 0, 10.95), turn: 0, pose: "sit", room: null };
+export const atOwnDesk: Place = { ...at(ownDesk.x, 0, 10.95), turn: 0, pose: "type", room: null };
 
 const seats: [x: number, z: number, pose: Pose, turn: number][] = [
   [1.9, 10.5, "sit", 0], [3.2, 10.5, "sit", 0], [4.5, 10.5, "sit", 0], [6.6, 10.5, "sit", 0], [7.9, 10.5, "sit", 0], [9.2, 10.5, "sit", 0],
@@ -102,7 +102,7 @@ export function findWay(from: Place, to: Place, rooms: number): Point[] {
 /** Where a pull request lies: on the desk of who makes it, on the table or on the viewer's desk. */
 export const paperOnDesk = (index: number): Point => ({ ...inRoom(index, 2.95, 3.4), y: cornerOf(index).y + deskHeight + 0.03 });
 export const paperOnTable = (index: number): Point => ({ ...inRoom(index, table.x, table.z + 0.05), y: cornerOf(index).y + deskHeight + 0.03 });
-export const paperOnOwnDesk = (index: number): Point => at(18.35 + (index % 4) * 1.02, deskHeight + 0.06 + Math.floor(index / 4) * 0.05, 12.2);
+export const paperOnOwnDesk = (index: number): Point => at(18.35 + (index % 4) * 1.02, deskHeight + 0.06 + Math.floor(index / 4) * 0.05, 12.75);
 
 /** The corners of the whole, which the picture has to show. */
 export function outline(rooms: number): Point[] {
