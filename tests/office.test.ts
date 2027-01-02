@@ -2,6 +2,7 @@ import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, expect, inject, onTestFinished, test } from "vitest";
 import { migrate } from "../db/migrate.ts";
 import { chooseLook } from "@/app/(app)/agents/office/clothes";
+import { sipAt } from "@/app/(app)/agents/office/coffee";
 import { chooseColours } from "@/app/(app)/agents/office/colours";
 import { chooseLooks } from "@/app/(app)/agents/office/people";
 import { atDesk, atLeadsDesk, cornerOf, findWay, inLounge, widthOf } from "@/app/(app)/agents/office/plan";
@@ -526,4 +527,14 @@ test("to the upper floor the way goes over the stairs", () => {
   const up = findWay(inLounge(0), atDesk(5, false), rooms);
   expect(up.filter(isStep).map(({ y }) => y)).toEqual([0, cornerOf(5).y]);
   expect(findWay(atDesk(5, false), atLeadsDesk, rooms).filter(isStep).map(({ y }) => y)).toEqual([cornerOf(5).y, 0]);
+});
+
+test("the person at the desk works, and now and then takes a sip and puts the mug back", () => {
+  const minute = Array.from({ length: 600 }, (_, tenth) => sipAt(tenth / 10));
+  expect(sipAt(0)).toEqual({ hand: 0, mug: 0, tip: 0 });
+  expect(minute.filter(({ mug }) => mug === 0).length).toBeGreaterThan(300);
+  // The mug only moves with a hand at it, and is only tipped at the mouth.
+  expect(minute.filter(({ mug, hand }) => mug > 0 && hand < 1)).toEqual([]);
+  expect(minute.filter(({ tip, mug }) => tip > 0 && mug < 0.8)).toEqual([]);
+  expect(minute.some(({ tip }) => tip === 1)).toBe(true);
 });

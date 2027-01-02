@@ -5,6 +5,7 @@ import { createBuilding, drawSurroundings } from "./building";
 import type { Characters } from "./characters";
 import type { Job } from "./clothes";
 import type { OfficeColours, RoomColour } from "./colours";
+import { bringCoffee } from "./coffee";
 import { createFigures, lift, pose, type Body } from "./figures";
 import { createParts } from "./parts";
 import {
@@ -92,10 +93,12 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
   const viewer = figures.makePerson("viewer");
   viewer.root.scale.setScalar(1.05);
   put(viewer.root, { ...atOwnDesk, y: lift[atOwnDesk.pose] });
+  const drink = bringCoffee(viewer, parts);
   const poseViewer = (moment: number) => {
     pose(viewer, atOwnDesk.pose, moment, 1);
     // They look up from their laptop, so that their face can be seen from above.
     viewer.head.rotateX(-0.22);
+    drink(moment);
   };
   poseViewer(0);
 

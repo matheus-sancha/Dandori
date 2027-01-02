@@ -240,9 +240,8 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
   add(box(1.1, 1.5, 0.22, paint("dark-wood"), 0.1), ownDesk.x, 1.05, 10.35);
   add(box(1.1, 0.16, 0.9, paint("dark-wood"), 0.07), ownDesk.x, 0.55, 10.75);
   addDeskLamp(ownDesk.x + 1.8, 0, ownDesk.z - 0.3, 1.25, isDark ? 1.5 : 0.25);
-  addCup("red", ownDesk.x + 0.65, deskHeight, ownDesk.z - 0.3);
   building.add(makeOwnThings(parts));
-  for (const [x, z, scale] of [[0.7, 9.5, 1.2], [5.55, 9.55, 1], [15, 13.4, 1.1], [23.3, 13.5, 0.9], [16.4, 13.3, 1]] as const) addPlant(x, 0, z, scale);
+  for (const [x, z, scale] of [[0.7, 9.5, 1.2], [5.55, 9.55, 1], [15, 13.4, 1.1], [23.2, 12.9, 1.1], [16.4, 13.3, 1]] as const) addPlant(x, 0, z, scale);
 
   // Next to it there is place for a bar once the office is wider.
   if (width > ownOffice.to) {

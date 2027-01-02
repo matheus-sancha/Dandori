@@ -1,6 +1,6 @@
 const names = [
   "ground", "wall", "trim", "floor", "aisle", "rug", "wood", "dark-wood", "metal", "glass", "sofa", "other-sofa", "leaf", "dark-leaf", "pot", "lamp",
-  "paper", "sky", "horizon", "city", "screen", "dark-screen", "ink", "soft-ink", "lead", "person",
+  "paper", "sky", "horizon", "city", "screen", "dark-screen", "ink", "soft-ink", "lead", "person", "black", "leather",
   "purple", "orange", "green", "blue", "red", "yellow", "pink", "brown",
 ] as const;
 export type OfficeColours = Record<(typeof names)[number], string>;

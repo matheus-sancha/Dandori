@@ -125,6 +125,8 @@
   --office-soft-ink: light-dark(#4b8f8f, #4b8f8f);
   --office-lead: light-dark(#f2c55c, #c99a3c);
   --office-person: light-dark(#8b9cf0, #5468c9);
+  --office-black: light-dark(#1b1d20, #17191c);
+  --office-leather: light-dark(#8f4b2b, #7d4327);
   /* One for each project, and for what is on the walls and shelves. */
   --office-purple: light-dark(#a98bd6, #7a5bb0);
   --office-orange: light-dark(#f0a070, #b9652f);
