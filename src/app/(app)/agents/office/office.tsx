@@ -12,6 +12,7 @@ import styles from "./office.module.css";
 import { chooseLooks, findChosen, listAttendees } from "./people";
 import { People } from "./people-words";
 import { Picture } from "./picture";
+import { dogHomes } from "./plan";
 import { findLead, findTrouble, giveRooms, listRooms, placeOf, type Room } from "./rooms";
 import type { OfficeState } from "./scene";
 import { WorkLink } from "./work-link";
@@ -127,6 +128,9 @@ export function Office({ agents, viewer, teamRepoCount, onAnswered, children }: 
             ))}
           </div>
           <People attendees={attendees} agents={agents} viewer={viewer.id} watch={watch} chosen={chosen} onChoose={setClicked} onAnswered={onAnswered} isSmall={rooms.length > mostLarge} />
+          <div className={styles.dogs} aria-hidden="true">
+            {Object.keys(dogHomes).map((name) => <span key={name} data-mark={`dog ${name}`}>{name}</span>)}
+          </div>
           <div className={styles.papers} aria-hidden="true">
             {state.rooms.map((room) => room?.paper && <span key={room.paper.id} data-mark={`paper ${room.paper.id}`}>{onlyNumber(room.paper.id)}</span>)}
           </div>

@@ -69,7 +69,7 @@ Everything works on a phone too, except dragging on the Gantt. Dandori follows t
 
 ![The Agents screen as an org chart. Builder is at work on the website, and Scout is blocked, with the question it needs an answer to.](docs/images/agents.png)
 
-![The Agents screen as an office. Agents are at work on five projects, each in its own room. The Lead is in the room of the one whose work was sent back, one agent is in the lounge, and a pull request waits on Ada's desk.](docs/images/office.png)
+![The Agents screen as an office. Agents are at work on five projects, each in its own room. The Lead is in the room of the one whose work was sent back, one agent is in the lounge with a golden retriever, a black dog sits at Ada's desk, and a pull request waits on it.](docs/images/office.png)
 
 The people in the office are [Mini Characters](https://kenney.nl/assets/mini-characters) by Kenney.
 

@@ -4,9 +4,10 @@ import { migrate } from "../db/migrate.ts";
 import { chooseLook } from "@/app/(app)/agents/office/clothes";
 import { sipAt } from "@/app/(app)/agents/office/coffee";
 import { chooseColours } from "@/app/(app)/agents/office/colours";
+import { chooseSpot } from "@/app/(app)/agents/office/dogs";
 import { ballAt, ballSize, playerAt } from "@/app/(app)/agents/office/games";
 import { chooseLooks } from "@/app/(app)/agents/office/people";
-import { atDesk, atLeadsDesk, cornerOf, findWay, inLounge, pingPong, widthOf } from "@/app/(app)/agents/office/plan";
+import { atDesk, atLeadsDesk, cornerOf, dogHomes, findWay, findWayBetween, inLounge, listSpots, pingPong, widthOf } from "@/app/(app)/agents/office/plan";
 import { giveRooms, mostRooms, type Figure } from "@/app/(app)/agents/office/rooms";
 import { startApp } from "./support/app.ts";
 import { launchChrome } from "./support/chrome.ts";
@@ -332,6 +333,8 @@ test.each([
   }).toBe(true);
   expect(await findSidewaysScrolling(page)).toEqual([]);
   await expectAccentToBeReplaceable(page);
+  // The names of the dogs are in the picture, and not in the list.
+  for (const name of ["Brigitte", "Thor"]) await expect.poll(() => office(page).getByText(name).isVisible()).toBe(!("viewport" in screen));
   expect(errors).toEqual([]);
 }, 45_000);
 
@@ -528,6 +531,25 @@ test("to the upper floor the way goes over the stairs", () => {
   const up = findWay(inLounge(0, 1), atDesk(5, false), rooms);
   expect(up.filter(isStep).map(({ y }) => y)).toEqual([0, cornerOf(5).y]);
   expect(findWay(atDesk(5, false), atLeadsDesk, rooms).filter(isStep).map(({ y }) => y)).toEqual([cornerOf(5).y, 0]);
+});
+
+test("the dogs wander from any spot to any other, over the stairs when it is upstairs, and never to the same one", () => {
+  for (const rooms of [3, 4, 6]) {
+    const spots = listSpots(rooms);
+    const names = spots.map(({ name }) => name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toEqual(expect.arrayContaining(Object.values(dogHomes)));
+    for (const from of spots) {
+      for (const to of spots) {
+        const way = [from, ...findWayBetween(from, to, rooms)];
+        expect(way.at(-1)).toMatchObject({ x: to.x, y: to.y, z: to.z });
+        // Between the floors they are only on the stairs.
+        for (const [index, { x, y }] of way.slice(1).entries()) if (y !== way[index]!.y) expect(Math.min(x, way[index]!.x)).toBeGreaterThan(widthOf(rooms));
+      }
+    }
+    const [here, there] = Object.values(dogHomes);
+    for (const chance of [0, 0.3, 0.6, 0.999, 1]) expect([here, there]).not.toContain(chooseSpot(spots, [here!, there!], chance).name);
+  }
 });
 
 test("the person at the desk works, and now and then takes a sip and puts the mug back", () => {

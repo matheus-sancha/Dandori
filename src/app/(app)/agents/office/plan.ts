@@ -109,12 +109,46 @@ export function findWay(from: Place, to: Place, rooms: number): Point[] {
   const inwards = wayOut(to).reverse();
   // Within the lounge nobody goes out of the door.
   if (isInLounge(from) && isInLounge(to)) return [...out.slice(0, -2), ...inwards.slice(2), at(to.x, to.y, to.z)];
+  return [...overTheStairs(out, inwards, rooms), at(to.x, to.y, to.z)];
+}
+
+/** A way out to the aisle and a way in from there as one, with the stairs in between when they are on different floors. */
+function overTheStairs(out: Point[], inwards: Point[], rooms: number): Point[] {
   const x = widthOf(rooms) + stairs / 2;
   const isUp = (point: Point) => point.y > 0;
   const steps = [at(x, 0, 7.9), at(x, floorHeight, 7.9 - rowDepth)];
   const between = isUp(out.at(-1)!) === isUp(inwards[0]!) ? [] : isUp(inwards[0]!) ? steps : steps.toReversed();
-  return [...out, ...between, ...inwards, at(to.x, to.y, to.z)];
+  return [...out, ...between, ...inwards];
 }
+
+/** Where a dog has a rest, which way it looks, what it does there and how it gets there from the aisle. */
+export type Spot = Point & { name: string; turn: number; rest: "sit" | "lie"; way: Point[] };
+
+/** The dogs of the office, and the spot of each at first. */
+export const dogHomes = { Brigitte: "at the viewer's desk", Thor: "at the television" };
+export type DogName = keyof typeof dogHomes;
+
+/** Every place in an office with this many rooms where a dog can have a rest. They are out of the way of those at work. */
+export function listSpots(rooms: number): Spot[] {
+  const spot = (name: string, turn: number, rest: Spot["rest"], ...way: Point[]): Spot => ({ ...way.at(-1)!, name, turn, rest, way });
+  const lane = 7.55;
+  const isWide = widthOf(rooms) > ownOffice.to;
+  return [
+    spot("at the viewer's desk", 0.5, "sit", at(19.4, 0, lane), at(19.4, 0, 9.5), at(17.25, 0, 10), at(17.25, 0, 13.7), at(20.4, 0, 13.66)),
+    spot("beside the viewer", 0.1, "sit", at(19.4, 0, lane), at(19.4, 0, 9.5), at(22.5, 0, 10.1), at(22.6, 0, 11.1)),
+    spot("at the television", -0.9, "lie", at(10.3, 0, lane), at(10.3, 0, 10.75), at(4.9, 0, 10.75), at(4.9, 0, 13.3), at(2.1, 0, 13.3)),
+    spot("at the ping-pong table", -2.6, "sit", at(10.6, 0, lane), at(10.6, 0, 13.65), at(7.8, 0, 13.7)),
+    spot("behind the Lead", 1.3, "lie", at(10.75, 0, lane), at(10.75, 0, 13.6), at(12.6, 0, 13.7)),
+    ...(isWide ? [spot("at the bar", -0.4, "sit", at(24.9, 0, lane), at(24.9, 0, 12), at(27.6, 0, 12.6))] : []),
+    ...Array.from({ length: rooms }, (_, index) => [
+      spot(`at the desk in room ${index}`, 0.3, "sit", inRoom(index, 4, lane), inRoom(index, 4, 5.9), inRoom(index, 1.9, 5.6)),
+      spot(`at the table in room ${index}`, -1.1, "lie", inRoom(index, 4, lane), inRoom(index, 4, 6.15), inRoom(index, 6.6, 6.15)),
+    ]).flat(),
+  ];
+}
+
+/** The way from one spot to another. */
+export const findWayBetween = (from: Spot, to: Spot, rooms: number): Point[] => overTheStairs(from.way.toReversed(), to.way, rooms);
 
 /** Where a pull request lies: on the desk of who makes it, on the table or on the viewer's desk. */
 export const paperOnDesk = (index: number): Point => ({ ...inRoom(index, 2.95, 3.4), y: cornerOf(index).y + deskHeight + 0.03 });

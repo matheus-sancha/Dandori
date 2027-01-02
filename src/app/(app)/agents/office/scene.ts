@@ -6,6 +6,7 @@ import type { Characters } from "./characters";
 import type { Job } from "./clothes";
 import type { OfficeColours, RoomColour } from "./colours";
 import { bringCoffee } from "./coffee";
+import { bringDogs } from "./dogs";
 import { createFigures, lift, pose, type Body } from "./figures";
 import { ballAt, ballSize, besideBall, playerAt, swingArm } from "./games";
 import { createParts } from "./parts";
@@ -102,6 +103,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
     drink(moment);
   };
   poseViewer(0);
+  const dogs = bringDogs(parts, scene);
 
   let state: OfficeState = { rooms: [], lounge: [], lead: null, onOwnDesk: [], looks: {}, chosen: null };
   let house: ReturnType<typeof createBuilding> | null = null;
@@ -121,6 +123,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
       }
       house = createBuilding({ parts, colours, isDark, ...surroundings }, next.rooms.length);
       scene.add(house.building);
+      dogs.setRooms(next.rooms.length);
       lit = next.rooms.map((project, index) => lit[index] ?? (isFirst && project ? 1 : 0));
     }
     next.rooms.forEach((project, index) => {
@@ -288,6 +291,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
         const top = mark(placeOf(name, walker), x, y + 2.15, z);
         return { ...top, height: mark("", x, y, z).y - top.y };
       }),
+      ...dogs.list().map(({ name, x, y, z }) => mark(name, x, y, z)),
       ...[...papers].filter(([, { progress }]) => progress === 1).map(([id, { sheet }]) => mark(`paper ${id}`, sheet.position.x, sheet.position.y + 0.1, sheet.position.z + 0.55)),
     ];
   }
@@ -341,6 +345,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
     let isMoving = Math.abs(wanted.distance - look.distance) > 0.02 || look.at.distanceTo(wanted.at) > 0.02;
     for (const [name, walker] of walkers) if (moveWalker(name, walker, passed, near)) isMoving = true;
     if (playGames()) isMoving = true;
+    if (!isStill && dogs.move(passed, clock)) isMoving = true;
     poseViewer(clock);
     for (const paper of papers.values()) {
       if (paper.progress === 1) continue;
@@ -368,7 +373,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
     onMarks(listMarks());
     renderer.render(scene, camera);
     if (isStill) return;
-    // Without anyone at work only the heads turn a little, for which fewer pictures are enough.
+    // Without anyone at work only heads turn and tails wag a little, for which fewer pictures are enough.
     if (isMoving || state.rooms.some(Boolean)) frame = requestAnimationFrame(draw);
     else pause = window.setTimeout(wake, 70);
   }
