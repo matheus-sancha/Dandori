@@ -4,6 +4,7 @@ import { chooseLook, type Job } from "./clothes";
 import type { OfficeColours } from "./colours";
 import type { Parts } from "./parts";
 import type { Pose } from "./plan";
+import { swingArm } from "./games";
 import { createTools, isInHand, toolOf } from "./tools";
 
 export type Body = ReturnType<ReturnType<typeof createFigures>["makePerson"]>;
@@ -14,7 +15,7 @@ const size = 2.5;
 /** Makes those who are in the office, and what they hand to each other. */
 export function createFigures(parts: Parts, getCharacter: Characters) {
   const { paint, put } = parts;
-  const { give } = createTools(parts);
+  const { give, makeGamepad, makeBat } = createTools(parts);
 
   return {
     /** Someone who is dressed for a job. Those with the same job look different when they have different numbers. */
@@ -31,6 +32,7 @@ export function createFigures(parts: Parts, getCharacter: Characters) {
       const tool = toolOf[job];
       const actions = {
         stand: start(find("idle")), walk: start(tool ? combine("walk", "holding-both") : find("walk")), sit: start(find("sit")), type: start(combine("sit", "holding-both")), check: start(combine("idle", "holding-both")),
+        play: start(combine("sit", "holding-both")), rally: start(find("idle")),
       } satisfies Record<Pose, unknown>;
 
       const root = new Group();
@@ -40,12 +42,21 @@ export function createFigures(parts: Parts, getCharacter: Characters) {
       // Made to fit between the hands, and from then on it moves along with the body.
       const between = new Group();
       const held = tool ? give(tool, between) : null;
+      const gamepad = put(between, makeGamepad(), 0, 0.64, 0.68);
       actions.check.setEffectiveWeight(1);
       mixer.update(0);
       root.add(between);
       part("torso").attach(between);
       actions.check.setEffectiveWeight(0);
-      return { root, mixer, actions, head: part("head"), arms: [part("arm-left"), part("arm-right")] as const, tool, held };
+      const arms = [part("arm-left"), part("arm-right")] as const;
+      const bats = arms.map((arm, index) => {
+        const out = index === 0 ? 1 : -1;
+        const bat = put(arm, makeBat(), out * 0.26, 0.04, 0.03);
+        // The blade is up, and looks to the other side of the table when the arm is stretched out.
+        bat.rotation.set(0, out * 1.13, Math.PI / 2);
+        return bat;
+      });
+      return { root, mixer, actions, head: part("head"), arms, tool, held, gamepad, bats };
     },
     /** A pull request, as a sheet of paper with a strip in the colour of its project. */
     makePaper(colour: keyof OfficeColours) {
@@ -62,7 +73,7 @@ export function createFigures(parts: Parts, getCharacter: Characters) {
  * Moves a figure to what it does at a moment, in seconds. From one thing to another it goes this part of the way, where 1 is
  * at once.
  */
-export function pose({ mixer, actions, head, arms, tool, held }: Body, doing: Pose, moment: number, part: number) {
+export function pose({ mixer, actions, head, arms, tool, held, gamepad, bats, root }: Body, doing: Pose, moment: number, part: number) {
   // Who is new does it at once.
   if (Object.values(actions).every((action) => action.getEffectiveWeight() === 0)) part = 1;
   for (const [name, action] of Object.entries(actions)) {
@@ -88,6 +99,18 @@ export function pose({ mixer, actions, head, arms, tool, held }: Body, doing: Po
     left.rotateX(Math.sin(moment * 13) * 0.13);
     right.rotateX(Math.sin(moment * 13 + 2.4) * 0.13);
   }
+  // Who faces to the right is at the left of the ping-pong table.
+  const isAtLeft = Math.sin(root.rotation.y) > 0;
+  gamepad.visible = doing === "play";
+  bats.forEach((bat, index) => (bat.visible = doing === "rally" && index === (isAtLeft ? 1 : 0)));
+  if (doing === "rally") swingArm(arms, isAtLeft, -0.6);
+  else if (doing === "play") {
+    // They lean along with the car that they drive.
+    left.rotateX(Math.sin(moment * 7) * 0.05);
+    right.rotateX(Math.sin(moment * 9 + 1) * 0.05);
+    gamepad.rotation.z = Math.sin(moment * 1.3) * 0.25;
+    head.rotateZ(Math.sin(moment * 1.3) * 0.1);
+  }
   if (held?.pen) {
     held.pen.position.y = held.pen.userData.height + (tool === "brush" ? Math.sin(moment * 1.9) * -0.05 : 0);
     held.pen.position.x = held.pen.userData.across + Math.sin(moment * (tool === "brush" ? 3.1 : 9)) * (tool === "brush" ? 0.07 : 0.025);
@@ -98,4 +121,4 @@ export function pose({ mixer, actions, head, arms, tool, held }: Body, doing: Po
 }
 
 /** How much higher a figure is when it sits on a sofa or at a desk. */
-export const lift: Record<Pose, number> = { sit: 0.72, type: 0.6, stand: 0, check: 0, walk: 0 };
+export const lift: Record<Pose, number> = { sit: 0.72, type: 0.6, play: 0.72, stand: 0, check: 0, walk: 0, rally: 0 };

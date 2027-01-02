@@ -4,8 +4,9 @@ import { migrate } from "../db/migrate.ts";
 import { chooseLook } from "@/app/(app)/agents/office/clothes";
 import { sipAt } from "@/app/(app)/agents/office/coffee";
 import { chooseColours } from "@/app/(app)/agents/office/colours";
+import { ballAt, ballSize, playerAt } from "@/app/(app)/agents/office/games";
 import { chooseLooks } from "@/app/(app)/agents/office/people";
-import { atDesk, atLeadsDesk, cornerOf, findWay, inLounge, widthOf } from "@/app/(app)/agents/office/plan";
+import { atDesk, atLeadsDesk, cornerOf, findWay, inLounge, pingPong, widthOf } from "@/app/(app)/agents/office/plan";
 import { giveRooms, mostRooms, type Figure } from "@/app/(app)/agents/office/rooms";
 import { startApp } from "./support/app.ts";
 import { launchChrome } from "./support/chrome.ts";
@@ -523,8 +524,8 @@ test("a place keeps its colour while others come and go", () => {
 test("to the upper floor the way goes over the stairs", () => {
   const rooms = 6;
   const isStep = ({ x }: { x: number }) => x > widthOf(rooms);
-  expect(findWay(inLounge(0), atDesk(1, false), rooms).some(isStep)).toBe(false);
-  const up = findWay(inLounge(0), atDesk(5, false), rooms);
+  expect(findWay(inLounge(0, 1), atDesk(1, false), rooms).some(isStep)).toBe(false);
+  const up = findWay(inLounge(0, 1), atDesk(5, false), rooms);
   expect(up.filter(isStep).map(({ y }) => y)).toEqual([0, cornerOf(5).y]);
   expect(findWay(atDesk(5, false), atLeadsDesk, rooms).filter(isStep).map(({ y }) => y)).toEqual([cornerOf(5).y, 0]);
 });
@@ -537,4 +538,30 @@ test("the person at the desk works, and now and then takes a sip and puts the mu
   expect(minute.filter(({ mug, hand }) => mug > 0 && hand < 1)).toEqual([]);
   expect(minute.filter(({ tip, mug }) => tip > 0 && mug < 0.8)).toEqual([]);
   expect(minute.some(({ tip }) => tip === 1)).toBe(true);
+});
+
+test("in the lounge two play ping-pong, and who is alone plays on the television", () => {
+  const places = (count: number) => Array.from({ length: count }, (_, index) => inLounge(index, count));
+  expect(places(1).map(({ pose }) => pose)).toEqual(["play"]);
+  expect(places(4).map(({ pose }) => pose)).toEqual(["rally", "rally", "play", "play"]);
+  expect(new Set(places(12).map(({ x, z }) => `${x} ${z}`)).size).toBe(12);
+  // From one game to another nobody goes out of the door.
+  expect(Math.min(...findWay(inLounge(0, 2), inLounge(0, 1), 3).map(({ z }) => z))).toBeGreaterThan(9);
+});
+
+test("the ball goes over the net, bounces at the other side and is at a bat when it is hit", () => {
+  const rally = Array.from({ length: 4_000 }, (_, step) => step / 250).map((moment) => ({ ...ballAt(moment), moment }));
+  for (const { x, y } of rally) if (Math.abs(x) < 0.03) expect(y).toBeGreaterThan(0.16 + ballSize / 2);
+  const bounces = rally.filter(({ y }, step) => step > 0 && step < rally.length - 1 && y < rally[step - 1]!.y && y <= rally[step + 1]!.y);
+  expect(bounces.length).toBeGreaterThan(15);
+  for (const { x, y } of bounces) {
+    expect(Math.abs(x)).toBeLessThan(pingPong.long / 2);
+    expect(y).toBeLessThan(0.02);
+  }
+  for (const hit of [0, 1, 2, 3, 4, 5]) {
+    const moment = hit * 0.8 + 1e-6;
+    const player = playerAt(moment, hit % 2 === 0);
+    expect(player.side).toBeCloseTo(ballAt(moment).z, 3);
+    expect(player.swing).toBeCloseTo(0, 3);
+  }
 });

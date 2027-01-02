@@ -43,7 +43,7 @@ export const ownDesk = { x: 19.9, z: 12.1 };
 export const deskHeight = 0.97;
 
 /** What someone does where they are. */
-export type Pose = "sit" | "type" | "stand" | "check" | "walk";
+export type Pose = "sit" | "type" | "stand" | "check" | "walk" | "play" | "rally";
 /** Where someone is, which way they look and what they do. They look to the front at 0. */
 export type Place = Point & { turn: number; pose: Pose; room: number | null };
 
@@ -67,31 +67,48 @@ export const besideDesk = (index: number): Place => ({ ...inRoom(index, 3.95, 4.
 export const atLeadsDesk: Place = { ...at(leadsDesk.x, 0, 12.95), turn: Math.PI, pose: "check", room: null };
 export const atOwnDesk: Place = { ...at(ownDesk.x, 0, 10.95), turn: 0, pose: "type", room: null };
 
-const seats: [x: number, z: number, pose: Pose, turn: number][] = [
-  [1.9, 10.5, "sit", 0], [3.2, 10.5, "sit", 0], [4.5, 10.5, "sit", 0], [6.6, 10.5, "sit", 0], [7.9, 10.5, "sit", 0], [9.2, 10.5, "sit", 0],
-  [3.4, 12.7, "stand", 0.9], [7.6, 12.7, "stand", -0.9], [9.4, 12.4, "stand", 0],
-];
-/** A place in the lounge. Those who come after the seats are taken stand in a row in front of them. */
-export function inLounge(index: number): Place {
-  const [x, z, pose, turn] = seats[index] ?? [1.6 + ((index - seats.length) % 7) * 1.3, 13.5, "stand", 0];
-  return { ...at(x, 0, z), turn, pose, room: null };
+/** Where the games in the lounge are: the television at the wall, with a sofa that is turned to it, and the ping-pong table. */
+export const television = { z: 12.5 };
+export const gameSofa = { x: 3.3, z: 11.1, turn: -1.05 };
+export const pingPong = { x: 7.8, z: 12.35, long: 2.9, wide: 1.5, high: 0.64 };
+
+/** Someone on the sofa at the television, at the one side or the other. */
+const onGameSofa = (side: number): Place => ({
+  ...at(gameSofa.x + Math.cos(gameSofa.turn) * side * 0.82, 0, gameSofa.z - Math.sin(gameSofa.turn) * side * 0.82), turn: gameSofa.turn, pose: "play", room: null,
+});
+/** Someone at the ping-pong table, at the left or the right of it. Their bat is in front of them, so they stand a bit to the back. */
+const atPingPong = (side: number): Place => ({ ...at(pingPong.x + side * (pingPong.long / 2 + 0.62), 0, pingPong.z - 0.5), turn: (-side * Math.PI) / 2, pose: "rally", room: null });
+const resting = (x: number): Place => ({ ...at(x, 0, 9.65), turn: 0, pose: "sit", room: null });
+/** Ping-pong takes two, so who is alone plays on the television. */
+const alone = [onGameSofa(-1)];
+const together = [atPingPong(-1), atPingPong(1), onGameSofa(-1), onGameSofa(1), resting(6.8), resting(8.1), resting(9.4)];
+/** The place of one of those in the lounge. Those who come after the seats are taken stand in a row at the front. */
+export function inLounge(index: number, of: number): Place {
+  return (of === 1 ? alone : together)[index] ?? { ...at(5.2 + ((index - together.length) % 5) * 1.1, 0, 13.7), turn: 0, pose: "stand", room: null };
 }
 
 /** Where everyone passes who goes from the front to a room. */
 const lobby = at(10.3, 0, 7.9);
 
+const isInLounge = ({ room, x }: Place) => room === null && x <= lounge.to;
+
 /** The way from a place to the aisle that it is at. */
 function wayOut(place: Place): Point[] {
   if (place.room !== null) return [inRoom(place.room, 3.95, place.pose === "check" && place.z - cornerOf(place.room).z > 4.5 ? 4.95 : 2.65), inRoom(place.room, 4, 6.3), inRoom(place.room, 4, 7.9)];
-  // Those who sit step forward first, and then everyone goes round the table and the Lead's desk.
-  const z = place.pose === "sit" ? 11.35 : place.z;
-  return [at(place.x, 0, z), at(lobby.x, 0, z), lobby];
+  if (!isInLounge(place)) return [at(place.x, 0, place.z), at(lobby.x, 0, place.z), lobby];
+  // Between the sofa and the ping-pong table there is a way to the door, at which everyone in the lounge comes out.
+  const door = [at(lobby.x, 0, 10.75), lobby];
+  if (place.pose === "play") return [at(place.x - 0.8, 0, place.z + 0.45), at(2.6, 0, 13.5), at(4.9, 0, 13.3), at(4.9, 0, 10.75), ...door];
+  if (place.pose === "stand") return [at(4.9, 0, place.z), at(4.9, 0, 10.75), ...door];
+  return [at(place.x, 0, 10.75), ...door];
 }
 
 /** The way from one place to another, through the doors and over the stairs. */
 export function findWay(from: Place, to: Place, rooms: number): Point[] {
   const out = wayOut(from);
   const inwards = wayOut(to).reverse();
+  // Within the lounge nobody goes out of the door.
+  if (isInLounge(from) && isInLounge(to)) return [...out.slice(0, -2), ...inwards.slice(2), at(to.x, to.y, to.z)];
   const x = widthOf(rooms) + stairs / 2;
   const isUp = (point: Point) => point.y > 0;
   const steps = [at(x, 0, 7.9), at(x, floorHeight, 7.9 - rowDepth)];

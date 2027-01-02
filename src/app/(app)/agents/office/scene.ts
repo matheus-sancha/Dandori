@@ -7,9 +7,10 @@ import type { Job } from "./clothes";
 import type { OfficeColours, RoomColour } from "./colours";
 import { bringCoffee } from "./coffee";
 import { createFigures, lift, pose, type Body } from "./figures";
+import { ballAt, ballSize, besideBall, playerAt, swingArm } from "./games";
 import { createParts } from "./parts";
 import {
-  atDesk, atLeadsDesk, atOwnDesk, atTable, besideDesk, cornerOf, countColumns, findWay, front, inLounge, leadsDesk, mostAtTable, outline, ownDesk, paperOnDesk, paperOnOwnDesk, paperOnTable, room,
+  atDesk, atLeadsDesk, atOwnDesk, atTable, besideDesk, cornerOf, countColumns, findWay, front, inLounge, leadsDesk, mostAtTable, outline, ownDesk, paperOnDesk, paperOnOwnDesk, paperOnTable, pingPong, room,
   wallHeight, type Place, type Point, type Pose,
 } from "./plan";
 import { drawScreen, round } from "./screens";
@@ -137,7 +138,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
   function placeWalkers() {
     const wanted = new Set<string>();
     const count = state.rooms.length;
-    const seatOf = ({ id }: Figure) => inLounge(Math.max(0, state.lounge.findIndex((figure) => figure.id === id)));
+    const seatOf = ({ id }: Figure) => inLounge(Math.max(0, state.lounge.findIndex((figure) => figure.id === id)), state.lounge.length);
     /** Sends someone to a place. Who wasn't there yet comes from the lounge. */
     const send = (name: string, figure: Figure, goal: Place, isLead = false) => {
       wanted.add(name);
@@ -170,7 +171,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
     state.lounge.forEach((figure, seat) => {
       // Who is still on the way back isn't there yet.
       const isOnTheWay = [...walkers].some(([name, walker]) => walker.figure.id === figure.id && name.includes("/") && !name.startsWith("lounge/"));
-      if (!isOnTheWay) send(`lounge/${figure.id}`, figure, inLounge(seat));
+      if (!isOnTheWay) send(`lounge/${figure.id}`, figure, inLounge(seat, state.lounge.length));
     });
 
     for (const [name, walker] of walkers) {
@@ -339,6 +340,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
     setCamera(look);
     let isMoving = Math.abs(wanted.distance - look.distance) > 0.02 || look.at.distanceTo(wanted.at) > 0.02;
     for (const [name, walker] of walkers) if (moveWalker(name, walker, passed, near)) isMoving = true;
+    if (playGames()) isMoving = true;
     poseViewer(clock);
     for (const paper of papers.values()) {
       if (paper.progress === 1) continue;
@@ -358,6 +360,7 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
       drawScreen(pen, project?.screen ?? null, isStill ? 0.9 : (clock / round + index * 0.37) % 1, colours);
       texture.needsUpdate = true;
     });
+    if (mustDraw) house.television.show(clock, whoIs("play").length);
     lastPicture = picture;
     mustDrawScreens = false;
 
@@ -393,6 +396,27 @@ export function createOffice(canvas: HTMLCanvasElement, { colours, characters, i
     body.root.rotation.y = walker.turn;
     pose(body, walker.doing, moment, near(12));
     return path.length > 0;
+  }
+
+  /** Who is at a place where they do this, and not on their way any more. */
+  const whoIs = (doing: Pose) => [...walkers.values()].filter((walker) => walker.doing === doing);
+
+  /** Lets the ball go to and fro once there are two at the table, and says whether it does. */
+  function playGames(): boolean {
+    const { ball } = house!.pingPong;
+    const players = whoIs("rally");
+    const isPlaying = players.length === 2;
+    if (isPlaying) {
+      const { x, y, z } = ballAt(clock);
+      ball.position.set(x, pingPong.high + ballSize + y, z);
+      for (const { body, at } of players) {
+        const isLeft = at.x < pingPong.x;
+        const { side, swing } = playerAt(clock, isLeft);
+        body.root.position.z = pingPong.z + side - besideBall;
+        swingArm(body.arms, isLeft, swing);
+      }
+    } else ball.position.set(0.5, pingPong.high + ballSize, 0.3);
+    return isPlaying;
   }
 
   function movePaper(paper: Paper, passed: number) {
