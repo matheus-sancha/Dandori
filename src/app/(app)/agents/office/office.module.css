@@ -266,7 +266,7 @@
   display: none;
 }
 
-.papers span {
+:is(.papers, .dogs) span {
   transform: translate(-50%, -100%);
   padding: 0 6px;
   border-radius: 8px;
@@ -338,7 +338,7 @@
   white-space: normal;
 }
 
-.picture[data-words="list"] :is(.free, .papers, .count) {
+.picture[data-words="list"] :is(.free, .papers, .dogs, .count) {
   display: none;
 }
 

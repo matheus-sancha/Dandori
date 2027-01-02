@@ -127,6 +127,9 @@
   --office-person: light-dark(#8b9cf0, #5468c9);
   --office-black: light-dark(#1b1d20, #17191c);
   --office-leather: light-dark(#8f4b2b, #7d4327);
+  --office-gold-fur: light-dark(#dba45c, #b98545);
+  --office-light-fur: light-dark(#f0cf98, #cfaa72);
+  --office-grey-fur: light-dark(#a7a5a3, #85827f);
   /* One for each project, and for what is on the walls and shelves. */
   --office-purple: light-dark(#a98bd6, #7a5bb0);
   --office-orange: light-dark(#f0a070, #b9652f);
