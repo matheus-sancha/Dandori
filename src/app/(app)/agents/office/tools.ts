@@ -33,6 +33,25 @@ export function createTools({ paint, box, tube, ball, put }: Parts) {
 
   return {
     makeLaptop,
+    makeGamepad() {
+      const gamepad = new Group();
+      put(gamepad, box(0.36, 0.07, 0.17, paint("black"), 0.03), 0, 0, 0);
+      for (const side of [-1, 1]) {
+        put(gamepad, box(0.1, 0.07, 0.2, paint("black"), 0.03), side * 0.15, -0.01, -0.06).rotation.y = side * -0.3;
+        put(gamepad, tube(0.03, 0.03, 0.04, paint("metal"), 12), side * 0.07, 0.05, -0.03);
+      }
+      put(gamepad, ball(0.022, paint("red")), 0.14, 0.04, 0.03);
+      put(gamepad, ball(0.022, paint("ink")), -0.14, 0.04, 0.03);
+      return gamepad;
+    },
+    /** A bat for ping-pong that is held upright, in the size of the arm that holds it. */
+    makeBat() {
+      const bat = new Group();
+      put(bat, tube(0.072, 0.072, 0.012, paint("red"), 24), 0.06, 0, 0).rotation.x = Math.PI / 2;
+      put(bat, tube(0.07, 0.07, 0.012, paint("black"), 24), 0.06, 0, -0.008).rotation.x = Math.PI / 2;
+      put(bat, box(0.07, 0.024, 0.022, paint("wood"), 0.004), -0.03, 0, 0);
+      return bat;
+    },
     /** What is on the desk of someone who draws: a board with a drawing on it, and a jar with brushes. */
     makeDrawingBoard() {
       const whole = new Group();

@@ -3,8 +3,10 @@ import {
 } from "three";
 import type { OfficeColours, RoomColour } from "./colours";
 import { drawPicture, type Parts } from "./parts";
+import { makePingPong, makeTelevision } from "./games";
+import { makeOwnThings } from "./own-things";
 import {
-  cornerOf, countColumns, countFloors, desk, deskHeight, floorHeight, front, leadsDesk, leadsPlace, lounge, ownDesk, ownOffice, room, rowDepth, stairs, table, wallHeight, widthOf,
+  cornerOf, countColumns, countFloors, desk, deskHeight, floorHeight, front, gameSofa, leadsDesk, leadsPlace, lounge, ownDesk, ownOffice, pingPong, room, rowDepth, stairs, table, wallHeight, widthOf,
 } from "./plan";
 import { screenSize } from "./screens";
 import { createTools } from "./tools";
@@ -184,26 +186,31 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
 
   // The lounge.
   layFloor(lounge.from, 0, rowDepth, leadsPlace.to - 0.1, front - rowDepth);
-  add(box(7.6, 0.05, 3.5, paint("rug"), 0.02), 5.3, 0.03, 11.7);
-  const addSofa = (colour: keyof OfficeColours, x: number, z: number) => {
-    const long = 4.2;
+  add(box(4, 0.05, 4.6, paint("rug"), 0.02), 2.4, 0.03, 11.6);
+  add(box(5.4, 0.05, 2.9, paint("other-sofa", { roughness: 1, opacity: 0.45, transparent: true }), 0.02), pingPong.x, 0.03, pingPong.z);
+  const addSofa = (colour: keyof OfficeColours, x: number, z: number, places: number, wide = 1.23, turn = 0) => {
+    const sofa = new Group();
+    const long = places * wide + 0.51;
     const cloth = paint(colour, { roughness: 1 });
-    add(box(long, 0.4, 1.05, cloth, 0.14), x, 0.33, z);
-    add(box(long, 0.72, 0.3, cloth, 0.13), x, 0.72, z - 0.5);
-    for (const side of [-1, 1]) add(box(0.3, 0.62, 1.1, cloth, 0.13), x + side * (long / 2 - 0.05), 0.5, z);
-    for (const seat of [-1, 0, 1]) add(box(1.17, 0.18, 0.8, cloth, 0.08), x + seat * 1.23, 0.58, z + 0.06);
+    put(sofa, box(long, 0.4, 1.05, cloth, 0.14), 0, 0.33, 0);
+    put(sofa, box(long, 0.72, 0.3, cloth, 0.13), 0, 0.72, -0.5);
+    for (const side of [-1, 1]) put(sofa, box(0.3, 0.62, 1.1, cloth, 0.13), side * (long / 2 - 0.05), 0.5, 0);
+    for (let place = 0; place < places; place++) put(sofa, box(wide - 0.06, 0.18, 0.8, cloth, 0.08), (place - (places - 1) / 2) * wide, 0.58, 0.06);
+    add(sofa, x, 0, z).rotation.y = turn;
   };
-  addSofa("sofa", 3.2, 10.4);
-  addSofa("other-sofa", 7.9, 10.4);
-  addRoundTable(5.5, 0, 12.3, 0.75, 0.55);
-  addCup("trim", 5.3, 0.55, 12.2);
-  add(box(0.5, 0.05, 0.36, paint("red")), 5.75, 0.57, 12.42);
-  add(box(0.5, 2, 2.3, paint("dark-wood"), 0.03), 0.3, 1, 12.6);
+  addSofa("sofa", gameSofa.x - Math.sin(gameSofa.turn) * 0.1, gameSofa.z - Math.cos(gameSofa.turn) * 0.1, 2, 1.55, gameSofa.turn);
+  addSofa("other-sofa", 8.1, 9.55, 3);
+  addRoundTable(1.75, 0, 11.35, 0.45, 0.5);
+  addCup("trim", 1.65, 0.5, 11.25);
+  const games = makeTelevision(parts, colours);
+  const pingPongTable = makePingPong(parts);
+  building.add(games.whole, pingPongTable.whole);
+  add(box(2.3, 1.35, 0.4, paint("dark-wood"), 0.03), 2.5, 0.68, 8.98);
   const spines = ["red", "yellow", "blue", "green", "purple", "trim"] as const;
-  for (let shelf = 0; shelf < 3; shelf++) {
+  for (let shelf = 0; shelf < 2; shelf++) {
     for (let book = 0; book < 9; book++) {
       const high = 0.34 + ((book * 7 + shelf * 3) % 4) * 0.045;
-      add(box(0.3, high, 0.17, paint(spines[(book * 5 + shelf * 2) % spines.length]!), 0.01), 0.5, 0.3 + shelf * 0.6 + high / 2, 11.65 + book * 0.235);
+      add(box(0.17, high, 0.3, paint(spines[(book * 5 + shelf * 2) % spines.length]!), 0.01), 1.55 + book * 0.235, 0.2 + shelf * 0.6 + high / 2, 9.1);
     }
   }
 
@@ -233,14 +240,14 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
   addGlass(ownOffice.from, 0, rowDepth, front - rowDepth, 1.25, true);
   addGlass(ownOffice.from, 0, rowDepth, 2.6, 0.75);
   addGlass(ownOffice.to - 3.4, 0, rowDepth, 3.4, 0.75);
-  add(box(6.2, 0.05, 3.7, paint("person", { roughness: 1, opacity: 0.55, transparent: true }), 0.02), ownDesk.x, 0.03, 11.7);
-  add(box(4.4, 0.12, 1.5, paint("wood")), ownDesk.x, deskHeight - 0.06, ownDesk.z);
-  for (const side of [-1.85, 1.85]) add(box(0.5, 0.9, 1.3, paint("dark-wood"), 0.03), ownDesk.x + side, 0.45, ownDesk.z);
+  add(box(6.2, 0.05, 3.7, paint("person", { roughness: 1, opacity: 0.55, transparent: true }), 0.02), ownDesk.x, 0.03, 11.85);
+  add(box(4.4, 0.12, 1.9, paint("wood")), ownDesk.x, deskHeight - 0.06, ownDesk.z + 0.2);
+  for (const side of [-1.85, 1.85]) add(box(0.5, 0.9, 1.7, paint("dark-wood"), 0.03), ownDesk.x + side, 0.45, ownDesk.z + 0.2);
   add(box(1.1, 1.5, 0.22, paint("dark-wood"), 0.1), ownDesk.x, 1.05, 10.35);
   add(box(1.1, 0.16, 0.9, paint("dark-wood"), 0.07), ownDesk.x, 0.55, 10.75);
   addDeskLamp(ownDesk.x + 1.8, 0, ownDesk.z - 0.3, 1.25, isDark ? 1.5 : 0.25);
-  addCup("red", ownDesk.x + 1.25, deskHeight, ownDesk.z - 0.35);
-  for (const [x, z, scale] of [[0.7, 9.5, 1.2], [5.55, 9.55, 1], [15, 13.4, 1.1], [23.3, 9.5, 1.2], [16.4, 13.3, 1]] as const) addPlant(x, 0, z, scale);
+  building.add(makeOwnThings(parts));
+  for (const [x, z, scale] of [[0.7, 9.5, 1.2], [5.3, 9.3, 1], [15, 13.4, 1.1], [23.2, 12.9, 1.1], [16.4, 13.3, 1]] as const) addPlant(x, 0, z, scale);
 
   // Next to it there is place for a bar once the office is wider.
   if (width > ownOffice.to) {
@@ -261,7 +268,8 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
   if (isDark) {
     lamp(5.5, 3.2, 11.6, 24, 12);
     lamp(leadsDesk.x, 3.2, 12.6, 16, 9);
-    lamp(ownDesk.x, 3.2, 11.4, 20, 11);
+    // In front of the viewer, because right above them it would bleach their hair.
+    lamp(ownDesk.x, 3.6, 13.2, 20, 11);
     if (width > ownOffice.to) lamp(28, 3.2, 11.8, 18, 11);
   }
 
@@ -269,6 +277,8 @@ export function createBuilding({ parts, colours, isDark, boards, view }: Setting
   const rugColour = new Color(colours.rug);
   return {
     building,
+    television: games,
+    pingPong: pingPongTable,
     screens: rooms.map(({ screen }) => screen),
     /** Gives a room the colour of its project, or its own when it is free. */
     paintRoom(index: number, colour: RoomColour | null) {

@@ -17,6 +17,7 @@ const files: Record<Character, URL> = {
   "male-d": new URL("./characters/male-d.glb", import.meta.url),
   "male-e": new URL("./characters/male-e.glb", import.meta.url),
   "male-f": new URL("./characters/male-f.glb", import.meta.url),
+  viewer: new URL("./characters/viewer.glb", import.meta.url),
 };
 
 /** Opens all characters. Gives a way to get one of them with a look, and the movements that it knows. */

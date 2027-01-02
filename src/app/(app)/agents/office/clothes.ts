@@ -27,6 +27,7 @@ const characters = {
   "male-d": { skin: "fair", hair: "tan", cloth: "black" },
   "male-e": { skin: "fair", hair: "brown", cloth: "yellow" },
   "male-f": { skin: "tan", cloth: "green" },
+  viewer: { skin: "fair", cloth: "charcoal" },
 } as const satisfies Record<string, Colours>;
 export type Character = keyof typeof characters;
 
@@ -48,7 +49,7 @@ const casts: Record<Job, [Wish, ...Wish[]]> = {
   Analyst: [{ character: "male-d", skin: "tan", hair: "brown", cloth: "slate" }, { character: "female-d", hair: "brown", cloth: "blue" }],
   Assistant: [{ character: "male-a", skin: "fair", cloth: "purple" }, { character: "female-b", cloth: "green" }],
   Lead: [{ character: "male-d" }],
-  viewer: [{ character: "male-a" }],
+  viewer: [{ character: "viewer" }],
 };
 
 const skins: Skin[] = ["fair", "brown", "tan"];
